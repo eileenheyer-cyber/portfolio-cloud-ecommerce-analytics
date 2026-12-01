@@ -178,6 +178,19 @@ same number of rows as its raw table, except `gsc_search_performance` (merged du
 - Not every main category is a product type: **Geschenke** (gift ideas), **Neuheiten** (new arrivals) and
   **Uncategorized** (WooCommerce default) are labels. Choosing a product's main category should skip them.
 
+**`dim_product`** (from `staging.woocommerce_products`, checked 2026-12-01 after 12 new products):
+
+- **Variable products** (`type = variable`, 11 of 67) have no `regular_price`, `sale_price`, `sku` or
+  `stock_quantity` – WooCommerce keeps these on each variation (e.g. sock size), which is not extracted; `price` on
+  the parent is the lowest variation price. Revenue is not affected (order items have their own `price` and
+  `variation_id`). Planned: `price` as the "from" price; a variations extract only if a price list, discount or stock
+  analysis needs it.
+- **Drafts** (`status = draft`, 6 products) are kept with a flag (e.g. `is_published`) – a product that was ordered
+  and later set back to draft must still appear in sales.
+- New products are assigned to the label categories **Neuheiten** (all 12) and **Geschenke** (11 of 12) as well as a
+  product type (`Mode & Textilien`, `Duftkerzen`, `Duftwachs Bar`), so the main-category rule in `dim_category`
+  (skip labels) still finds a product type.
+
 **`dim_customer`** (from `staging.woocommerce_orders`, checked 2026-10-04):
 
 - 14 of 17 orders are guest orders (`customer_id` is `NULL` in staging), so `customer_id` cannot be the customer key.

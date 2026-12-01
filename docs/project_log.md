@@ -92,7 +92,8 @@ and why, what went wrong and how it was solved.
 - [ ] Load the backfill CSV (24–30 Nov) as a raw table
 - [x] `extract_orders.py`: add the attribution fields; raw table and staging view
 - [x] Reload WooCommerce data – the shop has 34 orders, raw still has the 17 from October
-- [ ] Check the 12 new products (categories, prices) in staging
+- [x] Check the 12 new products (categories, prices) in staging – all have categories and prices; findings
+      (variable products, drafts) in `docs/table_design.md`, section 5 (`dim_product`)
 - [ ] Mart: `session_entry` → path (same rule as `gsc_search_performance.page_path`) for joins with GA4/GSC
 - [ ] Staging: remove the trailing `/` from `ga4_page_events.page_path` (landing pages have none)
 - [ ] Mart: do not pass on `payment_method_title` as delivered (contains PayPal e-mail addresses)
