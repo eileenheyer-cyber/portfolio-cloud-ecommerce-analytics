@@ -79,7 +79,7 @@ Every script follows the same pattern: **call the API page by page → build JSO
 publish branch `adf_publish`).
 - *Speichern* commits the change to `main` (with your own commit message); run `git pull` locally afterwards.
 - *Veröffentlichen* deploys to the live factory and writes deployment templates to `adf_publish`.
-- Debug runs use the version from Git.
+- *Debuggen* runs what is on the canvas, saved or not – a change can be tested before it is committed.
 - Files: `adf/pipeline/`, `adf/dataset/`, `adf/linkedService/`, `adf/factory/` – no secrets, all connections use
   the managed identity.
 
