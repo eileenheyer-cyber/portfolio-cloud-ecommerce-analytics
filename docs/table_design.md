@@ -233,18 +233,52 @@ product pages.
 
 ## 7. Known limitations
 
+Checked on 2026-12-01 against the WooCommerce data in staging and live GA4 data (2026-01-01 to 2026-11-30).
+
+**GA4**
+
 - **GA4 is aggregated** – the Data API returns daily totals, so GA4 cannot be joined to single orders or customers.
-- **GA4 purchases have no transaction ID or revenue** – revenue comes from WooCommerce.
-- **GA4 counts fewer purchases than WooCommerce** (10 vs. 17 as of 2026-09-25), because visitors who decline cookies
-  or use ad blockers are not tracked.
-- **No `view_item` events** are tracked, so product-level events start with `add_to_cart`.
+  The source of a single order comes from WooCommerce order attribution instead (see below).
+- **GA4 purchases have no transaction ID or revenue** (`transactions` and `purchaseRevenue` are 0) – revenue comes
+  from WooCommerce.
+- **GA4 counts fewer purchases than WooCommerce** (25 `purchase` events vs. 28 orders, 2026-01-01 to 2026-11-30;
+  10 vs. 17 on 2026-09-25), because visitors who decline cookies or use ad blockers are not tracked. Without a
+  transaction ID it cannot be checked whether GA4 counts a purchase twice (e.g. a reloaded thank-you page).
+- **No `view_item` events** (and no `view_item_list`) are tracked, so product-level events start with `add_to_cart`.
+
+**Search Console**
+
 - **Search Console hides rare search queries** for privacy – rows grouped by query add up to fewer clicks and
   impressions than the site totals in Search Console.
 - **Search Console delivers some queries twice in different Unicode forms** (see section 3).
-- **Country codes differ between sources** – Search Console `deu`, WooCommerce `DE`, GA4 `Germany`; comparing countries
-  needs a mapping.
-- **Customers have no ID of their own** – 14 of 17 orders are guest orders; customers are derived from the billing data.
+
+**Across sources**
+
+- **Country codes differ between sources** – Search Console `deu` (ISO 3-letter), WooCommerce `DE`, GA4 `Germany`;
+  comparing countries needs a mapping. GA4 also offers `countryId` (`DE`) – requesting it in `extract_ga4.py` would
+  leave only Search Console to map.
+
+**WooCommerce**
+
+- **Customers have no ID of their own** – 31 of 35 orders are guest orders (33 different e-mail addresses);
+  customers are derived from the billing data.
+- **Order attribution is incomplete** – 11 of 35 orders have no `_wc_order_attribution_*` fields, so their source
+  is unknown. The source is recorded by a WooCommerce script in a cookie and saved with the order; it is missing when
+  cookies are declined, an ad blocker or strict browser stops the script, an express payment button skips the
+  checkout page, or an order is created by hand. The first order (2025-11) already has attribution, so the feature
+  was active from the start. The mart shows these orders as "unknown" instead of dropping them, so channel totals
+  still add up to revenue; ROAS from WooCommerce is a **lower bound** (an ad click without consent counts as unknown).
+- **Product variations are not extracted** – 11 variable products have no `regular_price`, `sale_price`, `sku` or
+  `stock_quantity` on the parent product (see `dim_product`, section 5); order items have their own price.
 - **No purchase price** – WooCommerce stores no cost price, so margins cannot be calculated yet; planned: a CSV with
   purchase prices per `product_id` as an additional raw source.
-- **Some products have no SKU** (14 products with an empty SKU or brand) – not needed for the analysis, the key is
-  `product_id`.
+- **Some products have no SKU** (22: 12 simple, 10 variable; every product has a brand) – not needed for the
+  analysis, the key is `product_id`.
+
+**Google Ads**
+
+- **Ad cost in GA4 only from 2026-12-01** – GA4 was linked to the wrong Ads account before; 2026-11-24 to 2026-11-30
+  comes from a one-off export (`ads-backfill/`, local, loaded into the lake later).
+- **Campaign ID on orders only from 2026-12-01** – the Final URL suffix (`utm_campaign={campaignid}`) was set that
+  day; earlier ad orders have `utm_campaign = google_cpc` (filled by WooCommerce from the `gclid`) and are mapped by
+  hand (order 994525 → campaign `24548357986`).
