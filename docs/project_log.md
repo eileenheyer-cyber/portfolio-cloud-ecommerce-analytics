@@ -64,6 +64,9 @@ and why, what went wrong and how it was solved.
 - **One generic table `raw.woocommerce_order_meta`** (key–value rows, filled with a collection reference like
   `order_items`) instead of attribution columns in `raw.woocommerce_orders` – new keys (fees, shipping dates) only
   need `META_KEYS` and the staging view. The pivot to columns happens in staging.
+- **`ads-backfill/` is not committed** (added to `.gitignore`) – source data belongs in the Data Lake, not in Git,
+  and the export contains the Google Ads account ID (public repository). The CSV goes to the lake when the ads load
+  is built.
 - **No language field** – `itrk_wc_order_locale` is `de` on all 32 orders that have it; `wpml_language` and
   `linguise_language` appear on one order each. A language or A/B test later needs its own stored variant.
 
