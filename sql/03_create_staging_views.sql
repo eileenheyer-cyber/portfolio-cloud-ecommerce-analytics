@@ -183,6 +183,53 @@ FROM raw.woocommerce_order_items;
 GO
 
 
+-- ============================================================
+-- STAGING.WOOCOMMERCE_ORDER_META
+-- One row represents one order with its attribution
+-- (where the buyer came from)
+--
+-- Raw has one row per order and meta key; this view turns the
+-- rows into one column per key (pivot) and removes the prefix
+-- _wc_order_attribution_. Orders without attribution
+-- (e.g. cookies declined) have no row here.
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.woocommerce_order_meta AS
+SELECT
+
+    -- Order the attribution belongs to
+    order_id,
+
+    -- Source of the visit: organic, typein (direct), utm, referral, ...
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_source_type'         THEN NULLIF(meta_value, '') END) AS source_type,
+
+    -- UTM parameters ('' → NULL)
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_source'          THEN NULLIF(meta_value, '') END) AS utm_source,
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_medium'          THEN NULLIF(meta_value, '') END) AS utm_medium,
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_campaign'        THEN NULLIF(meta_value, '') END) AS utm_campaign,
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_source_platform' THEN NULLIF(meta_value, '') END) AS utm_source_platform,
+
+    -- Page the visitor came from (full URL as delivered)
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_referrer'            THEN NULLIF(meta_value, '') END) AS referrer,
+
+    -- Device of the visit: Desktop, Mobile, Tablet
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_device_type'         THEN NULLIF(meta_value, '') END) AS device_type,
+
+    -- First page of the session (full URL without query string, cut in extract_orders.py)
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_session_entry'       THEN NULLIF(meta_value, '') END) AS session_entry,
+
+    -- Number of visits up to this order, pages viewed in the ordering session (text → number)
+    CAST(MAX(CASE WHEN meta_key = '_wc_order_attribution_session_count'  THEN NULLIF(meta_value, '') END) AS INT) AS session_count,
+    CAST(MAX(CASE WHEN meta_key = '_wc_order_attribution_session_pages'  THEN NULLIF(meta_value, '') END) AS INT) AS session_pages,
+
+    -- Start of the ordering session (text YYYY-MM-DD hh:mm:ss → DATETIME2)
+    CAST(MAX(CASE WHEN meta_key = '_wc_order_attribution_session_start_time' THEN NULLIF(meta_value, '') END) AS DATETIME2(0)) AS session_start_time
+
+FROM raw.woocommerce_order_meta
+GROUP BY order_id;
+GO
+
+
 
 
 -- ############################################################

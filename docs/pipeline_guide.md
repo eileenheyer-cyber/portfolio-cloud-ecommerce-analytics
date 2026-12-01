@@ -32,7 +32,7 @@ GSC API ─────────┘
 
 ## Step 2: Create the raw tables
 
-`sql/01_create_schemas.sql` → `sql/02_create_raw_tables.sql`: 11 tables, named `<source>_<object>`,
+`sql/01_create_schemas.sql` → `sql/02_create_raw_tables.sql`: 12 tables, named `<source>_<object>`,
 storing values **as delivered** (e.g. prices and dates as text, converted in staging).
 
 ## Step 3: API access
@@ -51,11 +51,14 @@ Every script follows the same pattern: **call the API page by page → build JSO
 |---|---|---|
 | `extract_categories.py` | Categories (`_fields`: only the needed fields) | `woocommerce/categories/categories_<date>.json` |
 | `extract_products.py` | Products incl. categories and brand | `woocommerce/products/products_<date>.json` |
-| `extract_orders.py` | Orders incl. billing data and `line_items` | `woocommerce/orders/orders_<date>.json` |
+| `extract_orders.py` | Orders incl. billing data, `line_items` and `meta_data` (only the order attribution keys) | `woocommerce/orders/orders_<date>.json` |
 | `extract_ga4.py` | 5 daily reports (traffic, events, landing pages, page events, audience) | `ga4/<report>/<report>_<date>.json` |
 | `extract_gsc.py` | Search performance (date × query × page × country × device × search type) | `gsc/search_performance/search_performance_<date>.json` |
 
 - **WooCommerce:** the API response is saved **unchanged**; renaming happens in the Data Factory mapping.
+  One exception: `extract_orders.py` keeps only the `meta_data` keys listed in `META_KEYS` (order attribution) and
+  cuts the query string (click IDs) from the landing page – `meta_data` also holds payment tokens, card digits and
+  plugin secrets, which should not reach the lake.
 - **GA4 / GSC:** Python builds rows with the **raw column names** and cuts long texts to the column length
   (Data Factory does not cut them and would fail).
 - The file name contains the **load date**; a second run on the same day overwrites that day's file.
@@ -98,15 +101,15 @@ publish branch `adf_publish`).
 
 | Pipeline | Copy activities |
 |---|---|
-| `pl_copy_woocommerce_to_raw` | 5 – categories → products → product_categories, orders → order_items |
+| `pl_copy_woocommerce_to_raw` | 6 – categories → products → product_categories, orders → order_items → order_meta |
 | `pl_copy_ga4_to_raw` | 5 – one per report |
 | `pl_copy_gsc_to_raw` | 1 |
 
 **Special cases in the mapping:**
 - Renames: `id → product_id`
 - Nested values: `$['brands'][0]['name'] → brand`
-- Lists to rows: **collection reference** on `categories` or `line_items` – one order with 3 items becomes
-  3 rows in `order_items`, so two tables come from one file. Use relative paths (`['id']`) inside the
+- Lists to rows: **collection reference** on `categories`, `line_items` or `meta_data` – one order with 3 items
+  becomes 3 rows in `order_items`, so several tables come from one file. Use relative paths (`['id']`) inside the
   collection; `$['line_items'][0][…]` loads only the first item.
 
 ## Step 7: Run a load (currently by hand)
@@ -120,7 +123,13 @@ publish branch `adf_publish`).
 - **Count rows after every load** – that's how the mapping that loaded only 17 of 29 order items was found.
 - **Read the error message literally** – `search_performance_2026-10-03 .json` showed the trailing space from
   the start. Popups (*Debuggen*, *Schemas importieren*, *Datenvorschau*) remember the last value, and that value
-  is not in the pipeline code. Type parameter values by hand instead of pasting them.
+  is not in the pipeline code. Type parameter values by hand instead of pasting them; `categories_2026-12-01..json`
+  (a full stop typed after the date) was the same problem.
+- **Clone an activity on the canvas, not the pipeline** – *Klonen* in the resource list copies the whole pipeline.
+  Select the activity box and use ⧉ in its toolbar; name it in the bottom panel (*Allgemein*), not in the
+  *Eigenschaften* panel on the right, which belongs to the pipeline.
+- **Edit mappings in the pipeline code (`{}`)** – the `</>` view of a single activity is read-only. When replacing
+  the `translator` block, keep the closing brace of `typeProperties` after it.
 - **Schema import with a parameter fails** → temporarily set `file_name` to the plain file name, import,
   then restore the expression (the mapping stores only column names).
 - **Raw keeps what the source delivered** – `raw.gsc_search_performance` has no unique key because Google sends

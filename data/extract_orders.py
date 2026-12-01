@@ -5,6 +5,7 @@
 # Data Factory (pl_copy_woocommerce_to_raw) loads them into
 #   raw.woocommerce_orders       (including the billing data, customers are derived from it in staging)
 #   raw.woocommerce_order_items  (from the line_items of each order)
+#   raw.woocommerce_order_meta   (from the meta_data of each order, only the keys in META_KEYS)
 # ============================================================
 
 
@@ -32,6 +33,24 @@ consumer_key = os.getenv("WC_CONSUMER_KEY")
 consumer_secret = os.getenv("WC_CONSUMER_SECRET")
 shop_url = "https://luandla.de/"
 
+# meta_data keys to keep (order attribution: where the buyer came from).
+# meta_data also holds payment tokens, card digits and plugin secrets,
+# so only these keys are saved to the lake (data minimization, like _fields).
+# _wc_order_attribution_user_agent is left out on purpose (browser fingerprint).
+META_KEYS = [
+    "_wc_order_attribution_source_type",
+    "_wc_order_attribution_utm_source",
+    "_wc_order_attribution_utm_medium",
+    "_wc_order_attribution_utm_campaign",
+    "_wc_order_attribution_utm_source_platform",
+    "_wc_order_attribution_referrer",
+    "_wc_order_attribution_device_type",
+    "_wc_order_attribution_session_entry",
+    "_wc_order_attribution_session_count",
+    "_wc_order_attribution_session_pages",
+    "_wc_order_attribution_session_start_time",
+]
+
 #get all orders
 all_orders = []
 
@@ -45,7 +64,7 @@ while True:
         params={
             "per_page": 100,
             "page": page,
-            "_fields": "id,status,currency,date_created,date_modified,date_paid,date_completed,customer_id,payment_method,payment_method_title,discount_total,shipping_total,total_tax,total,billing,line_items"
+            "_fields": "id,status,currency,date_created,date_modified,date_paid,date_completed,customer_id,payment_method,payment_method_title,discount_total,shipping_total,total_tax,total,billing,line_items,meta_data"
         }
     )
 
@@ -61,9 +80,33 @@ while True:
 print(f"Number of orders extracted: {len(all_orders)}")
 
 
+# Keep only the meta_data entries in META_KEYS (same structure as delivered:
+# a list of {"key": ..., "value": ...}); the other fields stay unchanged
+meta_rows = 0
+
+for order in all_orders:
+    kept = []
+
+    for entry in order["meta_data"]:
+        if entry["key"] in META_KEYS:
+
+            # Landing page without the query string: it contains click IDs
+            # (gclid, gbraid, srsltid) that are not needed for the analysis
+            if entry["key"] == "_wc_order_attribution_session_entry":
+                entry["value"] = entry["value"].split("?")[0]
+
+            # Only the key and value (WooCommerce also sends an internal meta ID)
+            kept.append({"key": entry["key"], "value": entry["value"]})
+
+    order["meta_data"] = kept
+    meta_rows += len(kept)
+
+print(f"Number of meta_data entries kept: {meta_rows}")
+
+
 # ------------------------------------------------------------
 # 3. SAVE RAW DATA TO THE DATA LAKE
-# (the API response unchanged, as a JSON file)
+# (the API response as a JSON file, unchanged except for the filtered meta_data)
 # ------------------------------------------------------------
 
 # Address of the Data Lake (dfs = Data Lake endpoint)

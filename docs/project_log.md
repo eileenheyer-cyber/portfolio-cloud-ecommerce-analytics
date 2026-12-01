@@ -38,6 +38,12 @@ and why, what went wrong and how it was solved.
   `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`.
 - Saved the Google Ads export for 24–30 Nov 2026 in `ads-backfill/` (`google_ads_daily_2026-11-24_to_2026-11-30.csv`
   to load, `Campaign report.csv` as the original export).
+- **Order attribution loaded:** `extract_orders.py` also requests `meta_data` and keeps the 11 attribution keys
+  (`META_KEYS`); new raw table `raw.woocommerce_order_meta` (`order_id`, `meta_key`, `meta_value`); new Copy activity
+  `copy_order_meta_json_to_sql` (collection reference `$['meta_data']`, runs after the order items); new view
+  `staging.woocommerce_order_meta` (pivot to one row per order). Checked: 200 raw rows → 24 orders, all values kept.
+- Reloaded all WooCommerce tables (first load since October): 30 categories, 67 products, 175 product-category
+  links, 35 orders, 65 order items.
 
 **Decisions**
 - **Google Ads cost from the GA4 Data API** (`advertiserAdCost`, clicks, impressions) – no new credentials, same
@@ -51,6 +57,15 @@ and why, what went wrong and how it was solved.
   not match the Ads campaign ID).
 - Attribution fields `user_agent` and the full `session_entry` URL (with `gclid`) are not loaded – personal tracking
   data that the analysis does not need.
+- **`meta_data` filtered in `extract_orders.py`** (exception to "save the API response unchanged") – the 84 meta keys
+  include payment tokens, card digits and a plugin secret key; keeping only `META_KEYS` is data minimization, like
+  `_fields`. Alternatives rejected: all of `meta_data` in the lake; `meta_data` as one JSON text column in
+  `raw.woocommerce_orders` (needs *map complex values to string*, harder to inspect).
+- **One generic table `raw.woocommerce_order_meta`** (key–value rows, filled with a collection reference like
+  `order_items`) instead of attribution columns in `raw.woocommerce_orders` – new keys (fees, shipping dates) only
+  need `META_KEYS` and the staging view. The pivot to columns happens in staging.
+- **No language field** – `itrk_wc_order_locale` is `de` on all 32 orders that have it; `wpml_language` and
+  `linguise_language` appear on one order each. A language or A/B test later needs its own stored variant.
 
 **Problems & solutions**
 - Python could not connect to Azure SQL (`DefaultAzureCredential` failed) → the Azure CLI is in `~/.local/bin`,
@@ -59,14 +74,23 @@ and why, what went wrong and how it was solved.
   Happens again whenever the provider assigns a new IP.
 - GA4 returned 0 rows for all ads metrics → GA4 was linked to the wrong Google Ads account; linked the campaign
   account.
+- Cloned the whole pipeline instead of the activity, and typed the activity name into the pipeline's
+  *Eigenschaften* panel → discarded it; cloned the activity on the canvas (⧉) and named it in the bottom panel.
+- The `</>` code of a single activity is read-only → edited the mapping in the pipeline code (`{}`); the replaced
+  `translator` block had taken the closing brace of `typeProperties` with it → added it again.
+- `PathNotFound` for `categories_2026-12-01..json` → a full stop typed after `load_date` in the *Debuggen* popup.
+- `python: can't open file '/Users/Eileen/data/…'` → the Mac Terminal starts in the home folder; `cd` into the
+  project first.
 
 **Open / next steps**
 - [ ] Rerun the GA4 ads test in 1–2 days to confirm cost data arrives from 2026-12-01
 - [ ] `extract_ga4.py`: new ads report (date × campaign × ad group × keyword → cost, clicks, impressions); raw table,
       Copy activity, staging view
 - [ ] Load the backfill CSV (24–30 Nov) as a raw table
-- [ ] `extract_orders.py`: add the attribution fields; raw table and staging view
-- [ ] Reload WooCommerce data – the shop has 34 orders, raw still has the 17 from October
+- [x] `extract_orders.py`: add the attribution fields; raw table and staging view
+- [x] Reload WooCommerce data – the shop has 34 orders, raw still has the 17 from October
+- [ ] Check the 12 new products (categories, prices) in staging
+- [ ] Mart: `session_entry` → path (same rule as `gsc_search_performance.page_path`) for joins with GA4/GSC
 - [ ] Staging: remove the trailing `/` from `ga4_page_events.page_path` (landing pages have none)
 - [ ] Mart: do not pass on `payment_method_title` as delivered (contains PayPal e-mail addresses)
 - [ ] Mart: match product pages by slug – Search Console also has `/shop/<category>/<slug>` paths

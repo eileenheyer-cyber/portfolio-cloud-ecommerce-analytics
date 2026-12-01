@@ -68,7 +68,7 @@ raw (tables)  ──►  staging (views)  ──►  mart (tables)  ──►  P
 
 ## 3. Raw layer
 
-11 tables, defined in [`sql/02_create_raw_tables.sql`](../sql/02_create_raw_tables.sql).
+12 tables, defined in [`sql/02_create_raw_tables.sql`](../sql/02_create_raw_tables.sql).
 
 Rules: column names follow the source fields; values are stored as delivered (amounts and GA4/GSC dates as text);
 no surrogate or foreign keys; `loaded_at` records when a row was loaded.
@@ -77,6 +77,7 @@ no surrogate or foreign keys; `loaded_at` records when a row was loaded.
 |---|---|---|---|---|
 | `woocommerce_orders` | one order (incl. billing data) | `order_id` | `woocommerce/orders/` | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_order_items` | one product line of an order | `item_id` | `woocommerce/orders/` (`line_items`) | `pl_copy_woocommerce_to_raw` |
+| `woocommerce_order_meta` | one order × meta key (only the keys kept by `extract_orders.py`: order attribution) | `order_id, meta_key` | `woocommerce/orders/` (`meta_data`) | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_products` | one product | `product_id` | `woocommerce/products/` | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_categories` | one category (main and subcategories) | `category_id` | `woocommerce/categories/` | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_product_categories` | one product × category assignment | `product_id, category_id` | `woocommerce/products/` (`categories`) | `pl_copy_woocommerce_to_raw` |
@@ -95,13 +96,18 @@ Special cases:
   character and as `e` + combining accent), which Data Factory normalizes to the same text. Staging merges these rows
   (section 4).
 - **GA4 data is aggregated** (Data API daily reports) – there are no single users, sessions or events.
+- **`woocommerce_order_meta` holds selected keys only** – WooCommerce's `meta_data` has 84 keys from many plugins
+  (payment tokens, card digits, plugin secrets, fees, shipping dates). `extract_orders.py` keeps only the order
+  attribution (`META_KEYS`, 11 keys, without `user_agent`) and cuts the query string (click IDs) from
+  `session_entry`. Fees (`_paypal_fee`, …) or shipping dates (`_date_shipped`) can be added later through
+  `META_KEYS` without changing the table.
 
 ---
 
 ## 4. Staging layer
 
-11 views, defined in [`sql/03_create_staging_views.sql`](../sql/03_create_staging_views.sql), all built and checked
-on 2026-10-04.
+12 views, defined in [`sql/03_create_staging_views.sql`](../sql/03_create_staging_views.sql), built and checked
+on 2026-10-04 (`woocommerce_order_meta` on 2026-12-01).
 
 Rules: one view per raw table with the same name in schema `staging`; column names stay as in raw (plus one new
 column, `gsc_search_performance.page_path`); `loaded_at` is dropped; views are created with `CREATE OR ALTER VIEW`, so
@@ -111,11 +117,12 @@ the file can be run again at any time.
 
 | View | Rows | Cleaning |
 |---|---|---|
-| `woocommerce_categories` | 29 | `name`: `&amp;` → `&` (the only HTML entity found) and trimmed · `parent_id`: `0` → `NULL` (= main category) · new `category_level`: `main` / `sub` |
-| `woocommerce_product_categories` | 142 | none (pass-through, so the mart reads only from staging) |
-| `woocommerce_products` | 55 | `price`, `regular_price`, `sale_price`: text → `DECIMAL(10,2)`, `''` → `NULL` · `sku`, `brand`: `''` → `NULL` |
-| `woocommerce_orders` | 17 | `customer_id`: `0` → `NULL` (= guest order) · amounts: text → `DECIMAL(10,2)` · billing fields: trimmed, `''` → `NULL` · `billing_email` in lower case |
-| `woocommerce_order_items` | 29 | `product_id`: `0` → `NULL` (= product deleted) · `variation_id`: `0` → `NULL` (= no variation) · `sku`: `''` → `NULL` · amounts: text → `DECIMAL(10,2)` · `price`: text → `DECIMAL(18,8)` (up to 7 decimals as delivered) |
+| `woocommerce_categories` | 30 | `name`: `&amp;` → `&` (the only HTML entity found) and trimmed · `parent_id`: `0` → `NULL` (= main category) · new `category_level`: `main` / `sub` |
+| `woocommerce_product_categories` | 175 | none (pass-through, so the mart reads only from staging) |
+| `woocommerce_products` | 67 | `price`, `regular_price`, `sale_price`: text → `DECIMAL(10,2)`, `''` → `NULL` · `sku`, `brand`: `''` → `NULL` |
+| `woocommerce_orders` | 35 | `customer_id`: `0` → `NULL` (= guest order) · amounts: text → `DECIMAL(10,2)` · billing fields: trimmed, `''` → `NULL` · `billing_email` in lower case |
+| `woocommerce_order_items` | 65 | `product_id`: `0` → `NULL` (= product deleted) · `variation_id`: `0` → `NULL` (= no variation) · `sku`: `''` → `NULL` · amounts: text → `DECIMAL(10,2)` · `price`: text → `DECIMAL(18,8)` (up to 7 decimals as delivered) |
+| `woocommerce_order_meta` | 24 (raw 200) | pivot: one row per order, one column per key, prefix `_wc_order_attribution_` removed · `''` → `NULL` · `session_count`, `session_pages`: text → `INT` · `session_start_time`: text → `DATETIME2(0)` |
 | `ga4_daily_traffic` | 353 | `report_date`: text `YYYYMMDD` → `DATE` |
 | `ga4_daily_events` | 1,336 | `report_date` → `DATE` |
 | `ga4_landing_pages` | 759 | `report_date` → `DATE` |
@@ -123,8 +130,9 @@ the file can be run again at any time.
 | `ga4_audience` | 456 | `report_date` → `DATE` |
 | `gsc_search_performance` | 20,358 (raw 20,362) | `report_date`: text `YYYY-MM-DD` → `DATE` · Unicode duplicates merged (see below) · new `page_path` (see below) |
 
-Row counts as of 2026-10-04; every view has the same number of rows as its raw table, except
-`gsc_search_performance`.
+Row counts as of 2026-12-01 for WooCommerce (reloaded) and 2026-10-04 for GA4 and Search Console; every view has the
+same number of rows as its raw table, except `gsc_search_performance` (merged duplicates) and
+`woocommerce_order_meta` (pivot: 200 raw rows → 24 orders).
 
 ### Decisions
 
@@ -146,6 +154,11 @@ Row counts as of 2026-10-04; every view has the same number of rows as its raw t
 - **`gsc_search_performance.page_path`:** `page` (full URL, kept) → path in the same format as GA4: domain removed
   (all URLs start with `https://luandla.de/`), query string cut off (117 rows with `?orderby=…`, WooCommerce's sort
   parameter), trailing `/` removed (the home page stays `/`).
+- **`woocommerce_order_meta` – pivot in staging:** raw has one row per order and key, so new keys need no new
+  column in raw. Turning the rows into columns has only one sensible result, so it is a technical transformation.
+  Orders without attribution (cookies declined, manual orders, orders before the feature) have no row; the mart
+  joins with a `LEFT JOIN`. `session_entry` keeps the full URL – the path for joins with GA4/GSC is derived in the
+  mart or a later staging step.
 
 ---
 

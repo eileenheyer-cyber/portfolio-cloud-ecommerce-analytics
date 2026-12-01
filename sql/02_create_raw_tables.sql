@@ -118,6 +118,40 @@ END;
 
 
 -- ============================================================
+-- RAW.WOOCOMMERCE_ORDER_META
+-- One row represents one meta_data entry of an order (key and value).
+-- Only the keys selected in extract_orders.py (META_KEYS) reach the lake,
+-- currently the order attribution (_wc_order_attribution_*).
+-- Staging turns the rows into one row per order with one column per key.
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.woocommerce_order_meta', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.woocommerce_order_meta (
+
+        -- Order the entry belongs to
+        order_id BIGINT NOT NULL,
+
+        -- Meta key as delivered, e.g. _wc_order_attribution_utm_source
+        meta_key NVARCHAR(100) NOT NULL,
+
+        -- Value as delivered (always text; numbers and dates are converted in staging)
+        meta_value NVARCHAR(500),
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        -- One value per key and order
+        CONSTRAINT PK_woocommerce_order_meta PRIMARY KEY (order_id, meta_key)
+
+    );
+
+END;
+
+
+-- ============================================================
 -- RAW.WOOCOMMERCE_PRODUCTS
 -- One row represents one WooCommerce product
 -- ============================================================
