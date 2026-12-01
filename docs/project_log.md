@@ -25,6 +25,55 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-01 – Data check, firewall fix and Google Ads setup
+
+**Done**
+- Checked the first 5 rows of all 11 staging views (see *Open / next steps* for the findings).
+- Replaced the SQL server firewall rule for my client IP (new rule `ClientIP_2026-12-01`, old rule from 2026-09-24
+  deleted).
+- Read-only checks for Google Ads: GA4 Data API (ads metrics by campaign, ad group, keyword, search term, device,
+  network type) and WooCommerce order attribution (`meta_data`).
+- Linked GA4 to the correct Google Ads account (the old link pointed to an account without campaigns); auto-tagging on.
+- Set the Final URL suffix in Google Ads (account level):
+  `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}`.
+- Saved the Google Ads export for 24–30 Nov 2026 in `ads-backfill/` (`google_ads_daily_2026-11-24_to_2026-11-30.csv`
+  to load, `Campaign report.csv` as the original export).
+
+**Decisions**
+- **Google Ads cost from the GA4 Data API** (`advertiserAdCost`, clicks, impressions) – no new credentials, same
+  pipeline as the other GA4 reports. The Google Ads API (developer token) only if more detail is needed later.
+- **ROAS from WooCommerce revenue, not from GA4** – GA4 purchases have no revenue; WooCommerce order attribution
+  (`_wc_order_attribution_*`) links each order to its source and, from 2026-12-01, to the campaign ID.
+- **Campaign ID as the join key** between orders and ad cost (`{campaignid}` in the URL suffix), not the campaign name.
+- **Cost for 24–30 Nov from the backfill CSV** – GA4 only has cost data from the day of the new link (2026-12-01).
+- **Order 994525 mapped manually** to campaign `24548357986` – its click came before the URL suffix (`utm_campaign`
+  was filled with `google_cpc` by WooCommerce from the `gclid`; `gad_campaignid=24542266481` in the landing URL does
+  not match the Ads campaign ID).
+- Attribution fields `user_agent` and the full `session_entry` URL (with `gclid`) are not loaded – personal tracking
+  data that the analysis does not need.
+
+**Problems & solutions**
+- Python could not connect to Azure SQL (`DefaultAzureCredential` failed) → the Azure CLI is in `~/.local/bin`,
+  which is not on the PATH of every shell; added it to the PATH for the run.
+- Connection timeout after login → my home IP had changed since the firewall rule was created; replaced the rule.
+  Happens again whenever the provider assigns a new IP.
+- GA4 returned 0 rows for all ads metrics → GA4 was linked to the wrong Google Ads account; linked the campaign
+  account.
+
+**Open / next steps**
+- [ ] Rerun the GA4 ads test in 1–2 days to confirm cost data arrives from 2026-12-01
+- [ ] `extract_ga4.py`: new ads report (date × campaign × ad group × keyword → cost, clicks, impressions); raw table,
+      Copy activity, staging view
+- [ ] Load the backfill CSV (24–30 Nov) as a raw table
+- [ ] `extract_orders.py`: add the attribution fields; raw table and staging view
+- [ ] Reload WooCommerce data – the shop has 34 orders, raw still has the 17 from October
+- [ ] Staging: remove the trailing `/` from `ga4_page_events.page_path` (landing pages have none)
+- [ ] Mart: do not pass on `payment_method_title` as delivered (contains PayPal e-mail addresses)
+- [ ] Mart: match product pages by slug – Search Console also has `/shop/<category>/<slug>` paths
+- [ ] Mart: join order items on `product_id`, revenue from order items (names and prices changed since purchase)
+- [ ] Decide whether order 988712 (own test order?) is excluded
+- [ ] Google Ads: fix "your website is missing a Google tag" (conversion tracking); remove the old GA4 link
+
 ## 2026-10-04 – Staging layer: 11 views
 
 **Done**
