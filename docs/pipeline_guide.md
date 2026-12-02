@@ -26,6 +26,7 @@ subscription (moved from a university subscription on 2026-12-02).
 | Azure SQL Database (serverless, free offer) | `ecommerce-analytics-db` | Target, with schemas `raw`, `staging`, `mart` |
 | Storage account (ADLS Gen2) | `stluandlalake`, container `raw` | Landing zone for the JSON files |
 | Data Factory | `adf-luandla-analytics` | Loads the files into SQL |
+| Function App (Flex Consumption, Python 3.13) | `fn-luandla-analytics`, storage account `stluandlafunc` | Will run the extract scripts on a schedule *(created, no code yet)* |
 
 **Security:** no passwords, no storage keys.
 - Locally, the scripts use the Azure CLI login (`az login`) via `DefaultAzureCredential`.

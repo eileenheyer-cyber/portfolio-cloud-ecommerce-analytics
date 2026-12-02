@@ -38,6 +38,12 @@ and why, what went wrong and how it was solved.
 - Connected the new Data Factory to this repository (same branches and root folder); pipelines, datasets and linked
   services came from Git. Updated the lake and server names in the linked services and in the 5 extract scripts.
 - Backed up the old lake locally before the move.
+- Created the Function App `fn-luandla-analytics` (Flex Consumption, Python 3.13 like the local `python_course`
+  environment, managed identity with *Storage Blob Data Contributor* on the lake) and its storage account
+  `stluandlafunc`; no code yet. The old Function App was empty (no functions, only default settings).
+- Deleted the university resource groups (`rg-ecommerce-analytics`, `DefaultResourceGroup-DEWC`) after checking: same
+  24 database objects in old and new database, old lake fully backed up, no triggers in the old Data Factory.
+  Removed the old factory file `adf/factory/adf-ecommerce-analytics-26.json`.
 - First full load into the new setup (load date 2026-12-02): 30 categories, 67 products, 175 product-category links,
   36 orders, 66 order items, 210 order meta rows, 22,857 Search Console rows, 476 / 1,695 / 996 / 6,426 / 570 rows in
   the 5 GA4 tables.
@@ -60,11 +66,14 @@ and why, what went wrong and how it was solved.
   by Azure's clean-up after the first lake with the same name was deleted); recreated both roles, the test passed after
   a few minutes.
 - The firewall rule for Azure services failed right after the server was created → worked on the second try.
+- `MissingSubscriptionRegistration` when creating the Function App → the new subscription had never used these
+  services; registered `Microsoft.Web`, `Microsoft.Insights`, `Microsoft.OperationalInsights`,
+  `Microsoft.AlertsManagement` (one-time, free).
 
 **Open / next steps**
-- [ ] Delete the university resource group; remove `adf/factory/adf-ecommerce-analytics-26.json`; do not publish
-      from the old factory any more
-- [ ] Update README (region, resource names)
+- [x] Delete the university resource group; remove `adf/factory/adf-ecommerce-analytics-26.json`
+- [ ] Function App: switch its own storage (`AzureWebJobsStorage`) from the storage key to the managed identity when
+      the code is deployed
 - [ ] Delete the local lake backup (contains full customer data) once the new setup has run for a while
 - [ ] Upgrade the trial to Pay-as-you-go before it ends (30 days, about 2027-01-01)
 - [ ] Open points from 2026-12-01 still apply (GA4 ads test, mart, order 988712, Google tag)
