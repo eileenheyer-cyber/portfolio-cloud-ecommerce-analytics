@@ -1,7 +1,7 @@
 # Table Design
 
 Database design of the Azure SQL Database `ecommerce-analytics-db`
-(server `ecommerce-analytics-sql-2026.database.windows.net`).
+(server `sql-luandla-analytics.database.windows.net`).
 
 How the data gets into the `raw` schema is described in [`pipeline_guide.md`](pipeline_guide.md);
 decisions and their reasons are recorded in [`project_log.md`](project_log.md).

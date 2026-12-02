@@ -64,7 +64,16 @@ while True:
         params={
             "per_page": 100,
             "page": page,
-            "_fields": "id,status,currency,date_created,date_modified,date_paid,date_completed,customer_id,payment_method,payment_method_title,discount_total,shipping_total,total_tax,total,billing,line_items,meta_data"
+            # Only the billing fields the analysis needs (data minimization):
+            # no street, phone, company or VAT ID; payment_method_title is left out
+            # because it can contain the PayPal e-mail address
+            "_fields": (
+                "id,status,currency,date_created,date_modified,date_paid,date_completed,"
+                "customer_id,payment_method,discount_total,shipping_total,total_tax,total,"
+                "billing.first_name,billing.last_name,billing.email,"
+                "billing.postcode,billing.city,billing.country,"
+                "line_items,meta_data"
+            )
         }
     )
 
@@ -110,7 +119,7 @@ print(f"Number of meta_data entries kept: {meta_rows}")
 # ------------------------------------------------------------
 
 # Address of the Data Lake (dfs = Data Lake endpoint)
-account_url = "https://stecommercelake26.dfs.core.windows.net"
+account_url = "https://stluandlalake.dfs.core.windows.net"
 
 # Log in with the Azure CLI login (az login), no storage key
 credential = DefaultAzureCredential()

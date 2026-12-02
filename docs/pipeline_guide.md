@@ -17,11 +17,15 @@ GSC API ─────────┘
 
 ## Step 1: One-time setup in Azure
 
+All resources are in the resource group `rg-ecommerce-analytics`, region **Sweden Central**, in the business's own
+subscription (moved from a university subscription on 2026-12-02).
+
 | Resource | Name | Purpose |
 |---|---|---|
-| Azure SQL Database (serverless) | `ecommerce-analytics-db` | Target, with schemas `raw`, `staging`, `mart` |
-| Storage account (ADLS Gen2) | `stecommercelake26`, container `raw` | Landing zone for the JSON files |
-| Data Factory | `adf-ecommerce-analytics-26` | Loads the files into SQL |
+| Azure SQL server | `sql-luandla-analytics` | Entra ID login only (no SQL passwords) |
+| Azure SQL Database (serverless, free offer) | `ecommerce-analytics-db` | Target, with schemas `raw`, `staging`, `mart` |
+| Storage account (ADLS Gen2) | `stluandlalake`, container `raw` | Landing zone for the JSON files |
+| Data Factory | `adf-luandla-analytics` | Loads the files into SQL |
 
 **Security:** no passwords, no storage keys.
 - Locally, the scripts use the Azure CLI login (`az login`) via `DefaultAzureCredential`.

@@ -123,7 +123,6 @@ SELECT
 
     -- Payment information
     payment_method,
-    payment_method_title,
 
     -- Financial information (text → number, '' → NULL; total includes tax)
     CAST(NULLIF(discount_total, '') AS DECIMAL(10,2)) AS discount_total,
@@ -135,7 +134,6 @@ SELECT
     NULLIF(TRIM(billing_first_name), '')     AS billing_first_name,
     NULLIF(TRIM(billing_last_name), '')      AS billing_last_name,
     NULLIF(LOWER(TRIM(billing_email)), '')   AS billing_email,
-    NULLIF(TRIM(billing_address_1), '')      AS billing_address_1,
     NULLIF(TRIM(billing_postcode), '')       AS billing_postcode,
     NULLIF(TRIM(billing_city), '')           AS billing_city,
     NULLIF(TRIM(billing_country), '')        AS billing_country

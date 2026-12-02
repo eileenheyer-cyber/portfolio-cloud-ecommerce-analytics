@@ -177,7 +177,7 @@ print(pd.DataFrame(traffic_records).head())
 # ------------------------------------------------------------
 
 # Address of the Data Lake (dfs = Data Lake endpoint)
-account_url = "https://stecommercelake26.dfs.core.windows.net"
+account_url = "https://stluandlalake.dfs.core.windows.net"
 
 # Log in with the Azure CLI login (az login), no storage key
 credential = DefaultAzureCredential()

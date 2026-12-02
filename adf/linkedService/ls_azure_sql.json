@@ -6,7 +6,7 @@
 		"annotations": [],
 		"type": "AzureSqlDatabase",
 		"typeProperties": {
-			"server": "ecommerce-analytics-sql-2026.database.windows.net",
+			"server": "sql-luandla-analytics.database.windows.net",
 			"database": "ecommerce-analytics-db",
 			"encrypt": "mandatory",
 			"trustServerCertificate": false,

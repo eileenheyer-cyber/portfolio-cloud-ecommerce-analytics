@@ -2,11 +2,11 @@
 	"name": "ls_adls_datalake",
 	"type": "Microsoft.DataFactory/factories/linkedservices",
 	"properties": {
-		"description": "Verbindung zum Data Lake stecommercelake26 (ADLS Gen2) über die verwaltete Identität der Data Factory, ohne Kontoschlüssel.",
+		"description": "Verbindung zum Data Lake stluandlalake (ADLS Gen2) über die verwaltete Identität der Data Factory, ohne Kontoschlüssel.",
 		"annotations": [],
 		"type": "AzureBlobFS",
 		"typeProperties": {
-			"url": "https://stecommercelake26.dfs.core.windows.net/"
+			"url": "https://stluandlalake.dfs.core.windows.net/"
 		}
 	}
 }

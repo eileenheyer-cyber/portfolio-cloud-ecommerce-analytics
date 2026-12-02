@@ -47,7 +47,6 @@ BEGIN
 
         -- Payment information
         payment_method NVARCHAR(100),
-        payment_method_title NVARCHAR(255),
 
         -- Financial information (text as delivered by the API, converted in staging)
         discount_total NVARCHAR(20),
@@ -59,7 +58,6 @@ BEGIN
         billing_first_name NVARCHAR(100),
         billing_last_name NVARCHAR(100),
         billing_email NVARCHAR(255),
-        billing_address_1 NVARCHAR(255),
         billing_postcode NVARCHAR(20),
         billing_city NVARCHAR(100),
         billing_country NVARCHAR(10),

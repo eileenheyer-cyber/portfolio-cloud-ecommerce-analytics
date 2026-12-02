@@ -531,15 +531,6 @@
 							},
 							{
 								"source": {
-									"path": "$['billing']['address_1']"
-								},
-								"sink": {
-									"name": "billing_address_1",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
 									"path": "$['billing']['city']"
 								},
 								"sink": {
@@ -580,15 +571,6 @@
 								},
 								"sink": {
 									"name": "payment_method",
-									"type": "String"
-								}
-							},
-							{
-								"source": {
-									"path": "$['payment_method_title']"
-								},
-								"sink": {
-									"name": "payment_method_title",
 									"type": "String"
 								}
 							},
