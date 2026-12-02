@@ -1,0 +1,1576 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Name der Data Factory",
+			"defaultValue": "adf-luandla-analytics"
+		},
+		"ls_adls_datalake_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://stluandlalake.dfs.core.windows.net/"
+		},
+		"ls_azure_sql_properties_typeProperties_server": {
+			"type": "string",
+			"defaultValue": "sql-luandla-analytics.database.windows.net"
+		},
+		"ls_azure_sql_properties_typeProperties_database": {
+			"type": "string",
+			"defaultValue": "ecommerce-analytics-db"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_copy_ga4_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Copies the five GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
+				"activities": [
+					{
+						"name": "copy_daily_traffic_json_to_sql",
+						"description": "Loads the GA4 daily traffic report from the JSON file (raw/ga4/daily_traffic) into raw.ga4_daily_traffic",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_daily_traffic",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/daily_traffic",
+									"file_name": {
+										"value": "@concat('daily_traffic_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_daily_traffic"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_daily_events_json_to_sql",
+						"description": "Loads the GA4 daily events report from the JSON file (raw/ga4/daily_events) into raw.ga4_daily_events.\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_daily_traffic_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_daily_events",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/daily_events",
+									"file_name": {
+										"value": "@concat('daily_events_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_daily_events"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_landing_pages_json_to_sql",
+						"description": "Loads the GA4 landing pages report from the JSON file (raw/ga4/landing_pages) into raw.ga4_landing_pages\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_daily_events_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_landing_pages",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/landing_pages",
+									"file_name": {
+										"value": "@concat('landing_pages_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_landing_pages"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_page_events_json_to_sql",
+						"description": "Loads the GA4 page events report from the JSON file (raw/ga4/page_events) into raw.ga4_page_events.\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_landing_pages_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_page_events",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/page_events",
+									"file_name": {
+										"value": "@concat('page_events_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_page_events"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_audience_json_to_sql",
+						"description": "Loads the GA4 audience report from the JSON file (raw/ga4/audience) into raw.ga4_audience\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_page_events_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_audience",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/audience",
+									"file_name": {
+										"value": "@concat('audience_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_audience"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"load_date": {
+						"type": "string",
+						"defaultValue": "2026-10-01"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-10-01T20:27:10Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_json_lake')]",
+				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_copy_gsc_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Loads Google Search Console search performance from the Data Lake (raw/gsc/search_performance/search_performance_<load_date>.json) into raw.gsc_search_performance. Full refresh: deletes all rows, then copies the file written by extract_gsc.py. One row per day, query, page, country, device and search type.",
+				"activities": [
+					{
+						"name": "copy_gsc_search_performance_json_to_sql",
+						"description": "JSON from the lake → raw.gsc_search_performance (full refresh via pre-copy DELETE)",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:30:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.gsc_search_performance",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['report_date']"
+										},
+										"sink": {
+											"name": "report_date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['query']"
+										},
+										"sink": {
+											"name": "query",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['page']"
+										},
+										"sink": {
+											"name": "page",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['country']"
+										},
+										"sink": {
+											"name": "country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['device']"
+										},
+										"sink": {
+											"name": "device",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['search_type']"
+										},
+										"sink": {
+											"name": "search_type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['clicks']"
+										},
+										"sink": {
+											"name": "clicks",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"path": "$['impressions']"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"path": "$['ctr']"
+										},
+										"sink": {
+											"name": "ctr",
+											"type": "Double"
+										}
+									},
+									{
+										"source": {
+											"path": "$['position']"
+										},
+										"sink": {
+											"name": "position",
+											"type": "Double"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "gsc/search_performance",
+									"file_name": {
+										"value": "@concat('search_performance_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "gsc_search_performance"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"load_date": {
+						"type": "string",
+						"defaultValue": "2026-10-03"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-10-03T14:59:01Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_json_lake')]",
+				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_copy_woocommerce_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Kopiert alle WooCommerce-Dateien (Kategorien, Produkte, Bestellungen) aus dem Data Lake in das Schema raw (Full Refresh).",
+				"activities": [
+					{
+						"name": "copy_categories_json_to_sql",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.woocommerce_categories",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['id']"
+										},
+										"sink": {
+											"name": "category_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "$['name']"
+										},
+										"sink": {
+											"name": "name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['slug']"
+										},
+										"sink": {
+											"name": "slug",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['parent']"
+										},
+										"sink": {
+											"name": "parent_id",
+											"type": "Int64"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "woocommerce/categories",
+									"file_name": {
+										"value": "@concat('categories_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "woocommerce_categories"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_products_json_to_sql",
+						"description": "Loads the WooCommerce products JSON file from the Data Lake (raw/woocommerce/products) into raw.woocommerce_products. Full refresh: the pre-copy script deletes all rows first.\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_categories_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.woocommerce_products",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['id']"
+										},
+										"sink": {
+											"name": "product_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "$['name']"
+										},
+										"sink": {
+											"name": "name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['slug']"
+										},
+										"sink": {
+											"name": "slug",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['type']"
+										},
+										"sink": {
+											"name": "type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['status']"
+										},
+										"sink": {
+											"name": "status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['sku']"
+										},
+										"sink": {
+											"name": "sku",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['brands'][0]['name']"
+										},
+										"sink": {
+											"name": "brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['price']"
+										},
+										"sink": {
+											"name": "price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['regular_price']"
+										},
+										"sink": {
+											"name": "regular_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['sale_price']"
+										},
+										"sink": {
+											"name": "sale_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['stock_quantity']"
+										},
+										"sink": {
+											"name": "stock_quantity",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"path": "$['date_created']"
+										},
+										"sink": {
+											"name": "date_created",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"path": "$['date_modified']"
+										},
+										"sink": {
+											"name": "date_modified",
+											"type": "DateTime"
+										}
+									}
+								],
+								"collectionReference": ""
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "woocommerce/products",
+									"file_name": {
+										"value": "@concat('products_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "woocommerce_products"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_product_categories_json_to_sql",
+						"description": "Loads the product-category links from the WooCommerce products JSON file (raw/woocommerce/products) into raw.woocommerce_product_categories. One row per product and category (collection reference on categories). Full refresh: the pre-copy script deletes all rows first.\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_products_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.woocommerce_product_categories",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['id']"
+										},
+										"sink": {
+											"name": "product_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "[['id']"
+										},
+										"sink": {
+											"name": "category_id",
+											"type": "Int64"
+										}
+									}
+								],
+								"collectionReference": "$['categories']"
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "woocommerce/products",
+									"file_name": {
+										"value": "@concat('products_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "woocommerce_product_categories"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_orders_json_to_sql",
+						"description": "Loads the orders from the WooCommerce orders JSON file (raw/woocommerce/orders) into raw.woocommerce_orders.\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_product_categories_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.woocommerce_orders",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['id']"
+										},
+										"sink": {
+											"name": "order_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "$['status']"
+										},
+										"sink": {
+											"name": "status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['currency']"
+										},
+										"sink": {
+											"name": "currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['date_created']"
+										},
+										"sink": {
+											"name": "date_created",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"path": "$['date_modified']"
+										},
+										"sink": {
+											"name": "date_modified",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"path": "$['discount_total']"
+										},
+										"sink": {
+											"name": "discount_total",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['shipping_total']"
+										},
+										"sink": {
+											"name": "shipping_total",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['total']"
+										},
+										"sink": {
+											"name": "total",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['total_tax']"
+										},
+										"sink": {
+											"name": "total_tax",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['customer_id']"
+										},
+										"sink": {
+											"name": "customer_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "$['billing']['first_name']"
+										},
+										"sink": {
+											"name": "billing_first_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['billing']['last_name']"
+										},
+										"sink": {
+											"name": "billing_last_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['billing']['city']"
+										},
+										"sink": {
+											"name": "billing_city",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['billing']['postcode']"
+										},
+										"sink": {
+											"name": "billing_postcode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['billing']['country']"
+										},
+										"sink": {
+											"name": "billing_country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['billing']['email']"
+										},
+										"sink": {
+											"name": "billing_email",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['payment_method']"
+										},
+										"sink": {
+											"name": "payment_method",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['date_completed']"
+										},
+										"sink": {
+											"name": "date_completed",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"path": "$['date_paid']"
+										},
+										"sink": {
+											"name": "date_paid",
+											"type": "DateTime"
+										}
+									}
+								],
+								"collectionReference": ""
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "woocommerce/orders",
+									"file_name": {
+										"value": "@concat('orders_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "woocommerce_orders"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_order_items_json_to_sql",
+						"description": "Loads the order line items from the WooCommerce orders JSON file (raw/woocommerce/orders) into raw.woocommerce_order_items.\n\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_orders_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.woocommerce_order_items\n",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['id']"
+										},
+										"sink": {
+											"name": "order_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "[['id']"
+										},
+										"sink": {
+											"name": "item_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "[['name']"
+										},
+										"sink": {
+											"name": "name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['product_id']"
+										},
+										"sink": {
+											"name": "product_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "[['variation_id']"
+										},
+										"sink": {
+											"name": "variation_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "[['quantity']"
+										},
+										"sink": {
+											"name": "quantity",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"path": "[['subtotal']"
+										},
+										"sink": {
+											"name": "subtotal",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['subtotal_tax']"
+										},
+										"sink": {
+											"name": "subtotal_tax",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['total']"
+										},
+										"sink": {
+											"name": "total",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['total_tax']"
+										},
+										"sink": {
+											"name": "total_tax",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['sku']"
+										},
+										"sink": {
+											"name": "sku",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['price']"
+										},
+										"sink": {
+											"name": "price",
+											"type": "String"
+										}
+									}
+								],
+								"collectionReference": "$['line_items']"
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "woocommerce/orders",
+									"file_name": {
+										"value": "@concat('orders_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "woocommerce_order_items"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_order_meta_json_to_sql",
+						"description": "Loads the order attribution (meta_data, filtered in extract_orders.py) from the WooCommerce orders JSON file into raw.woocommerce_order_meta.",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_order_items_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.woocommerce_order_meta\n\n",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['id']"
+										},
+										"sink": {
+											"name": "order_id",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"path": "[['key']"
+										},
+										"sink": {
+											"name": "meta_key",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "[['value']"
+										},
+										"sink": {
+											"name": "meta_value",
+											"type": "String"
+										}
+									}
+								],
+								"collectionReference": "$['meta_data']"
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "woocommerce/orders",
+									"file_name": {
+										"value": "@concat('orders_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "woocommerce_order_meta"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"load_date": {
+						"type": "string",
+						"defaultValue": "2026-10-01"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-10-01T16:24:36Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_json_lake')]",
+				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ds_json_lake')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Generisches JSON-Dataset für alle Dateien im raw-Container; Ordner und Dateiname werden per Parameter übergeben.",
+				"linkedServiceName": {
+					"referenceName": "ls_adls_datalake",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"folder_path": {
+						"type": "String"
+					},
+					"file_name": {
+						"type": "String"
+					}
+				},
+				"annotations": [],
+				"type": "Json",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().file_name",
+							"type": "Expression"
+						},
+						"folderPath": {
+							"value": "@dataset().folder_path",
+							"type": "Expression"
+						},
+						"fileSystem": "raw"
+					}
+				},
+				"schema": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_adls_datalake')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ds_sql_table')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Generisches SQL-Dataset für alle Tabellen; Schema und Tabellenname werden per Parameter übergeben.",
+				"linkedServiceName": {
+					"referenceName": "ls_azure_sql",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"schema_name": {
+						"type": "string"
+					},
+					"table_name": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "@dataset().schema_name",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().table_name",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_azure_sql')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ls_adls_datalake')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Verbindung zum Data Lake stluandlalake (ADLS Gen2) über die verwaltete Identität der Data Factory, ohne Kontoschlüssel.",
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_datalake_properties_typeProperties_url')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ls_azure_sql')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Verbindung zur Azure SQL-Datenbank ecommerce-analytics-db über die verwaltete Identität der Data Factory, ohne Passwort.",
+				"annotations": [],
+				"type": "AzureSqlDatabase",
+				"typeProperties": {
+					"server": "[parameters('ls_azure_sql_properties_typeProperties_server')]",
+					"database": "[parameters('ls_azure_sql_properties_typeProperties_database')]",
+					"encrypt": "mandatory",
+					"trustServerCertificate": false,
+					"authenticationType": "SystemAssignedManagedIdentity"
+				}
+			},
+			"dependsOn": []
+		}
+	]
+}

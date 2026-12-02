@@ -1,0 +1,24 @@
+{
+	"$schema": "https://schema.management.azure.com/schemas/2015-01-01/deploymentParameters.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"value": "adf-luandla-analytics"
+		},
+		"ls_adls_datalake_properties_typeProperties_url": {
+			"value": "https://stluandlalake.dfs.core.windows.net/"
+		},
+		"ls_azure_sql_properties_typeProperties_server": {
+			"value": "sql-luandla-analytics.database.windows.net"
+		},
+		"ls_azure_sql_properties_typeProperties_database": {
+			"value": "ecommerce-analytics-db"
+		},
+		"containerUri": {
+			"value": ""
+		},
+		"containerSasToken": {
+			"value": ""
+		}
+	}
+}
