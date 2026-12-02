@@ -78,6 +78,20 @@ and why, what went wrong and how it was solved.
 - [ ] Upgrade the trial to Pay-as-you-go before it ends (30 days, about 2027-01-01)
 - [ ] Open points from 2026-12-01 still apply (GA4 ads test, mart, order 988712, Google tag)
 
+**Plan for 2026-12-03**
+1. [ ] GA4 ads test (read-only): do cost, clicks and impressions arrive for 1–2 December? If not, check the GA4 ↔ Ads
+   link and wait another day.
+2. [ ] Ad cost into the pipeline (only if the test shows data):
+   - [ ] `extract_ga4.py`: new report date × campaign × ad group × keyword → cost, clicks, impressions
+   - [ ] raw table + Copy activity in `pl_copy_ga4_to_raw` + staging view
+   - [ ] backfill: load the CSV for 24–30 Nov (`ads-backfill/`) into the lake and the database
+   - [ ] first ROAS per campaign (WooCommerce revenue ÷ ad cost)
+3. [ ] If time: staging – remove the trailing `/` from `ga4_page_events.page_path`
+
+Later this week: mart design (business questions, facts, dimensions); Function App code + trigger (automation);
+DHL shipping cost (check invoice format and mailbox first); decide on order 988712; Google Ads "missing Google tag"
+warning and old GA4 link.
+
 ## 2026-12-01 – Data check, firewall fix and Google Ads setup
 
 **Done**
