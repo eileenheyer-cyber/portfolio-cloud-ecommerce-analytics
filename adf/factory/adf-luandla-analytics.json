@@ -1,0 +1,16 @@
+{
+	"name": "adf-luandla-analytics",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "swedencentral",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "3d85501c-87bf-4d42-813a-0f0f410711b3",
+		"tenantId": "dad8d495-bd46-45ef-aac1-1b3be5c862e2"
+	}
+}
