@@ -25,6 +25,50 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-02 – Move to the business's own Azure subscription; less customer data
+
+**Done**
+- Moved the whole project from the university subscription (Azure for Students, university login) to the business's
+  own subscription (free trial, budget alert set). New resources in `rg-ecommerce-analytics`, region
+  **Sweden Central**: lake `stluandlalake`, SQL server `sql-luandla-analytics` (Entra ID only) with database
+  `ecommerce-analytics-db` (serverless, free offer), Data Factory `adf-luandla-analytics`.
+- Recreated the setup: schemas, 12 raw tables and 12 staging views from `sql/01–03`; Data Factory user with
+  `db_datareader`, `db_datawriter`, `db_ddladmin`; role *Storage Blob Data Contributor* on the lake for me and for the
+  Data Factory managed identity; SQL firewall (Azure services + my client IP).
+- Connected the new Data Factory to this repository (same branches and root folder); pipelines, datasets and linked
+  services came from Git. Updated the lake and server names in the linked services and in the 5 extract scripts.
+- Backed up the old lake locally before the move.
+- First full load into the new setup (load date 2026-12-02): 30 categories, 67 products, 175 product-category links,
+  36 orders, 66 order items, 210 order meta rows, 22,857 Search Console rows, 476 / 1,695 / 996 / 6,426 / 570 rows in
+  the 5 GA4 tables.
+
+**Decisions**
+- **Own subscription** – the project holds business data and must not depend on a university account that ends with
+  the studies.
+- **Sweden Central** instead of Germany West Central – Germany West Central did not allow new SQL servers on this
+  subscription; Sweden Central is still in the EU.
+- **Drop street (`billing_address_1`) and `payment_method_title`** – not needed for the analysis;
+  `payment_method_title` can contain the PayPal e-mail address. Removed from `_fields`, the raw table, the staging view
+  and the mapping (orders mapping 21 → 19 columns). First and last name, e-mail, postcode, city and country are kept
+  (top customers, regions). This closes the open point "Mart: do not pass on `payment_method_title`".
+- **Same resource names in the new subscription where possible** – keeps the docs and code changes small.
+
+**Problems & solutions**
+- `RegionDoesNotAllowProvisioning` for the SQL server in Germany West Central → deleted the resource group (only the
+  empty lake was in it) and recreated everything in Sweden Central.
+- *Fehler beim Verbinden* when testing `ls_adls_datalake` → the lake had no data role assignments (most likely removed
+  by Azure's clean-up after the first lake with the same name was deleted); recreated both roles, the test passed after
+  a few minutes.
+- The firewall rule for Azure services failed right after the server was created → worked on the second try.
+
+**Open / next steps**
+- [ ] Delete the university resource group; remove `adf/factory/adf-ecommerce-analytics-26.json`; do not publish
+      from the old factory any more
+- [ ] Update README (region, resource names)
+- [ ] Delete the local lake backup (contains full customer data) once the new setup has run for a while
+- [ ] Upgrade the trial to Pay-as-you-go before it ends (30 days, about 2027-01-01)
+- [ ] Open points from 2026-12-01 still apply (GA4 ads test, mart, order 988712, Google tag)
+
 ## 2026-12-01 – Data check, firewall fix and Google Ads setup
 
 **Done**
@@ -96,7 +140,8 @@ and why, what went wrong and how it was solved.
       (variable products, drafts) in `docs/table_design.md`, section 5 (`dim_product`)
 - [ ] Mart: `session_entry` → path (same rule as `gsc_search_performance.page_path`) for joins with GA4/GSC
 - [ ] Staging: remove the trailing `/` from `ga4_page_events.page_path` (landing pages have none)
-- [ ] Mart: do not pass on `payment_method_title` as delivered (contains PayPal e-mail addresses)
+- [x] Mart: do not pass on `payment_method_title` as delivered (contains PayPal e-mail addresses) – no longer loaded
+      (2026-12-02)
 - [ ] Mart: match product pages by slug – Search Console also has `/shop/<category>/<slug>` paths
 - [ ] Mart: join order items on `product_id`, revenue from order items (names and prices changed since purchase)
 - [ ] Decide whether order 988712 (own test order?) is excluded
