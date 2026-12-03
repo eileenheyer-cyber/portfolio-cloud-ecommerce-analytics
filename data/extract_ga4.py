@@ -4,7 +4,7 @@
 # and save them as JSON to the Data Lake (raw/ga4/<report>, one file per report).
 # Data Factory (pl_copy_ga4_to_raw) loads them into
 #   raw.ga4_daily_traffic   raw.ga4_daily_events   raw.ga4_landing_pages
-#   raw.ga4_page_events     raw.ga4_audience
+#   raw.ga4_page_events     raw.ga4_audience        raw.ga4_google_ads_daily
 # ============================================================
 
 
@@ -45,6 +45,9 @@ end_date = "yesterday"          # only complete days
 
 client = BetaAnalyticsDataClient.from_service_account_file(key_file)
 
+# Metrics with decimals (all other metrics are whole numbers)
+decimal_metrics = {"advertiserAdCost"}
+
 
 def run_report(dimensions, metrics):
     # Run one GA4 report and return all rows as a list of dictionaries.
@@ -67,7 +70,10 @@ def run_report(dimensions, metrics):
             for name, value in zip(dimensions, row.dimension_values):
                 record[name] = value.value
             for name, value in zip(metrics, row.metric_values):
-                record[name] = int(value.value)
+                if name in decimal_metrics:
+                    record[name] = float(value.value)
+                else:
+                    record[name] = int(value.value)
             rows.append(record)
 
         offset += len(response.rows)
@@ -156,13 +162,32 @@ audience_records = [
     )
 ]
 
+# Daily Google Ads cost, clicks and impressions per campaign
+# (from the GA4 ↔ Google Ads link, data starts 2026-12-01;
+# Performance Max has no ad groups or keywords, so campaign is the finest level)
+google_ads_records = [
+    {
+        "report_date": row["date"],
+        "campaign_id": row["sessionGoogleAdsCampaignId"],
+        "campaign_name": row["sessionGoogleAdsCampaignName"][:100],
+        "ad_cost": row["advertiserAdCost"],
+        "ad_clicks": row["advertiserAdClicks"],
+        "ad_impressions": row["advertiserAdImpressions"]
+    }
+    for row in run_report(
+        ["date", "sessionGoogleAdsCampaignId", "sessionGoogleAdsCampaignName"],
+        ["advertiserAdCost", "advertiserAdClicks", "advertiserAdImpressions"]
+    )
+]
+
 # Report name = folder in the lake and table name raw.ga4_<report>
 reports = {
     "daily_traffic": traffic_records,
     "daily_events": event_records,
     "landing_pages": landing_page_records,
     "page_events": page_event_records,
-    "audience": audience_records
+    "audience": audience_records,
+    "google_ads_daily": google_ads_records
 }
 
 for report, records in reports.items():

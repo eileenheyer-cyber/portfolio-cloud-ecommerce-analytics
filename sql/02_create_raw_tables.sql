@@ -432,6 +432,44 @@ BEGIN
 END;
 
 
+-- ============================================================
+-- RAW.GA4_GOOGLE_ADS_DAILY
+-- One row represents one day per Google Ads campaign
+-- (cost, clicks and impressions imported into GA4 through the
+-- GA4 ↔ Google Ads link; Performance Max has no finer level)
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.ga4_google_ads_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.ga4_google_ads_daily (
+
+        -- Day of the ad activity (text as delivered, e.g. 20261201, converted in staging)
+        report_date NVARCHAR(8) NOT NULL,
+
+        -- Google Ads campaign (ID as text as delivered, converted to BIGINT in staging;
+        -- the ID links ad cost to WooCommerce orders through the order attribution)
+        campaign_id NVARCHAR(20) NOT NULL,
+        campaign_name NVARCHAR(100),
+
+        -- Ad metrics (cost in EUR with up to 6 decimals, as delivered)
+        ad_cost DECIMAL(18, 6),
+        ad_clicks INT,
+        ad_impressions INT,
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        -- One row per day and campaign
+        CONSTRAINT PK_ga4_google_ads_daily
+            PRIMARY KEY (report_date, campaign_id)
+
+    );
+
+END;
+
+
 -- ############################################################
 -- GOOGLE SEARCH CONSOLE
 -- ############################################################
