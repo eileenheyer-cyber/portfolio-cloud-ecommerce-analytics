@@ -323,7 +323,7 @@
 			},
 			{
 				"name": "copy_google_ads_daily_json_to_sql",
-				"description": "Beschreibung\tLoads the GA4 Google Ads daily report from the JSON file (raw/ga4/google_ads_daily) into raw.ga4_google_ads_daily\n",
+				"description": "Loads the GA4 Google Ads daily report from the JSON file (raw/ga4/google_ads_daily) into raw.ga4_google_ads_daily\n",
 				"type": "Copy",
 				"dependsOn": [
 					{
