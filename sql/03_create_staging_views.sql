@@ -354,6 +354,32 @@ FROM raw.ga4_audience;
 GO
 
 
+-- ============================================================
+-- STAGING.GA4_GOOGLE_ADS_DAILY
+-- One row represents one day per Google Ads campaign
+-- (cost is kept with all decimals; rounding belongs in the report)
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.ga4_google_ads_daily AS
+SELECT
+
+    -- Day of the ad activity
+    CONVERT(date, report_date, 112) AS report_date,
+
+    -- Google Ads campaign (ID as number: joins to the campaign ID
+    -- in the WooCommerce order attribution; "(not set)" → NULL)
+    CAST(NULLIF(campaign_id, '(not set)') AS BIGINT) AS campaign_id,
+    campaign_name,
+
+    -- Ad metrics (cost in EUR)
+    ad_cost,
+    ad_clicks,
+    ad_impressions
+
+FROM raw.ga4_google_ads_daily;
+GO
+
+
 
 -- ############################################################
 -- GOOGLE SEARCH CONSOLE
