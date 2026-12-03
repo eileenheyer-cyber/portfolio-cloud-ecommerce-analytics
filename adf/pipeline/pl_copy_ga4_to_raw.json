@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_ga4_to_raw",
 	"properties": {
-		"description": "Copies the five GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
+		"description": "Copies the six GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
 		"activities": [
 			{
 				"name": "copy_daily_traffic_json_to_sql",
