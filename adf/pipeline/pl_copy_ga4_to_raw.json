@@ -320,6 +320,71 @@
 						}
 					}
 				]
+			},
+			{
+				"name": "copy_google_ads_daily_json_to_sql",
+				"description": "Beschreibung\tLoads the GA4 Google Ads daily report from the JSON file (raw/ga4/google_ads_daily) into raw.ga4_google_ads_daily\n",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "copy_audience_json_to_sql",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.ga4_google_ads_daily",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_json_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "ga4/google_ads_daily",
+							"file_name": {
+								"value": "@concat('google_ads_daily_', pipeline().parameters.load_date, '.json')\n",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "ga4_google_ads_daily"
+						}
+					}
+				]
 			}
 		],
 		"parameters": {
