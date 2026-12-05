@@ -1,0 +1,33 @@
+# ============================================================
+# REQUIREMENTS
+# Purpose: the list of Python libraries the Function App needs.
+# On deployment, Azure reads this file and installs every library
+# listed here (locally they are already installed in python_course).
+#
+# ==1.25.3 pins the version: Azure installs exactly the version
+# that was tested locally, so a new release cannot change the behavior.
+# Not listed on purpose:
+#   python-dotenv  only used locally (if __name__ == "__main__" blocks)
+#   pandas         no longer used
+# ============================================================
+
+# Azure Functions runtime library (import azure.functions as func);
+# no pinned version, Azure keeps it matching the runtime
+azure-functions
+
+# Login to Azure without a key (DefaultAzureCredential):
+# locally az login, in Azure the managed identity
+azure-identity==1.25.3
+
+# Upload the JSON files to the Data Lake (extract/lake.py)
+azure-storage-file-datalake==12.25.0
+
+# HTTP requests to the WooCommerce REST API (extract/woocommerce.py)
+requests==2.34.2
+
+# GA4 Data API client (extract/ga4.py)
+google-analytics-data==0.23.2
+
+# Google service account login and Search Console session
+# (extract/google_auth.py, extract/gsc.py)
+google-auth==2.58.1
