@@ -25,6 +25,106 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-05 – Function App code: extract scripts as modules, first local run
+
+**Done**
+- Rebuilt the five extract scripts as modules in `function_app/extract/` (`categories`, `products`, `orders`, `ga4`,
+  `gsc`), each with `main(load_date)` and an `if __name__ == "__main__"` block for local runs. Shared helpers:
+  `lake.py` (`save_json`), `woocommerce.py` (`get_all`, with `timeout=60` and `raise_for_status`),
+  `google_auth.py` (Google key from `GOOGLE_KEY_JSON` in Azure or `GOOGLE_KEY_FILE` locally). Same fields, filters
+  and lake paths as before – Data Factory needs no changes.
+- `function_app.py`: timer trigger `daily_extract`, every day at 03:00 UTC, one `load_date` for all files; stops on
+  the first error. Plus `requirements.txt` (versions pinned to the tested ones), `host.json` (30-minute timeout),
+  `local.settings.json` (not in Git), `.funcignore`, `function_app/README.md`.
+- Each script tested on its own: 30 categories, 67 products, 37 orders (210 meta entries), GA4 482 / 1,717 / 1,017 /
+  6,559 / 579 / 11 rows, Search Console 22,990 rows.
+- Installed Azure Functions Core Tools 4.17.0, Azurite 3.38.0 and `azure-functions`; created `function_app/.venv`.
+  **First run in the local Azure Functions runtime: Succeeded, 9 files, about 60 seconds.**
+- Logging: `print` → `logging.info` in all scripts; the `azure` loggers set to `WARNING`.
+- New guide `docs/function_app_guide.md` (what a Function App is, setup, code, local run, troubleshooting).
+
+**Decisions**
+- **Code moved to `function_app/`** instead of copies – Azure uploads only this folder; one place, nothing gets out of
+  sync. The old scripts in `data/` stay until the Function App runs in Azure.
+- **Function App extracts, Data Factory loads** – the function starts the pipeline only after all files exist.
+- **Key Vault** for the WooCommerce keys and the Google key, not plain app settings.
+- **Daily during the free trial, weekly afterwards** (`schedule="0 0 3 * * 1"`) – the main cost is Data Factory
+  (roughly €6–7 a month daily, €1–2 weekly, estimated from list prices). Whether ads run does not matter.
+- **Stop the whole run on the first error** – a failed run is visible, a half load is not.
+- **`pandas` removed** from the extract scripts – it was only used for `print(head())`.
+- **Logging instead of print** – `print` output arrived only at the end of a run; logging lines appear immediately
+  with a level. Azure SDK logs at `WARNING`: 29 lines per run instead of about 750 (Application Insights is billed by
+  volume).
+- **`host.json` without comments** – JSON allows none; the settings are explained in `function_app/README.md`.
+
+**Problems & solutions**
+- `No module named 'extract'` → started from the home folder; `cd function_app` first (`python -m extract.<script>`).
+- `func --version`: `ENOENT … bin/func` → the first-time setup downloaded the runtime zip (650 MB) but stopped
+  unpacking; unzipped it by hand in the Core Tools `bin` folder and `chmod +x func`.
+- `python3 exited with code 139` → the Functions worker loads its own gRPC 1.70 / protobuf 5.29 before the conda
+  environment (gRPC 1.84 / protobuf 7 needed by `google-analytics-data`). The worker only prioritizes a
+  `site-packages` folder inside the project, so: `.venv` inside `function_app/` with only `requirements.txt`.
+- `Failed building wheel for cryptography` → the newest version has no package for Intel Macs (would need Rust);
+  `pip install … --only-binary=:all:` takes 48.0.1. Local only, `requirements.txt` unchanged.
+- `Connection refused (127.0.0.1:10000)` → Azurite was not running; it needs its own terminal window.
+- About 700 lines of HTTP request headers per run → `logging.getLogger("azure").setLevel(logging.WARNING)`.
+
+**Open / next steps**
+- [ ] The 37th order has no order attribution entries (meta stays at 210) – check whether it is a manual/test order or
+      a declined cookie banner
+- [ ] Optional: delete the Core Tools zip (650 MB) in the Core Tools `bin` folder
+- [ ] Open points from 2026-12-03 still apply (first ROAS, mart design, DHL)
+
+**Plan for 2026-12-06**
+1. [ ] **Key Vault** `kv-luandla-analytics` (Sweden Central): secrets for `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` and
+   the content of the Google key file (`GOOGLE_KEY_JSON`); role *Key Vault Secrets User* for the Function App's
+   managed identity; app settings with `@Microsoft.KeyVault(...)` references.
+2. [ ] **Master pipeline** `pl_daily_load` in Data Factory (UI): parameter `load_date`, Execute Pipeline activities
+   for `pl_copy_woocommerce_to_raw` → `pl_copy_ga4_to_raw` → `pl_copy_gsc_to_raw`.
+3. [ ] **Start it from the function:** role for the Function App's managed identity on the Data Factory; code at the
+   end of `daily_extract` that starts `pl_daily_load` with the same `load_date`; test locally.
+4. [ ] **Deploy** to `fn-luandla-analytics` and start the first run in Azure by hand; check Application Insights,
+   the lake files and the raw tables.
+5. [ ] Function App storage: switch `AzureWebJobsStorage` from the storage key to the managed identity.
+6. [ ] If everything runs: remove the old scripts in `data/` and update `pipeline_guide.md` and `README.md`.
+
+## 2026-12-03 – Google Ads cost in the pipeline; staging layer complete
+
+**Done**
+- GA4 ads test passed: Google Ads cost, clicks and impressions arrive through the GA4 Data API (1 Dec: €4.65, 14
+  clicks; 2 Dec: €5.17, 4 clicks; campaign 24548357986 "PMax Weihnachten DE 11/2026").
+- New GA4 report `google_ads_daily` in `extract_ga4.py` (date × campaign → cost, clicks, impressions), table
+  `raw.ga4_google_ads_daily`, Copy activity `copy_google_ads_daily_json_to_sql` in `pl_copy_ga4_to_raw`, view
+  `staging.ga4_google_ads_daily` (date as DATE, campaign ID as BIGINT, cost with all six decimals). First load: 9 rows
+  (24 Nov – 2 Dec), €42.64, 90 clicks, 3,603 impressions.
+- `staging.ga4_page_events`: removed the trailing `/` from `page_path` (5,239 of 6,474 rows), so paths match
+  `staging.gsc_search_performance`; rows are summed per day, path and event. Checked `ga4_landing_pages`: GA4 already
+  delivers it without the slash. Staging is complete: 13 raw tables, 13 views.
+
+**Decisions**
+- **No backfill table** – GA4 imported 24–30 Nov by itself a few hours after the test (the same query returned 0
+  rows in the morning). The values match the Google Ads CSV export to the cent; the CSV in `ads-backfill/` is only a
+  reference now.
+- **Campaign level only** – Performance Max has no ad groups or keywords; GA4 returns 0 rows with these dimensions.
+- **Name `google_ads_daily`** – "ads" alone would be ambiguous if other ad platforms are added.
+- **Own raw table** – different grain from the other GA4 reports (one row per day and campaign).
+- **Cost not rounded in staging** – rounding is a reporting decision; rounding each day first would make totals less
+  exact.
+- **Database auto-pause stays at 60 minutes** – the free offer allows only the default delay when the database pauses
+  after the free amount is used; 15 minutes would need billing beyond the free amount.
+
+**Problems & solutions**
+- `run_report` converted every metric with `int()` → `advertiserAdCost` is a decimal; added `decimal_metrics`.
+- SQL connection timeout → the serverless database was resuming from auto-pause; worked on retry.
+
+**Open / next steps**
+- [ ] First ROAS per campaign (WooCommerce revenue ÷ ad cost, joined on the campaign ID)
+- [ ] Mart design: business questions, facts, dimensions (read `docs/table_design.md` first)
+- [ ] DHL shipping cost: decide how to get the invoices into the pipeline – goal: as much automation as possible
+      (nothing decided yet; check invoice format and mailbox first)
+- [ ] Bot traffic (e.g. `/wp-login.php`, 2nd most viewed page) – filter in the mart
+- [ ] Decide on order 988712; Google Ads "missing Google tag" warning and old GA4 link
+
 ## 2026-12-02 – Move to the business's own Azure subscription; less customer data
 
 **Done**
@@ -79,14 +179,16 @@ and why, what went wrong and how it was solved.
 - [ ] Open points from 2026-12-01 still apply (GA4 ads test, mart, order 988712, Google tag)
 
 **Plan for 2026-12-03**
-1. [ ] GA4 ads test (read-only): do cost, clicks and impressions arrive for 1–2 December? If not, check the GA4 ↔ Ads
+1. [x] GA4 ads test (read-only): do cost, clicks and impressions arrive for 1–2 December? If not, check the GA4 ↔ Ads
    link and wait another day.
 2. [ ] Ad cost into the pipeline (only if the test shows data):
-   - [ ] `extract_ga4.py`: new report date × campaign × ad group × keyword → cost, clicks, impressions
-   - [ ] raw table + Copy activity in `pl_copy_ga4_to_raw` + staging view
-   - [ ] backfill: load the CSV for 24–30 Nov (`ads-backfill/`) into the lake and the database
+   - [x] `extract_ga4.py`: new report date × campaign × ad group × keyword → cost, clicks, impressions
+         (campaign level only, see 2026-12-03)
+   - [x] raw table + Copy activity in `pl_copy_ga4_to_raw` + staging view
+   - [x] backfill: load the CSV for 24–30 Nov (`ads-backfill/`) into the lake and the database
+         (not needed: GA4 imported these days itself)
    - [ ] first ROAS per campaign (WooCommerce revenue ÷ ad cost)
-3. [ ] If time: staging – remove the trailing `/` from `ga4_page_events.page_path`
+3. [x] If time: staging – remove the trailing `/` from `ga4_page_events.page_path`
 
 Later this week: mart design (business questions, facts, dimensions); Function App code + trigger (automation);
 DHL shipping cost (check invoice format and mailbox first); decide on order 988712; Google Ads "missing Google tag"
