@@ -311,22 +311,35 @@ GO
 -- ============================================================
 -- STAGING.GA4_PAGE_EVENTS
 -- One row represents one day per page and event name
+-- (/page/ and /page are the same page: merged into one row)
 -- ============================================================
 
 CREATE OR ALTER VIEW staging.ga4_page_events AS
 SELECT
 
     -- Day of the events
-    CONVERT(date, report_date, 112) AS report_date,
+    CONVERT(date, e.report_date, 112) AS report_date,
 
-    -- Page on which the event happened (path only)
-    page_path,
+    -- Page on which the event happened (path only, without trailing slash)
+    p.page_path,
 
-    -- GA4 event name and how often it happened
-    event_name,
-    event_count
+    -- GA4 event name and how often it happened, merged
+    e.event_name,
+    SUM(e.event_count) AS event_count
 
-FROM raw.ga4_page_events;
+FROM raw.ga4_page_events AS e
+
+    -- Remove the trailing slash (the home page stays /),
+    -- so paths match staging.gsc_search_performance
+    CROSS APPLY (SELECT CASE WHEN LEN(e.page_path) > 1 AND RIGHT(e.page_path, 1) = '/'
+                             THEN LEFT(e.page_path, LEN(e.page_path) - 1)
+                             ELSE e.page_path
+                        END AS page_path) AS p
+
+GROUP BY
+    e.report_date,
+    p.page_path,
+    e.event_name;
 GO
 
 
@@ -434,7 +447,8 @@ FROM raw.gsc_search_performance AS g
                              ELSE a.path_and_query
                         END AS path) AS b
 
-    -- Remove the trailing slash like GA4 (the home page stays /)
+    -- Remove the trailing slash (the home page stays /),
+    -- the same way as in staging.ga4_page_events
     CROSS APPLY (SELECT CASE WHEN LEN(b.path) > 1 AND RIGHT(b.path, 1) = '/'
                              THEN LEFT(b.path, LEN(b.path) - 1)
                              ELSE b.path
