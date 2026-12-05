@@ -5,6 +5,7 @@
 # ============================================================
 
 import json
+import logging
 
 from azure.identity import DefaultAzureCredential
 from azure.storage.filedatalake import DataLakeServiceClient
@@ -33,5 +34,5 @@ def save_json(records, folder, name, load_date):
     file_client = file_system_client.get_file_client(file_path)
     file_client.upload_data(json_text.encode("utf-8"), overwrite=True)
 
-    print(f"Saved to Data Lake: raw/{file_path}")
+    logging.info(f"Saved to Data Lake: raw/{file_path}")
     return file_path

@@ -8,6 +8,7 @@
 #   raw.woocommerce_order_meta   (from the meta_data of each order, only the keys in META_KEYS)
 # ============================================================
 
+import logging
 from datetime import date
 
 from extract.lake import save_json
@@ -66,14 +67,14 @@ def main(load_date):
     # Extract all orders, filter their meta_data and save them to the lake
 
     orders = get_all("orders", FIELDS)
-    print(f"Number of orders extracted: {len(orders)}")
+    logging.info(f"Number of orders extracted: {len(orders)}")
 
     meta_rows = 0
     for order in orders:
         order["meta_data"] = keep_attribution(order["meta_data"])
         meta_rows += len(order["meta_data"])
 
-    print(f"Number of meta_data entries kept: {meta_rows}")
+    logging.info(f"Number of meta_data entries kept: {meta_rows}")
 
     return save_json(orders, "woocommerce/orders", "orders", load_date)
 
@@ -82,4 +83,5 @@ def main(load_date):
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv()
+    logging.basicConfig(level=logging.INFO)     # show info messages locally
     main(date.today().isoformat())

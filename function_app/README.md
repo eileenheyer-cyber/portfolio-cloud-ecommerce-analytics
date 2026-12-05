@@ -29,8 +29,6 @@ Every extract script has `main(load_date)`, called by `function_app.py` with the
 
 ## `host.json` explained
 
-JSON does not allow comments, so the settings are explained here.
-
 | Setting | Meaning |
 |---|---|
 | `"version": "2.0"` | Format version of the file (always 2.0) |
@@ -52,8 +50,42 @@ come from the Function App's app settings and Key Vault. Contains secrets, so it
 
 ## Run locally
 
-Single script (from this folder):
+One-time setup (from this folder): a local environment with only the libraries from `requirements.txt`, the same
+as in Azure. It must be **inside** `function_app/`, otherwise the Functions worker loads its own, older gRPC and
+protobuf first and Python crashes (exit code 139). `--only-binary=:all:` avoids building `cryptography` from source
+on an Intel Mac.
 
 ```bash
-/opt/anaconda3/envs/python_course/bin/python -m extract.categories
+/opt/anaconda3/envs/python_course/bin/python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt python-dotenv --only-binary=:all:
 ```
+
+Single script:
+
+```bash
+source .venv/bin/activate
+python -m extract.categories
+```
+
+Whole function (Azurite must run in another window: `azurite --silent --location ~/azurite-data`):
+
+```bash
+source .venv/bin/activate
+func start
+# in a third window: start one run now
+curl -X POST http://localhost:7071/admin/functions/daily_extract -H "Content-Type: application/json" -d '{"input":""}'
+```
+
+## Other files
+
+| File | Purpose |
+|---|---|
+| `.funcignore` | Files not uploaded on deployment (`.venv`, `local.settings.json`, caches) |
+| `.venv/` | Local environment, not in Git and not deployed |
+
+## Logging
+
+The scripts write with `logging.info` instead of `print`, so every line appears immediately with its own timestamp
+(`print` output arrived only at the end of a run). `function_app.py` sets the `azure` loggers to `WARNING`; otherwise
+the Azure SDK logs every HTTP request with all headers (about 700 lines per run).

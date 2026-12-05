@@ -5,6 +5,7 @@
 # Data Factory (pl_copy_gsc_to_raw) loads it into raw.gsc_search_performance.
 # ============================================================
 
+import logging
 from datetime import date, timedelta
 from urllib.parse import quote
 
@@ -76,7 +77,7 @@ def main(load_date):
 
     for search_type in SEARCH_TYPES:
         rows = get_rows(session, search_type, start_date, end_date)
-        print(f"Search type {search_type}: {len(rows)} rows extracted")
+        logging.info(f"Search type {search_type}: {len(rows)} rows extracted")
 
         for row in rows:
             report_date, query, page, country, device = row["keys"]
@@ -97,7 +98,7 @@ def main(load_date):
                 "position": float(row["position"])
             })
 
-    print(f"Number of rows: {len(search_records)}")
+    logging.info(f"Number of rows: {len(search_records)}")
 
     return save_json(search_records, "gsc/search_performance", "search_performance", load_date)
 
@@ -106,4 +107,5 @@ def main(load_date):
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv()
+    logging.basicConfig(level=logging.INFO)     # show info messages locally
     main(date.today().isoformat())

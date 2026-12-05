@@ -13,6 +13,11 @@ import azure.functions as func
 
 from extract import categories, ga4, gsc, orders, products
 
+# The Azure libraries log every HTTP request (headers etc.) at INFO level.
+# Show only their warnings and errors, so the run log stays readable
+# and Application Insights does not store hundreds of lines per run.
+logging.getLogger("azure").setLevel(logging.WARNING)
+
 app = func.FunctionApp()
 
 

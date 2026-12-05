@@ -6,6 +6,7 @@
 # (main categories and subcategories in one table)
 # ============================================================
 
+import logging
 from datetime import date
 
 from extract.lake import save_json
@@ -16,7 +17,7 @@ def main(load_date):
     # Extract all categories and save them to the lake
 
     categories = get_all("products/categories", "id,name,slug,parent")
-    print(f"Number of categories extracted: {len(categories)}")
+    logging.info(f"Number of categories extracted: {len(categories)}")
 
     return save_json(categories, "woocommerce/categories", "categories", load_date)
 
@@ -25,6 +26,7 @@ def main(load_date):
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv()
+    logging.basicConfig(level=logging.INFO)     # show info messages locally
     main(date.today().isoformat())
 
     

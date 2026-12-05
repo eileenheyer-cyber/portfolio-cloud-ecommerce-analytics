@@ -3,8 +3,9 @@
 How the extract scripts run automatically in Azure: what the Function App is, how it was set up, how the code is
 organized and how a daily run works, step by step.
 
-**Status (2026-12-05):** the Function App exists in Azure and the code is written and tested script by script on the
-local machine. Steps marked *(planned)* are not done yet.
+**Status (2026-12-05):** the Function App exists in Azure; the code is written and the whole function runs
+successfully in the local Azure Functions runtime (one run: 9 files, about 60 seconds). It is not deployed yet.
+Steps marked *(planned)* are not done yet.
 
 ## Overview
 
@@ -76,6 +77,8 @@ function_app/
   requirements.txt      libraries Azure installs
   host.json             settings for the whole Function App
   local.settings.json   local settings and secrets (not in Git)
+  .funcignore           files that are not uploaded on deployment
+  .venv/                local Python environment (not in Git, not deployed)
   README.md             short description of every file
   extract/
     __init__.py         empty, makes extract a package
@@ -147,6 +150,17 @@ def daily_extract(timer: func.TimerRequest) -> None:
   so no half load reaches the database.
 - `run_on_startup=False` – no extra run after every deployment or restart.
 
+### Logging
+
+- The scripts write with `logging.info(...)`, not `print(...)`. Logging lines appear immediately with a timestamp
+  and a level (Info, Warning, Error) and can be filtered in Application Insights. `print` output was buffered and
+  arrived only at the end of a run, so after a crash it would not show how far the run got.
+- `function_app.py` sets the `azure` loggers to `WARNING`. Otherwise the Azure SDK logs every HTTP request to the
+  lake with all its headers: about 700 lines per run instead of 29, and Application Insights is billed by volume.
+- Loggers form a tree by name: setting `azure` applies to every `azure.…` logger below it.
+- Running a single script locally needs `logging.basicConfig(level=logging.INFO)` (in the `__main__` block);
+  without it Python only shows warnings and errors. In Azure the runtime turns on INFO.
+
 ### Configuration files
 
 | File | Purpose |
@@ -154,6 +168,7 @@ def daily_extract(timer: func.TimerRequest) -> None:
 | `requirements.txt` | Libraries Azure installs on deployment; versions pinned to the ones tested locally. `python-dotenv` (local only) and `pandas` (no longer used) are not listed. |
 | `host.json` | `functionTimeout` 30 minutes (a run takes about a minute), Application Insights sampling, extension bundle 4.x (contains the timer trigger). JSON allows no comments, so the settings are explained in `function_app/README.md`. |
 | `local.settings.json` | Only for local runs with the Core Tools: `FUNCTIONS_WORKER_RUNTIME`, `AzureWebJobsStorage` (local Azurite) and the same API settings as `.env`. In `.gitignore`. |
+| `.funcignore` | Files `func` does not upload on deployment: `.venv/`, `local.settings.json`, caches, README, editor files. Azure installs the libraries itself from `requirements.txt`. |
 
 ### Changes compared with the old scripts in `data/`
 
@@ -167,29 +182,50 @@ The old scripts in `data/` stay until the Function App runs in Azure; then they 
 
 ## Part 4: Run and test locally
 
-### A single script
+### Step 1: tools (one-time)
+
+```bash
+npm install -g azure-functions-core-tools@4      # local Azure Functions runtime (func)
+npm install -g azurite                           # local storage for AzureWebJobsStorage
+func --version                                   # first call downloads the runtime (about 650 MB)
+```
+
+### Step 2: local Python environment (one-time)
+
+A `.venv` **inside `function_app/`** with only the libraries from `requirements.txt` – the same as Azure installs.
+
+```bash
+cd function_app
+/opt/anaconda3/envs/python_course/bin/python -m venv .venv
+source .venv/bin/activate                         # prompt starts with (.venv)
+pip install -r requirements.txt python-dotenv --only-binary=:all:
+```
+
+- **Why not the `python_course` conda environment?** The Functions worker brings its own gRPC 1.70 and protobuf 5.29
+  and puts them in front of every library folder outside the project. `google-analytics-data` needs gRPC 1.84 and
+  protobuf 7, so the mixed versions crash Python (exit code 139). The worker only gives priority to a `site-packages`
+  folder inside the project folder – that is why the `.venv` must be in `function_app/`. Azure does the same with the
+  libraries from `requirements.txt`.
+- **`--only-binary=:all:`** – the newest `cryptography` (needed by `azure-identity`) has no ready-made package for
+  Intel Macs, so pip would try to build it from Rust source and fail. With this option pip takes the newest version
+  that has one (48.0.1). Only a local issue; Azure (Linux) has packages for the newest version.
+- `python-dotenv` is only for running single scripts locally (not in `requirements.txt`).
+
+### Step 3: a single script
 
 From the `function_app` folder (the `-m` form is needed so that `from extract...` imports work):
 
 ```bash
-cd function_app
-/opt/anaconda3/envs/python_course/bin/python -m extract.categories
+source .venv/bin/activate
+python -m extract.categories
 ```
 
 Results on 2026-12-05: 30 categories, 67 products, 37 orders (210 meta entries), GA4 482 / 1,717 / 1,017 / 6,559 /
 579 / 11 rows, Search Console 22,990 rows.
 
-### The whole function with the local Azure runtime
+### Step 4: the whole function with the local Azure runtime
 
-One-time installation:
-
-```bash
-npm install -g azure-functions-core-tools@4      # local Azure Functions runtime (func)
-npm install -g azurite                           # local storage for AzureWebJobsStorage
-/opt/anaconda3/envs/python_course/bin/python -m pip install azure-functions
-```
-
-Then, in three terminal windows:
+Three terminal windows at the same time:
 
 ```bash
 # 1 – local storage (keep it running)
@@ -197,7 +233,7 @@ azurite --silent --location ~/azurite-data
 
 # 2 – the function (keep it running, shows the logs)
 cd function_app
-conda activate python_course     # func uses the active Python
+source .venv/bin/activate        # func uses the active Python
 func start                       # expected: "daily_extract: timerTrigger"
 
 # 3 – start one run now instead of waiting for 03:00
@@ -205,7 +241,10 @@ curl -X POST http://localhost:7071/admin/functions/daily_extract \
   -H "Content-Type: application/json" -d '{"input":""}'
 ```
 
-Stop with Ctrl + C in windows 1 and 2.
+Window 2 then shows `Executing 'Functions.daily_extract'`, the messages of all five scripts and
+`Executed 'Functions.daily_extract' (Succeeded, …)`. First successful run on 2026-12-05: 9 files, about 60 seconds.
+
+Stop with **control** + C (not command) in windows 1 and 2.
 
 ### Problems seen while testing
 
@@ -213,7 +252,13 @@ Stop with Ctrl + C in windows 1 and 2.
 |---|---|---|
 | `No module named 'extract'` | Started from the wrong folder (a new terminal starts in the home folder `~`) | `cd function_app` first |
 | No output at all | The file was empty on disk (not saved in VS Code) | Cmd + S, or *File → Auto Save* |
-| `I… ev_poll_posix.cc … FD from fork parent still in poll list` | Info message from gRPC (GA4 library) when the Azure login starts an `az` process; only locally | Harmless; hide with `export GRPC_VERBOSITY=ERROR` |
+| `I… ev_poll_posix.cc … FD from fork parent` / `fork_posix.cc … skipping fork() handlers` | Info messages from gRPC (GA4 library); only locally | Harmless; hide with `export GRPC_VERBOSITY=ERROR` |
+| `func --version`: `ENOENT … bin/func` | The first-time setup downloaded the runtime zip but stopped unpacking it | In the Core Tools `bin` folder: `unzip -o -q Azure.Functions.Cli.osx-x64.4.17.0.zip` and `chmod +x func` |
+| `python3 exited with code 139` | Worker's gRPC/protobuf mixed with newer versions from the conda environment | Use the `.venv` inside `function_app/` (step 2) |
+| `Failed building wheel for cryptography` | No ready-made package of the newest version for Intel Macs; no Rust compiler | `--only-binary=:all:` (step 2) |
+| `Connection refused (127.0.0.1:10000)`, `Unable to access AzureWebJobsStorage` | Azurite is not running | Start Azurite in its own window, then restart `func start` |
+| `npm warn deprecated …` | Outdated packages used inside Azurite | Only a warning (`warn`), not an error (`ERR!`) |
+| Hundreds of lines with request headers in the run log | The Azure SDK logs every HTTP request at INFO | `logging.getLogger("azure").setLevel(logging.WARNING)` in `function_app.py` |
 
 ## Part 5: Next steps *(planned)*
 

@@ -7,6 +7,7 @@
 #   raw.ga4_page_events     raw.ga4_audience        raw.ga4_google_ads_daily
 # ============================================================
 
+import logging
 from datetime import date
 
 from google.analytics.data_v1beta import BetaAnalyticsDataClient
@@ -172,7 +173,7 @@ def main(load_date):
 
     saved = []
     for report, records in reports.items():
-        print(f"{report}: {len(records)} rows extracted")
+        logging.info(f"{report}: {len(records)} rows extracted")
         saved.append(save_json(records, f"ga4/{report}", report, load_date))
 
     return saved
@@ -182,4 +183,5 @@ def main(load_date):
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv()
+    logging.basicConfig(level=logging.INFO)     # show info messages locally
     main(date.today().isoformat())

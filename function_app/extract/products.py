@@ -7,6 +7,7 @@
 #   raw.woocommerce_product_categories  (one row per product and category)
 # ============================================================
 
+import logging
 from datetime import date
 
 from extract.lake import save_json
@@ -23,7 +24,7 @@ def main(load_date):
     # Extract all products and save them to the lake
 
     products = get_all("products", FIELDS)
-    print(f"Number of products extracted: {len(products)}")
+    logging.info(f"Number of products extracted: {len(products)}")
 
     return save_json(products, "woocommerce/products", "products", load_date)
 
@@ -32,4 +33,5 @@ def main(load_date):
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv()
+    logging.basicConfig(level=logging.INFO)     # show info messages locally
     main(date.today().isoformat())

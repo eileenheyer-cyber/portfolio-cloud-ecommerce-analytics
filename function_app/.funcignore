@@ -1,0 +1,19 @@
+# Files that are NOT uploaded to Azure on deployment (func azure functionapp publish).
+# Azure installs the libraries itself from requirements.txt.
+
+# Local Python environment
+.venv/
+
+# Local settings and secrets (in Azure: app settings and Key Vault)
+local.settings.json
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Documentation
+README.md
+
+# macOS and editor files
+.DS_Store
+.vscode/
