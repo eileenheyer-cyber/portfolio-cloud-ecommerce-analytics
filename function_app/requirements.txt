@@ -31,3 +31,6 @@ google-analytics-data==0.23.2
 # Google service account login and Search Console session
 # (extract/google_auth.py, extract/gsc.py)
 google-auth==2.58.1
+
+# Start the Data Factory pipeline after the extract (data_factory.py)
+azure-mgmt-datafactory==10.0.0

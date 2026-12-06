@@ -15,6 +15,7 @@ dbt/dbt_packages/
 # Azure Functions
 function_app/local.settings.json
 function_app/.venv/
+function_app/.azurite/
 
 # Terraform
 infra/.terraform/

@@ -11,6 +11,11 @@ data "azurerm_linux_function_app" "main" {
   resource_group_name = data.azurerm_resource_group.main.name
 }
 
+data "azurerm_data_factory" "main" {
+  name                = "adf-luandla-analytics"
+  resource_group_name = data.azurerm_resource_group.main.name
+}
+
 # Key Vault ------------------------------------------------------------------
 
 resource "azurerm_key_vault" "main" {
@@ -36,6 +41,12 @@ resource "azurerm_role_assignment" "kv_me" {
 resource "azurerm_role_assignment" "kv_function_app" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets User"
+  principal_id         = data.azurerm_linux_function_app.main.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "adf_function_app" {
+  scope                = data.azurerm_data_factory.main.id
+  role_definition_name = "Data Factory Contributor" # start pipeline runs
   principal_id         = data.azurerm_linux_function_app.main.identity[0].principal_id
 }
 
