@@ -30,7 +30,14 @@
 				"name": "run_ga4",
 				"description": "Loads GA4 traffic, events, landing pages, page events, audience and Google Ads cost from the lake into the raw tables for load_date. Runs only if WooCommerce succeeded.",
 				"type": "ExecutePipeline",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "run_woocommerce",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"secureInput": false
 				},
@@ -53,7 +60,14 @@
 				"name": "run_gsc",
 				"description": "Loads Google Search Console search performance from the lake into the raw table for load_date. Runs only if GA4 succeeded.",
 				"type": "ExecutePipeline",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "run_ga4",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"secureInput": false
 				},
