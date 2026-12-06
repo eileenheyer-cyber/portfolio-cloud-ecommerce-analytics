@@ -619,11 +619,12 @@
 				"activities": [
 					{
 						"name": "copy_categories_json_to_sql",
+						"description": "First copy of the run: loads WooCommerce categories from the lake into raw.woocommerce_categories (table emptied first). Retries 2× after 60 s, because the paused SQL database needs about a minute to wake up.",
 						"type": "Copy",
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 1,
+							"retry": 2,
 							"retryIntervalInSeconds": 60,
 							"secureOutput": false,
 							"secureInput": false
