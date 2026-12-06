@@ -29,7 +29,7 @@
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Copies the five GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
+				"description": "Copies the six GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
 				"activities": [
 					{
 						"name": "copy_daily_traffic_json_to_sql",
@@ -345,6 +345,71 @@
 								"parameters": {
 									"schema_name": "raw",
 									"table_name": "ga4_audience"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_google_ads_daily_json_to_sql",
+						"description": "Loads the GA4 Google Ads daily report from the JSON file (raw/ga4/google_ads_daily) into raw.ga4_google_ads_daily\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_audience_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_google_ads_daily",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/google_ads_daily",
+									"file_name": {
+										"value": "@concat('google_ads_daily_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_google_ads_daily"
 								}
 							}
 						]
@@ -1462,6 +1527,113 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/ds_json_lake')]",
 				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_daily_load')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Master pipeline for the daily load. Runs the copy pipelines WooCommerce → GA4 → GSC one after another for the same load_date; stops at the first failure. Started by the Function App after all extract files are in the lake.",
+				"activities": [
+					{
+						"name": "run_woocommerce",
+						"description": "Loads WooCommerce categories, products, orders, order items and order meta from the lake into the raw tables for load_date.",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_copy_woocommerce_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_date": {
+									"value": "@pipeline().parameters.load_date",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "run_ga4",
+						"description": "Loads GA4 traffic, events, landing pages, page events, audience and Google Ads cost from the lake into the raw tables for load_date. Runs only if WooCommerce succeeded.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "run_woocommerce",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_copy_ga4_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_date": {
+									"value": "@pipeline().parameters.load_date",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "run_gsc",
+						"description": "Loads Google Search Console search performance from the lake into the raw table for load_date. Runs only if GA4 succeeded.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "run_ga4",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_copy_gsc_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_date": {
+									"value": "@pipeline().parameters.load_date",
+									"type": "Expression"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"load_date": {
+						"type": "string"
+					}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_woocommerce_to_raw')]",
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_ga4_to_raw')]",
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_gsc_to_raw')]"
 			]
 		},
 		{
