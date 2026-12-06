@@ -1,0 +1,83 @@
+{
+	"name": "pl_daily_load",
+	"properties": {
+		"description": "Master pipeline for the daily load. Runs the copy pipelines WooCommerce → GA4 → GSC one after another for the same load_date; stops at the first failure. Started by the Function App after all extract files are in the lake.",
+		"activities": [
+			{
+				"name": "run_woocommerce",
+				"description": "Loads WooCommerce categories, products, orders, order items and order meta from the lake into the raw tables for load_date.",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_copy_woocommerce_to_raw",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"load_date": {
+							"value": "@pipeline().parameters.load_date",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "run_ga4",
+				"description": "Loads GA4 traffic, events, landing pages, page events, audience and Google Ads cost from the lake into the raw tables for load_date. Runs only if WooCommerce succeeded.",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_copy_ga4_to_raw",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"load_date": {
+							"value": "@pipeline().parameters.load_date",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "run_gsc",
+				"description": "Loads Google Search Console search performance from the lake into the raw table for load_date. Runs only if GA4 succeeded.",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_copy_gsc_to_raw",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"load_date": {
+							"value": "@pipeline().parameters.load_date",
+							"type": "Expression"
+						}
+					}
+				}
+			}
+		],
+		"parameters": {
+			"load_date": {
+				"type": "string"
+			}
+		},
+		"annotations": []
+	}
+}
