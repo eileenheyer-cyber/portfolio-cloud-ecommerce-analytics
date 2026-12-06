@@ -3,9 +3,9 @@
 How the extract scripts run automatically in Azure: what the Function App is, how it was set up, how the code is
 organized and how a daily run works, step by step.
 
-**Status (2026-12-05):** the Function App exists in Azure; the code is written and the whole function runs
-successfully in the local Azure Functions runtime (one run: 9 files, about 60 seconds). It is not deployed yet.
-Steps marked *(planned)* are not done yet.
+**Status (2026-12-06):** deployed and running in Azure. One run: 10 files in about 30 seconds, then the function
+starts the Data Factory pipeline `pl_daily_load`. API keys come from Key Vault; every login uses the managed identity.
+How a daily run works: [daily_run_guide.md](daily_run_guide.md).
 
 ## Overview
 
@@ -16,7 +16,7 @@ Steps marked *(planned)* are not done yet.
              ├─ orders.main(load_date)       ├─► JSON files in the Data Lake (raw container)
              ├─ ga4.main(load_date)          │
              └─ gsc.main(load_date)         ─┘
-             └─ start the Data Factory pipeline with the same load_date       (planned)
+             └─ start the Data Factory pipeline with the same load_date
            Data Factory: copy pipelines → raw tables → (later) mart procedures
 ```
 
@@ -35,9 +35,9 @@ A Function App is a small, serverless computer in Azure that only runs when some
 | Function App | The container in Azure | `fn-luandla-analytics` |
 | Function | One piece of code inside it | `daily_extract` |
 | Trigger | What starts a function | Timer (every day at 03:00 UTC) |
-| App settings | Environment variables in Azure (replace the `.env` file) | API keys, via Key Vault *(planned)* |
+| App settings | Environment variables in Azure (replace the `.env` file) | API keys, via Key Vault references |
 | Managed identity | The Function App's own Azure login, no password | Writes to the lake |
-| Deployment | Uploading the code from the laptop to Azure | *(planned)* |
+| Deployment | Uploading the code from the laptop to Azure | `func azure functionapp publish` |
 | Application Insights | The log book of the Function App | Every run, every `print`/`logging` line, every error |
 
 ## Part 2: Setup in Azure (done on 2026-12-02)
@@ -167,7 +167,7 @@ def daily_extract(timer: func.TimerRequest) -> None:
 |---|---|
 | `requirements.txt` | Libraries Azure installs on deployment; versions pinned to the ones tested locally. `python-dotenv` (local only) and `pandas` (no longer used) are not listed. |
 | `host.json` | `functionTimeout` 30 minutes (a run takes about a minute), Application Insights sampling, extension bundle 4.x (contains the timer trigger). JSON allows no comments, so the settings are explained in `function_app/README.md`. |
-| `local.settings.json` | Only for local runs with the Core Tools: `FUNCTIONS_WORKER_RUNTIME`, `AzureWebJobsStorage` (local Azurite) and the same API settings as `.env`. In `.gitignore`. |
+| `local.settings.json` | Only for local runs with the Core Tools: `FUNCTIONS_WORKER_RUNTIME`, `AzureWebJobsStorage` (local Azurite) the same API settings as `.env`, and `AZURE_SUBSCRIPTION_ID`. In `.gitignore`. |
 | `.funcignore` | Files `func` does not upload on deployment: `.venv/`, `local.settings.json`, caches, README, editor files. Azure installs the libraries itself from `requirements.txt`. |
 
 ### Changes compared with the old scripts in `data/`
@@ -178,7 +178,8 @@ def daily_extract(timer: func.TimerRequest) -> None:
 - `pandas` removed (only used for `print(head())`).
 - Same fields, filters, data minimization and lake paths – Data Factory needs no changes.
 
-The old scripts in `data/` stay until the Function App runs in Azure; then they are removed and the docs updated.
+The old scripts in `data/` were removed on 2026-12-06, after the first successful run in Azure (they are still in the
+Git history).
 
 ## Part 4: Run and test locally
 
@@ -260,20 +261,21 @@ Stop with **control** + C (not command) in windows 1 and 2.
 | `npm warn deprecated …` | Outdated packages used inside Azurite | Only a warning (`warn`), not an error (`ERR!`) |
 | Hundreds of lines with request headers in the run log | The Azure SDK logs every HTTP request at INFO | `logging.getLogger("azure").setLevel(logging.WARNING)` in `function_app.py` |
 
-## Part 5: Next steps *(planned)*
+## Part 5: Go-live (done on 2026-12-06)
 
-1. **Key Vault** – store the WooCommerce keys and the content of the Google key file as secrets; the Function App's
-   managed identity gets *Key Vault Secrets User*; app settings reference the secrets
-   (`@Microsoft.KeyVault(...)`), so `GOOGLE_KEY_JSON`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` exist as
-   environment variables in Azure.
-2. **Master pipeline in Data Factory** – `pl_daily_load` runs `pl_copy_woocommerce_to_raw`, `pl_copy_ga4_to_raw` and
-   `pl_copy_gsc_to_raw` one after another with the `load_date` it receives (later also the mart procedures).
-3. **Permission to start it** – the Function App's managed identity gets a role on the Data Factory, and
-   `daily_extract` starts `pl_daily_load` after the last script.
-4. **Deploy** the code to `fn-luandla-analytics`.
-5. **First run in Azure** – start it by hand, check the logs in Application Insights and the files in the lake.
-6. **Function App storage** – switch `AzureWebJobsStorage` from the storage key to the managed identity.
-7. **Remove the old scripts** in `data/` and update the docs.
+1. **Key Vault** – the WooCommerce keys and the content of the Google key file are secrets in `kv-luandla-analytics`;
+   the app settings `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` and `GOOGLE_KEY_JSON` reference them
+   (`@Microsoft.KeyVault(...)`). Details: [terraform_guide.md](terraform_guide.md).
+2. **Master pipeline** `pl_daily_load` in Data Factory runs the three copy pipelines one after another.
+3. **Start from the function** – `data_factory.py` starts `pl_daily_load` after the last module, with the same
+   `load_date` (role *Data Factory Contributor*, setting `AZURE_SUBSCRIPTION_ID`).
+4. **Deploy:** `func azure functionapp publish fn-luandla-analytics` from `function_app/` (about 20 KB uploaded,
+   remote build on Linux).
+5. **First run in Azure**, started by hand: function 29 seconds, `pl_daily_load` 4 min 43 s, all succeeded.
+6. **Function App storage** without keys: `AzureWebJobsStorage__accountName` and identity-based deployment storage.
+7. **Old scripts in `data/` removed**, docs updated.
+
+Manual runs, monitoring and failure handling: [daily_run_guide.md](daily_run_guide.md).
 
 ## Decisions
 

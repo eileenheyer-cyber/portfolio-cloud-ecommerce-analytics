@@ -77,7 +77,7 @@ no surrogate or foreign keys; `loaded_at` records when a row was loaded.
 |---|---|---|---|---|
 | `woocommerce_orders` | one order (incl. billing data) | `order_id` | `woocommerce/orders/` | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_order_items` | one product line of an order | `item_id` | `woocommerce/orders/` (`line_items`) | `pl_copy_woocommerce_to_raw` |
-| `woocommerce_order_meta` | one order × meta key (only the keys kept by `extract_orders.py`: order attribution) | `order_id, meta_key` | `woocommerce/orders/` (`meta_data`) | `pl_copy_woocommerce_to_raw` |
+| `woocommerce_order_meta` | one order × meta key (only the keys kept by `extract/orders.py`: order attribution) | `order_id, meta_key` | `woocommerce/orders/` (`meta_data`) | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_products` | one product | `product_id` | `woocommerce/products/` | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_categories` | one category (main and subcategories) | `category_id` | `woocommerce/categories/` | `pl_copy_woocommerce_to_raw` |
 | `woocommerce_product_categories` | one product × category assignment | `product_id, category_id` | `woocommerce/products/` (`categories`) | `pl_copy_woocommerce_to_raw` |
@@ -97,7 +97,7 @@ Special cases:
   (section 4).
 - **GA4 data is aggregated** (Data API daily reports) – there are no single users, sessions or events.
 - **`woocommerce_order_meta` holds selected keys only** – WooCommerce's `meta_data` has 84 keys from many plugins
-  (payment tokens, card digits, plugin secrets, fees, shipping dates). `extract_orders.py` keeps only the order
+  (payment tokens, card digits, plugin secrets, fees, shipping dates). `extract/orders.py` keeps only the order
   attribution (`META_KEYS`, 11 keys, without `user_agent`) and cuts the query string (click IDs) from
   `session_entry`. Fees (`_paypal_fee`, …) or shipping dates (`_date_shipped`) can be added later through
   `META_KEYS` without changing the table.

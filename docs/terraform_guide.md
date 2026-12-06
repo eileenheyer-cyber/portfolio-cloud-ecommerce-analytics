@@ -3,7 +3,7 @@
 How the Azure infrastructure is described as code: what Terraform is, how it was set up, how it works, and what it
 manages in this project.
 
-**Status (2026-12-06):** Terraform is set up in `infra/`. It manages the Key Vault and four role assignments for the
+**Status (2026-12-06):** Terraform is set up in `infra/`. It manages the Key Vault and four role assignments: three for the
 Function App's managed identity (Key Vault, Data Factory, its own storage) and one for the own user. The other
 resources were created in the portal and are only read by Terraform. The state file is local.
 

@@ -1,17 +1,18 @@
 # Pipeline Guide
 
 How the data gets from WooCommerce, GA4 and Google Search Console into Azure SQL (`raw` schema),
-step by step.
+step by step: how the parts were built. How a daily run works: [daily_run_guide.md](daily_run_guide.md).
 
 ## Overview
 
 ```
 WooCommerce API ─┐
-GA4 Data API ────┼─► Python (extract_*.py) ─► Azure Data Lake (JSON) ─► Data Factory ─► Azure SQL (raw)
+GA4 Data API ────┼─► Python (function_app/extract) ─► Azure Data Lake (JSON) ─► Data Factory ─► Azure SQL (raw)
 GSC API ─────────┘
 ```
 
-**Python extracts, the lake stores, Data Factory loads.** Each tool has one job.
+**Python extracts, the lake stores, Data Factory loads.** Each tool has one job. The Function App runs the Python
+code every day and then starts Data Factory.
 
 ---
 
@@ -26,10 +27,12 @@ subscription (moved from a university subscription on 2026-12-02).
 | Azure SQL Database (serverless, free offer) | `ecommerce-analytics-db` | Target, with schemas `raw`, `staging`, `mart` |
 | Storage account (ADLS Gen2) | `stluandlalake`, container `raw` | Landing zone for the JSON files |
 | Data Factory | `adf-luandla-analytics` | Loads the files into SQL |
-| Function App (Flex Consumption, Python 3.13) | `fn-luandla-analytics`, storage account `stluandlafunc` | Will run the extract scripts on a schedule *(created, no code yet)* |
+| Function App (Flex Consumption, Python 3.13) | `fn-luandla-analytics`, storage account `stluandlafunc` | Runs the extract every day at 03:00 UTC and starts the load ([function_app_guide.md](function_app_guide.md)) |
+| Key Vault | `kv-luandla-analytics` | API keys for the Function App ([terraform_guide.md](terraform_guide.md)) |
 
 **Security:** no passwords, no storage keys.
-- Locally, the scripts use the Azure CLI login (`az login`) via `DefaultAzureCredential`.
+- Locally, the Python code uses the Azure CLI login (`az login`) via `DefaultAzureCredential`; in Azure, the same
+  code uses the Function App's managed identity.
 - Data Factory uses its **managed identity**, an Azure identity that belongs to the service itself:
   - role *Storage Blob Data Contributor* on the lake
   - database user `FROM EXTERNAL PROVIDER` with `db_datareader`, `db_datawriter`, `db_ddladmin`
@@ -37,31 +40,32 @@ subscription (moved from a university subscription on 2026-12-02).
 
 ## Step 2: Create the raw tables
 
-`sql/01_create_schemas.sql` → `sql/02_create_raw_tables.sql`: 12 tables, named `<source>_<object>`,
+`sql/01_create_schemas.sql` → `sql/02_create_raw_tables.sql`: 13 tables, named `<source>_<object>`,
 storing values **as delivered** (e.g. prices and dates as text, converted in staging).
 
 ## Step 3: API access
 
 | Source | Access | Where it's stored |
 |---|---|---|
-| WooCommerce | Consumer key + secret (REST API) | `.env` (not in Git) |
-| GA4 | Google Cloud service account, added as a user on the GA4 property `518947113` | path to the key file in `.env` |
+| WooCommerce | Consumer key + secret (REST API) | Key Vault in Azure; locally `local.settings.json` / `.env` (not in Git) |
+| GA4 | Google Cloud service account, added as a user on the GA4 property `518947113` | Key file content in Key Vault; locally the path to the key file |
 | Search Console | **Same** service account, added as a user on the property `https://luandla.de/` | same |
 
 ## Step 4: Python extracts and writes to the lake
 
-Every script follows the same pattern: **call the API page by page → build JSON → upload it to the lake.**
+The extract modules are in `function_app/extract/`, each with `main(load_date)`. Every module follows the same
+pattern: **call the API page by page → build JSON → upload it to the lake** (`lake.py`).
 
-| Script | What it fetches | Lake path (container `raw`) |
+| Module | What it fetches | Lake path (container `raw`) |
 |---|---|---|
-| `extract_categories.py` | Categories (`_fields`: only the needed fields) | `woocommerce/categories/categories_<date>.json` |
-| `extract_products.py` | Products incl. categories and brand | `woocommerce/products/products_<date>.json` |
-| `extract_orders.py` | Orders incl. billing data, `line_items` and `meta_data` (only the order attribution keys) | `woocommerce/orders/orders_<date>.json` |
-| `extract_ga4.py` | 5 daily reports (traffic, events, landing pages, page events, audience) | `ga4/<report>/<report>_<date>.json` |
-| `extract_gsc.py` | Search performance (date × query × page × country × device × search type) | `gsc/search_performance/search_performance_<date>.json` |
+| `categories.py` | Categories (`_fields`: only the needed fields) | `woocommerce/categories/categories_<date>.json` |
+| `products.py` | Products incl. categories and brand | `woocommerce/products/products_<date>.json` |
+| `orders.py` | Orders incl. billing data, `line_items` and `meta_data` (only the order attribution keys) | `woocommerce/orders/orders_<date>.json` |
+| `ga4.py` | 6 daily reports (traffic, events, landing pages, page events, audience, Google Ads cost) | `ga4/<report>/<report>_<date>.json` |
+| `gsc.py` | Search performance (date × query × page × country × device × search type) | `gsc/search_performance/search_performance_<date>.json` |
 
 - **WooCommerce:** the API response is saved **unchanged**; renaming happens in the Data Factory mapping.
-  One exception: `extract_orders.py` keeps only the `meta_data` keys listed in `META_KEYS` (order attribution) and
+  One exception: `orders.py` keeps only the `meta_data` keys listed in `META_KEYS` (order attribution) and
   cuts the query string (click IDs) from the landing page – `meta_data` also holds payment tokens, card digits and
   plugin secrets, which should not reach the lake.
 - **GA4 / GSC:** Python builds rows with the **raw column names** and cuts long texts to the column length
@@ -107,8 +111,9 @@ publish branch `adf_publish`).
 | Pipeline | Copy activities |
 |---|---|
 | `pl_copy_woocommerce_to_raw` | 6 – categories → products → product_categories, orders → order_items → order_meta |
-| `pl_copy_ga4_to_raw` | 5 – one per report |
+| `pl_copy_ga4_to_raw` | 6 – one per report |
 | `pl_copy_gsc_to_raw` | 1 |
+| `pl_daily_load` | none – runs the three pipelines above one after another (Execute Pipeline) |
 
 **Special cases in the mapping:**
 - Renames: `id → product_id`
@@ -117,10 +122,15 @@ publish branch `adf_publish`).
   becomes 3 rows in `order_items`, so several tables come from one file. Use relative paths (`['id']`) inside the
   collection; `$['line_items'][0][…]` loads only the first item.
 
-## Step 7: Run a load (currently by hand)
+## Step 7: Run a load
 
-1. `python data/extract_<source>.py` → file lands in the lake
-2. Start the matching pipeline with today's `load_date`
+**Automatically (since 2026-12-06):** the Function App's timer starts `daily_extract` at 03:00 UTC; it writes all
+files and then starts `pl_daily_load` with the same `load_date`. Triggers, run order, failures and manual runs:
+[daily_run_guide.md](daily_run_guide.md).
+
+**One source by hand** (for example after changing a module):
+1. `cd function_app` and `python -m extract.<module>` → file lands in the lake
+2. Start the matching copy pipeline with that `load_date` (*Trigger now*)
 3. Check: `SELECT COUNT(*), MAX(loaded_at) FROM raw.<table>;`
 
 ## Pitfalls
@@ -144,6 +154,4 @@ publish branch `adf_publish`).
 
 ## Still open
 
-- **Automation:** an Azure Function runs the scripts; a trigger starts the pipelines **afterwards** and passes
-  today's date as `load_date` (the default value is fixed at the moment).
 - **Staging → mart → Power BI.**

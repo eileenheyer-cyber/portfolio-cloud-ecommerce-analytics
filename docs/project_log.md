@@ -25,6 +25,70 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-06 – Go-live in Azure: Terraform, Key Vault, pl_daily_load, deployment
+
+**Done**
+- **Terraform** set up in `infra/` (installed via conda, provider `azurerm` 4.81.0, local state). Creates the Key Vault
+  `kv-luandla-analytics` (RBAC) and four role assignments: own user *Key Vault Secrets Officer*; Function App
+  *Key Vault Secrets User*, *Data Factory Contributor* and *Storage Blob Data Owner* on `stluandlafunc`. Existing
+  resources are only read (`data` blocks). Guide: `docs/terraform_guide.md`.
+- **Secrets** `wc-consumer-key`, `wc-consumer-secret`, `google-key-json` stored by hand; the app settings
+  `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET`, `GOOGLE_KEY_JSON` are Key Vault references (all green). No code change:
+  `google_auth.py` already read `GOOGLE_KEY_JSON`.
+- **`pl_daily_load`** in Data Factory: parameter `load_date`, Execute Pipeline WooCommerce → GA4 → GSC (wait on
+  completion, on success). First copy activity of each copy pipeline: retry 2× after 60 s. Debug run succeeded.
+- **Pipeline start from the function:** new `function_app/data_factory.py` (`start_daily_load`, logs the run ID),
+  called after the last module; `azure-mgmt-datafactory==10.0.0`; app setting `AZURE_SUBSCRIPTION_ID`. Local test:
+  function 64 s, `pl_daily_load` 5 min, all succeeded.
+- **Deployed** to `fn-luandla-analytics` (21 KB, remote build). **First run in Azure**, started by hand: function 29 s
+  (10 files, 39 orders, 220 meta entries), `pl_daily_load` 4 min 43 s, all succeeded.
+- **Function App storage without keys:** `AzureWebJobsStorage__accountName = stluandlafunc` and deployment storage
+  with `SystemAssignedIdentity`; both connection strings removed. Redeploy and second run fine (`Host lock lease
+  acquired`, no warnings).
+- **Cleanup:** old scripts in `data/` removed; `pipeline_guide.md`, `function_app_guide.md`, `table_design.md` and
+  `README.md` updated. New `docs/daily_run_guide.md` (triggers, run order, failures, manual runs).
+
+**Decisions**
+- **Terraform starts with new resources** – the existing ones are read with `data` blocks; `terraform import` later.
+- **Secret values and app settings outside Terraform** – values in Terraform end up in plain text in the state file;
+  app settings can only be set on resources Terraform manages (the Function App is only read).
+- **Key Vault: RBAC, soft delete 7 days, no purge protection** – roles instead of access policies; the vault can be
+  deleted for good when the project ends.
+- **Only one trigger: the timer in the Function App** – the function starts `pl_daily_load` only after all files exist
+  and never after a failed extract; Data Factory has no schedule of its own (shown there as *Manueller Trigger*).
+- **The function does not wait for the load** – Data Factory reports its own result; the run ID in the function log
+  links both.
+- **Data Factory Contributor** – no built-in role can only start runs; scoped to this factory.
+- **Retry only on the first copy activity** – it wakes the paused database; safe because every copy empties its table
+  first.
+- **Storage Blob Data Owner on `stluandlafunc`** – the runtime needs blob leases (timer lock); *Contributor* is not
+  enough.
+- **`daily_run_guide.md` separate from `pipeline_guide.md`** – one explains how it runs, the other how it was built.
+
+**Problems & solutions**
+- `brew: command not found` → `conda install -c conda-forge terraform`.
+- Text typed while conda was solving went into its `Proceed ([y]/n)?` prompt → wait for the prompt, then type `y`.
+- `read -s` length 143 or 0 instead of 43 → double-click the value in VS Code to copy only the key; check with
+  `echo ${#VAR}` and `echo ${VAR:0:3}`.
+- Key Vault secret names allow no underscores → `wc-consumer-key` etc.; the app setting names keep underscores.
+- Debug run: *Server provided routing information, but timeout already expired* → the serverless database was paused;
+  second run fine; retry 2× 60 s added.
+- Publish failed: *invalid reference 'ds_json_lake'* → the live factory was empty (only debug runs so far, but
+  `adf_publish` said "published"); checked with `az rest` that live held nothing, then *Overwrite live mode*.
+- Retries in Git but not live → the change was saved after publishing; always *Save all*, then *Publish*.
+- `defaultHostName` empty for the Flex Consumption app → `properties.defaultHostName`.
+- `function_app/.azurite/` (local Azurite data) showed up in Git → `.gitignore` and `.funcignore`.
+- `func start`: *Value cannot be null. (Parameter 'source')* → harmless Core Tools message, the host starts normally.
+
+**Open / next steps**
+- [ ] Check the first timer run on 2026-12-07 (03:00 UTC): Application Insights and Data Factory monitor
+- [ ] Count rows in the raw tables after the Azure runs (expected e.g. 67 products, 23,038 GSC rows)
+- [ ] Turn off storage key access on `stluandlafunc`
+- [ ] Terraform: remote state; `terraform import` for the existing resources
+- [ ] Data Factory pipeline descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
+- [ ] Switch the timer to weekly when the free trial ends
+- [ ] Still open from 2026-12-05 and 2026-12-03: order without attribution entries, first ROAS, mart design, DHL
+
 ## 2026-12-05 – Function App code: extract scripts as modules, first local run
 
 **Done**
@@ -76,17 +140,17 @@ and why, what went wrong and how it was solved.
 - [ ] Open points from 2026-12-03 still apply (first ROAS, mart design, DHL)
 
 **Plan for 2026-12-06**
-1. [ ] **Key Vault** `kv-luandla-analytics` (Sweden Central): secrets for `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` and
+1. [x] **Key Vault** `kv-luandla-analytics` (Sweden Central): secrets for `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` and
    the content of the Google key file (`GOOGLE_KEY_JSON`); role *Key Vault Secrets User* for the Function App's
    managed identity; app settings with `@Microsoft.KeyVault(...)` references.
-2. [ ] **Master pipeline** `pl_daily_load` in Data Factory (UI): parameter `load_date`, Execute Pipeline activities
+2. [x] **Master pipeline** `pl_daily_load` in Data Factory (UI): parameter `load_date`, Execute Pipeline activities
    for `pl_copy_woocommerce_to_raw` → `pl_copy_ga4_to_raw` → `pl_copy_gsc_to_raw`.
-3. [ ] **Start it from the function:** role for the Function App's managed identity on the Data Factory; code at the
+3. [x] **Start it from the function:** role for the Function App's managed identity on the Data Factory; code at the
    end of `daily_extract` that starts `pl_daily_load` with the same `load_date`; test locally.
-4. [ ] **Deploy** to `fn-luandla-analytics` and start the first run in Azure by hand; check Application Insights,
+4. [x] **Deploy** to `fn-luandla-analytics` and start the first run in Azure by hand; check Application Insights,
    the lake files and the raw tables.
-5. [ ] Function App storage: switch `AzureWebJobsStorage` from the storage key to the managed identity.
-6. [ ] If everything runs: remove the old scripts in `data/` and update `pipeline_guide.md` and `README.md`.
+5. [x] Function App storage: switch `AzureWebJobsStorage` from the storage key to the managed identity.
+6. [x] If everything runs: remove the old scripts in `data/` and update `pipeline_guide.md` and `README.md`.
 
 ## 2026-12-03 – Google Ads cost in the pipeline; staging layer complete
 
