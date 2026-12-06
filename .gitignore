@@ -16,6 +16,11 @@ dbt/dbt_packages/
 function_app/local.settings.json
 function_app/.venv/
 
+# Terraform
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+
 # macOS
 .DS_Store
 
