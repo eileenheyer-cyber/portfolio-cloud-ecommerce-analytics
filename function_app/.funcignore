@@ -7,6 +7,9 @@
 # Local settings and secrets (in Azure: app settings and Key Vault)
 local.settings.json
 
+# Local storage emulator data (Azurite)
+.azurite/
+
 # Python cache files
 __pycache__/
 *.pyc
