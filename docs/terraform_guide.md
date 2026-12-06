@@ -3,8 +3,9 @@
 How the Azure infrastructure is described as code: what Terraform is, how it was set up, how it works, and what it
 manages in this project.
 
-**Status (2026-12-06):** Terraform is set up in `infra/`. It manages the Key Vault and two role assignments; the
-other resources were created in the portal and are only read by Terraform. The state file is local.
+**Status (2026-12-06):** Terraform is set up in `infra/`. It manages the Key Vault and four role assignments for the
+Function App's managed identity (Key Vault, Data Factory, its own storage) and one for the own user. The other
+resources were created in the portal and are only read by Terraform. The state file is local.
 
 ## Overview
 
@@ -129,9 +130,13 @@ provider "azurerm" {
 | `azurerm_client_config.current` | data | Who runs Terraform: tenant ID and own user ID (`object_id`) |
 | `azurerm_resource_group.main` | data | The existing `rg-ecommerce-analytics` |
 | `azurerm_linux_function_app.main` | data | The existing `fn-luandla-analytics` and its managed identity |
+| `azurerm_data_factory.main` | data | The existing `adf-luandla-analytics` |
+| `azurerm_storage_account.func` | data | The existing `stluandlafunc` (the Function App's own storage, not the lake) |
 | `azurerm_key_vault.main` | resource | Key Vault `kv-luandla-analytics` |
 | `azurerm_role_assignment.kv_me` | resource | Own user: *Key Vault Secrets Officer* |
 | `azurerm_role_assignment.kv_function_app` | resource | Function App: *Key Vault Secrets User* |
+| `azurerm_role_assignment.adf_function_app` | resource | Function App: *Data Factory Contributor* (start `pl_daily_load`) |
+| `azurerm_role_assignment.func_storage_function_app` | resource | Function App: *Storage Blob Data Owner* on `stluandlafunc` |
 
 **Key Vault settings:**
 
@@ -142,8 +147,16 @@ provider "azurerm" {
 | `soft_delete_retention_days` | `7` | A deleted secret can be restored for 7 days (minimum) |
 | `purge_protection_enabled` | `false` | The vault can be deleted for good when the project ends |
 
-**Roles** are scoped to the vault only, not the subscription (least privilege): the Officer can create and change
-secrets, the User can only read them.
+**Roles** are scoped to one resource each, not the subscription (least privilege):
+
+| Role | Scope | Why |
+|---|---|---|
+| Key Vault Secrets Officer | Key Vault | Own user creates and changes secrets |
+| Key Vault Secrets User | Key Vault | Function App only reads secrets |
+| Data Factory Contributor | Data Factory | Function App starts `pl_daily_load`; no built-in role can only start runs |
+| Storage Blob Data Owner | `stluandlafunc` | The runtime sets blob leases (timer lock) and reads the code package; *Owner* is needed for leases |
+
+A new role can take up to 5 minutes to work everywhere in Azure: wait before switching a setting that depends on it.
 
 ---
 
@@ -186,6 +199,32 @@ WC_CONSUMER_KEY = @Microsoft.KeyVault(VaultName=kv-luandla-analytics;SecretName=
 Check: portal → *fn-luandla-analytics* → *Environment variables* → source "Key vault Reference" with a green tick.
 The code needed no change: `extract/google_auth.py` uses `GOOGLE_KEY_JSON` in Azure and `GOOGLE_KEY_FILE` locally.
 
+**Function App storage without keys.** Both storage settings used a storage key (full access to the account, never
+expires). After the role *Storage Blob Data Owner* (above) they were switched to the managed identity:
+
+| Used for | Before (key) | After (identity) |
+|---|---|---|
+| Runtime storage (timer state, host lock) | `AzureWebJobsStorage` | `AzureWebJobsStorage__accountName = stluandlafunc` |
+| Code package for deployment | `DEPLOYMENT_STORAGE_CONNECTION_STRING` | Deployment storage auth type `SystemAssignedIdentity` |
+
+```bash
+az functionapp config appsettings set -g rg-ecommerce-analytics -n fn-luandla-analytics \
+  --settings AzureWebJobsStorage__accountName=stluandlafunc
+az functionapp config appsettings delete -g rg-ecommerce-analytics -n fn-luandla-analytics \
+  --setting-names AzureWebJobsStorage
+
+az functionapp deployment config set -g rg-ecommerce-analytics -n fn-luandla-analytics \
+  --deployment-storage-auth-type SystemAssignedIdentity
+az functionapp config appsettings delete -g rg-ecommerce-analytics -n fn-luandla-analytics \
+  --setting-names DEPLOYMENT_STORAGE_CONNECTION_STRING
+```
+
+The double underscore in `AzureWebJobsStorage__accountName` tells the runtime to log in to that account with the
+managed identity instead of reading a connection string. Checked with a redeploy and one run: the log shows
+`Host lock lease acquired`, no warnings.
+
+Other app settings without a secret: `AZURE_SUBSCRIPTION_ID` (used by `data_factory.py` to start the pipeline).
+
 ---
 
 ## Part 5: Daily workflow
@@ -218,3 +257,4 @@ The code needed no change: `extract/google_auth.py` uses `GOOGLE_KEY_JSON` in Az
 - [ ] `terraform import` the existing resources (Function App, storage, Data Factory, SQL), then manage the app
       settings in Terraform
 - [ ] Make `ARM_SUBSCRIPTION_ID` permanent (`~/.zshrc`)
+- [ ] Turn off storage key access on `stluandlafunc` (`shared_access_key_enabled = false`), now that nothing uses it

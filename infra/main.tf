@@ -16,6 +16,11 @@ data "azurerm_data_factory" "main" {
   resource_group_name = data.azurerm_resource_group.main.name
 }
 
+data "azurerm_storage_account" "func" {
+  name                = "stluandlafunc"
+  resource_group_name = data.azurerm_resource_group.main.name
+}
+
 # Key Vault ------------------------------------------------------------------
 
 resource "azurerm_key_vault" "main" {
@@ -47,6 +52,12 @@ resource "azurerm_role_assignment" "kv_function_app" {
 resource "azurerm_role_assignment" "adf_function_app" {
   scope                = data.azurerm_data_factory.main.id
   role_definition_name = "Data Factory Contributor" # start pipeline runs
+  principal_id         = data.azurerm_linux_function_app.main.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "func_storage_function_app" {
+  scope                = data.azurerm_storage_account.func.id
+  role_definition_name = "Storage Blob Data Owner" # host storage + code package
   principal_id         = data.azurerm_linux_function_app.main.identity[0].principal_id
 }
 
