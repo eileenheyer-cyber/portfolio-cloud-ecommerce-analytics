@@ -25,6 +25,28 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-07 – First automatic run checked; storage keys off
+
+**Done**
+- **First timer run** (03:00 UTC): function 39 s (`load_date` 2026-12-07, 10 files), `pl_daily_load` 6 min 17 s, all
+  succeeded. Rows copied per activity in Data Factory match the extract log for all 13 raw tables (e.g. 67 products,
+  175 product categories, 69 order items, 23,038 GSC rows).
+- **Storage keys off on `stluandlafunc`** (`--allow-shared-key-access false`). Before: storage metrics showed 0 key
+  requests since 2026-12-06 21:20, only OAuth. After: restart, `Host lock lease acquired`, no warnings.
+- `daily_run_guide.md`: log query with `--offset 24h`.
+
+**Problems & solutions**
+- Log query for the 03:00 run returned 0 rows → `az monitor app-insights query` only searches the last hour by
+  default; `--offset 24h`.
+- One health check warning at 14:13 UTC on a new instance: *Unable to create client for AzureWebJobsStorage* → only
+  once, the host lock worked before and after, no failed runs; keep an eye on it.
+
+**Open / next steps**
+- [ ] Data Factory descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
+- [ ] Tenant ID in `adf/factory/adf-luandla-analytics.json` (written by Data Factory, public repo): accept or change
+- [ ] Watch for the storage health warning; check tonight's run
+- [ ] Next project step: mart design and first ROAS
+
 ## 2026-12-06 – Go-live in Azure: Terraform, Key Vault, pl_daily_load, deployment
 
 **Done**
@@ -85,7 +107,7 @@ and why, what went wrong and how it was solved.
       6 min 17 s, all succeeded
 - [x] Count rows in the raw tables: all 13 match the extract log (rows copied per activity in Data Factory, e.g.
       67 products, 23,038 GSC rows)
-- [ ] Turn off storage key access on `stluandlafunc`
+- [x] Turn off storage key access on `stluandlafunc` (2026-12-07)
 - [ ] Terraform: remote state; `terraform import` for the existing resources
 - [ ] Data Factory pipeline descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
 - [ ] Switch the timer to weekly when the free trial ends

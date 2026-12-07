@@ -223,6 +223,17 @@ The double underscore in `AzureWebJobsStorage__accountName` tells the runtime to
 managed identity instead of reading a connection string. Checked with a redeploy and one run: the log shows
 `Host lock lease acquired`, no warnings.
 
+**Storage keys switched off (2026-12-07).** With no setting using a key anymore, key access on the account itself was
+turned off, so the two account keys no longer work at all (same as on the lake):
+
+```bash
+az storage account update -g rg-ecommerce-analytics -n stluandlafunc --allow-shared-key-access false
+```
+
+Checked before: storage metric *Transactions* split by *Authentication* – 0 `AccountKey` requests since the switch,
+only `OAuth`. Checked after: Function App restarted, `Host lock lease acquired`, no warnings. Browsing the containers
+in the portal now also needs a data role. Undo: the same command with `true`.
+
 Other app settings without a secret: `AZURE_SUBSCRIPTION_ID` (used by `data_factory.py` to start the pipeline).
 
 ---
@@ -257,4 +268,4 @@ Other app settings without a secret: `AZURE_SUBSCRIPTION_ID` (used by `data_fact
 - [ ] `terraform import` the existing resources (Function App, storage, Data Factory, SQL), then manage the app
       settings in Terraform
 - [ ] Make `ARM_SUBSCRIPTION_ID` permanent (`~/.zshrc`)
-- [ ] Turn off storage key access on `stluandlafunc` (`shared_access_key_enabled = false`), now that nothing uses it
+- [x] Turn off storage key access on `stluandlafunc` (done 2026-12-07 with `az`; in Terraform after `import`)
