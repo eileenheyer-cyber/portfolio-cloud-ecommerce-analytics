@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_woocommerce_to_raw",
 	"properties": {
-		"description": "Loads the order attribution (meta_data, filtered in function_app/extract/orders.py) from the WooCommerce orders JSON file into raw.woocommerce_order_meta.",
+		"description": "Loads all WooCommerce files (categories, products, orders) from the Data Lake into the raw schema: 6 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
 		"activities": [
 			{
 				"name": "copy_categories_json_to_sql",
@@ -802,7 +802,7 @@
 			},
 			{
 				"name": "copy_order_meta_json_to_sql",
-				"description": "Loads the order attribution (meta_data, filtered in extract_orders.py) from the WooCommerce orders JSON file into raw.woocommerce_order_meta.",
+				"description": "Loads the order attribution (meta_data, filtered in function_app/extract/orders.py) from the WooCommerce orders JSON file into raw.woocommerce_order_meta.",
 				"type": "Copy",
 				"dependsOn": [
 					{
