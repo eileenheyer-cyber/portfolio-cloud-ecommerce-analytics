@@ -545,7 +545,7 @@
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Loads Google Search Console search performance from the Data Lake (raw/gsc/search_performance/search_performance_<load_date>.json) into raw.gsc_search_performance. Full refresh: deletes all rows, then copies the file written by extract_gsc.py. One row per day, query, page, country, device and search type.",
+				"description": "Loads Google Search Console search performance from the Data Lake (raw/gsc/search_performance/search_performance_<load_date>.json) into raw.gsc_search_performance. Full refresh: deletes all rows, then copies the file written by the Function App (function_app/extract/gsc.py). One row per day, query, page, country, device and search type.",
 				"activities": [
 					{
 						"name": "copy_gsc_search_performance_json_to_sql",
