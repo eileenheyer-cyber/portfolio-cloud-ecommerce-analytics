@@ -25,9 +25,25 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
-## 2026-12-07 – First automatic run checked; storage keys off
+## 2026-12-07 – First automatic run checked; storage keys off; mart stage 1; data quality checks
 
 **Done**
+- **Mart stage 1 (sales):** `sql/04_create_mart_tables.sql` (6 tables) and `sql/05_create_mart_procedures.sql`
+  (`mart.usp_load_mart`, full refresh in one transaction). Run in Azure: `dim_date` 1095, `dim_category` 31,
+  `dim_product` 68, `dim_customer` 38, `fact_orders` 39, `fact_order_items` 69 rows; 30 sales, 1,782.76 EUR net
+  revenue.
+- **Data dictionary** for the mart in German (`docs/data_dictionary_de.md`) and English (`docs/data_dictionary.md`).
+- **Data quality checks:** `sql/06_create_quality_checks.sql` – schema `dq`, `dq.check_results`,
+  `dq.row_count_history`, `dq.usp_run_checks @stage = 'raw' / 'mart'` (empty tables, table and source freshness,
+  row count drop, GSC duplicates, staging-vs-mart reconciliation, orphan keys, unknown members). `GRANT EXECUTE` on
+  `dq` and `mart` for the Data Factory identity. Test run: all error-level checks OK.
+- **`pl_daily_load`** extended in Git: `run_gsc → check_raw → load_mart → check_mart` (committed, **not yet
+  published**).
+- **README** rebuilt (German + English `README_en.md`): architecture diagram, automated vs. manual, load strategy per
+  source, failure behavior, design decisions with trade-offs, known limitations.
+- Business rules catalog started (kept locally, not in the repo).
+- WooCommerce checks: refunds – 2 full refunds, no partial refunds on completed orders; COGS – WooCommerce 11.3.1 has
+  purchase prices built in, 5 of 67 products filled.
 - **First timer run** (03:00 UTC): function 39 s (`load_date` 2026-12-07, 10 files), `pl_daily_load` 6 min 17 s, all
   succeeded. Rows copied per activity in Data Factory match the extract log for all 13 raw tables (e.g. 67 products,
   175 product categories, 69 order items, 23,038 GSC rows).
@@ -39,8 +55,30 @@ and why, what went wrong and how it was solved.
 - **Tenant ID stays in the public repo** (exception to "no account IDs") – Data Factory writes it into
   `adf/factory/adf-luandla-analytics.json` itself on every save; it is not a secret and gives no access without a
   login and a role. Making the repo private would hide the portfolio.
+- **Sales = completed orders only; revenue = net, without shipping, after discounts; order date = when placed** – the
+  basis for margin and ROAS.
+- **Fact tables keep all statuses** with an `is_sale` flag – cancellation rates stay possible; every measure filters
+  on `is_sale = 1`.
+- **Customer key = 1, 2, 3 … by first order, shown as K00001** instead of an e-mail hash – easier to read; the e-mail
+  is used only during the load. Numbers shift only if an older order is deleted.
+- **Main category = most assignments**, labels (Geschenke, Neuheiten, Uncategorized) skipped, tie → lowest ID.
+- **Purchase price from WooCommerce COGS, 50 % of the price as fallback** (flagged as estimated); **DHL invoices: PDF →
+  CSV**, cost = monthly average per parcel, monthly flat fee = overhead.
+- **Refunds: rule plus check** – full refunds have status `refunded` and are excluded; partial refunds go into the
+  extract when the first one occurs.
+- **Checks in SQL instead of dbt** – no new tool; raw checks run before the mart load, so broken raw data never
+  replaces a good mart (circuit breaker). Duplicate and NULL keys are not re-checked where primary keys already
+  enforce them.
+- **Thresholds:** row count drop > 10 % and table older than 30 h = error; GA4 > 3 days and GSC > 5 days behind =
+  warning; 1 cent tolerance on totals, 5 cents per order.
 
 **Problems & solutions**
+- No SQL client on the Mac → Microsoft `sqlcmd` (go-sqlcmd) as a temporary download, login with `az login`
+  (`--authentication-method ActiveDirectoryAzCli`); first attempt after a pause fails with error 40613 → retry.
+- Data Factory had no `EXECUTE` permission → `GRANT EXECUTE ON SCHEMA::dq / mart` in `06`.
+- First check run: order 993860 off by 2 cents → WooCommerce rounds tax per line; 5 cents tolerance per order.
+  GA4 always 2 days behind (yesterday is incomplete at 04:00) → warning only from 3 days.
+- `→` shown as `?` in check details → non-Unicode text; replaced with `->`.
 - Log query for the 03:00 run returned 0 rows → `az monitor app-insights query` only searches the last hour by
   default; `--offset 24h`.
 - One health check warning at 14:13 UTC on a new instance: *Unable to create client for AzureWebJobsStorage* → only
@@ -50,7 +88,12 @@ and why, what went wrong and how it was solved.
 - [x] Data Factory descriptions point to the Function App modules (old script names removed, published)
 - [x] Tenant ID in `adf/factory/adf-luandla-analytics.json`: accepted (see decisions)
 - [ ] Watch for the storage health warning; check tonight's run
-- [ ] Next project step: mart design and first ROAS
+- [x] Mart design (stage 1: sales)
+- [ ] Publish `pl_daily_load` in Data Factory, test run with all 6 steps
+- [ ] After the first real run: README + docs for the `dq` checks
+- [ ] E-mail alert when `pl_daily_load` fails
+- [ ] Mart stage 2: COGS in the extract, DHL PDF → CSV, first margin and ROAS
+- [ ] Fix the category typo "Tischelampen" in WooCommerce
 
 ## 2026-12-06 – Go-live in Azure: Terraform, Key Vault, pl_daily_load, deployment
 
