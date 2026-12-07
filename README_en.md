@@ -118,7 +118,7 @@ Every column is described in the data dictionary: [English](docs/data_dictionary
 | **Retries on the first copy step** (2 × after 60 s) | The serverless database pauses when unused to save cost; the first access wakes it up. |
 | **No keys in the code** | Function App (to data lake, Key Vault, Data Factory) and Data Factory (to data lake, database) sign in with managed identities; API keys live in Key Vault; the Function App's storage account allows no access keys. |
 | **Data minimization** | Payment data, click IDs, street and phone number are dropped at extraction; in the mart, customers appear only as a number, without e-mail, name or address. |
-| **Clear business rules** | Revenue = net, without shipping, after discounts; only completed orders count as sales. |
+| **Semantic layer: business rules in one place** | All business rules – e.g. what counts as a sale, how revenue is calculated, who is a customer, which main category a product gets – are applied once in the mart load procedure and documented with rule IDs (`BR-…`) in the data dictionary. Power BI and a later AI agent use the same definitions instead of recalculating them per report. A Power BI semantic model (measures) is planned. |
 
 ## Technologies
 

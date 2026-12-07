@@ -120,7 +120,7 @@ Alle Spalten sind im Datenwörterbuch beschrieben: [Deutsch](docs/data_dictionar
 | **Wiederholungen beim ersten Kopierschritt** (2 × nach 60 s) | Die serverlose Datenbank pausiert bei Nichtnutzung, um Kosten zu sparen; der erste Zugriff weckt sie auf. |
 | **Keine Schlüssel im Code** | Function App (zu Data Lake, Key Vault, Data Factory) und Data Factory (zu Data Lake, Datenbank) melden sich per Managed Identity an; API-Schlüssel liegen im Key Vault; das Speicherkonto der Function App erlaubt keine Zugriffsschlüssel. |
 | **Datensparsamkeit** | Zahlungsdaten, Klick-IDs, Straße und Telefonnummer werden schon bei der Extraktion weggelassen; im Mart erscheinen Kunden nur als Nummer, ohne E-Mail, Name oder Adresse. |
-| **Klare Geschäftsregeln** | Umsatz = netto, ohne Versand, nach Rabatt; als Verkauf zählen nur abgeschlossene Bestellungen. |
+| **Semantische Schicht: Geschäftsregeln an einem Ort** | Alle Geschäftsregeln – z. B. was als Verkauf zählt, wie der Umsatz berechnet wird, wer ein Kunde ist, welche Hauptkategorie ein Produkt bekommt – werden einmal in der Mart-Ladeprozedur angewendet und mit Regel-IDs (`BR-…`) im Datenwörterbuch dokumentiert. Power BI und ein späterer KI-Agent nutzen dieselben Definitionen, statt sie pro Bericht neu zu berechnen. Ein semantisches Modell in Power BI (Measures) ist geplant. |
 
 ## Technologien
 
