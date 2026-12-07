@@ -28,5 +28,8 @@ infra/.terraform/
 # Personal practice files (kept local only)
 practice/
 
+# Business rules (kept local only, knowledge base for a later AI agent)
+docs/business_rules.md
+
 # Source data exports (belong in the Data Lake, not in Git)
 ads-backfill/

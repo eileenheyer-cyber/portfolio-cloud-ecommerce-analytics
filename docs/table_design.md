@@ -277,8 +277,9 @@ Checked on 2026-12-01 against the WooCommerce data in staging and live GA4 data 
 
 **Google Ads**
 
-- **Ad cost in GA4 only from 2026-12-01** – GA4 was linked to the wrong Ads account before; 2026-11-24 to 2026-11-30
-  comes from a one-off export (`ads-backfill/`, local, loaded into the lake later).
+- **Ad cost in GA4 from 2026-11-24** – GA4 was linked to the wrong Ads account before; after the correct link, GA4
+  imported 2026-11-24 to 2026-11-30 itself (checked 2026-12-03, matches the Google Ads export to the cent). The CSV in
+  `ads-backfill/` is only a reference.
 - **Campaign ID on orders only from 2026-12-01** – the Final URL suffix (`utm_campaign={campaignid}`) was set that
   day; earlier ad orders have `utm_campaign = google_cpc` (filled by WooCommerce from the `gclid`) and are mapped by
   hand (order 994525 → campaign `24548357986`).
