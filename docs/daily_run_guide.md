@@ -155,9 +155,12 @@ unset MASTER_KEY
 **1. Function log** (Application Insights, query or portal → *Logs*):
 
 ```bash
-az monitor app-insights query --app fn-luandla-analytics -g rg-ecommerce-analytics \
+az monitor app-insights query --app fn-luandla-analytics -g rg-ecommerce-analytics --offset 24h \
   --analytics-query "traces | where timestamp > ago(1d) | project timestamp, message | order by timestamp asc"
 ```
+
+`--offset 24h` is needed: without it the command only searches the **last hour**, and a run from 03:00 returns
+nothing (the `where` in the query cannot widen that window).
 
 Look for: `Daily extraction finished`, `Data Factory started: pl_daily_load, run_id = …`,
 `Executed 'Functions.daily_extract' (Succeeded, …)`.

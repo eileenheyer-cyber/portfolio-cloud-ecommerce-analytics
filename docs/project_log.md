@@ -81,8 +81,10 @@ and why, what went wrong and how it was solved.
 - `func start`: *Value cannot be null. (Parameter 'source')* → harmless Core Tools message, the host starts normally.
 
 **Open / next steps**
-- [ ] Check the first timer run on 2026-12-07 (03:00 UTC): Application Insights and Data Factory monitor
-- [ ] Count rows in the raw tables after the Azure runs (expected e.g. 67 products, 23,038 GSC rows)
+- [x] Check the first timer run on 2026-12-07 (03:00 UTC): timer fired 03:00:00, function 39 s, `pl_daily_load`
+      6 min 17 s, all succeeded
+- [x] Count rows in the raw tables: all 13 match the extract log (rows copied per activity in Data Factory, e.g.
+      67 products, 23,038 GSC rows)
 - [ ] Turn off storage key access on `stluandlafunc`
 - [ ] Terraform: remote state; `terraform import` for the existing resources
 - [ ] Data Factory pipeline descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
