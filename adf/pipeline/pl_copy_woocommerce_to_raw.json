@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_woocommerce_to_raw",
 	"properties": {
-		"description": "Kopiert alle WooCommerce-Dateien (Kategorien, Produkte, Bestellungen) aus dem Data Lake in das Schema raw (Full Refresh).",
+		"description": "Loads the order attribution (meta_data, filtered in function_app/extract/orders.py) from the WooCommerce orders JSON file into raw.woocommerce_order_meta.",
 		"activities": [
 			{
 				"name": "copy_categories_json_to_sql",
