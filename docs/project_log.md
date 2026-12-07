@@ -35,6 +35,11 @@ and why, what went wrong and how it was solved.
   requests since 2026-12-06 21:20, only OAuth. After: restart, `Host lock lease acquired`, no warnings.
 - `daily_run_guide.md`: log query with `--offset 24h`.
 
+**Decisions**
+- **Tenant ID stays in the public repo** (exception to "no account IDs") – Data Factory writes it into
+  `adf/factory/adf-luandla-analytics.json` itself on every save; it is not a secret and gives no access without a
+  login and a role. Making the repo private would hide the portfolio.
+
 **Problems & solutions**
 - Log query for the 03:00 run returned 0 rows → `az monitor app-insights query` only searches the last hour by
   default; `--offset 24h`.
@@ -43,7 +48,7 @@ and why, what went wrong and how it was solved.
 
 **Open / next steps**
 - [ ] Data Factory descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
-- [ ] Tenant ID in `adf/factory/adf-luandla-analytics.json` (written by Data Factory, public repo): accept or change
+- [x] Tenant ID in `adf/factory/adf-luandla-analytics.json`: accepted (see decisions)
 - [ ] Watch for the storage health warning; check tonight's run
 - [ ] Next project step: mart design and first ROAS
 
