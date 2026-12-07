@@ -47,7 +47,7 @@ and why, what went wrong and how it was solved.
   once, the host lock worked before and after, no failed runs; keep an eye on it.
 
 **Open / next steps**
-- [ ] Data Factory descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
+- [x] Data Factory descriptions point to the Function App modules (old script names removed, published)
 - [x] Tenant ID in `adf/factory/adf-luandla-analytics.json`: accepted (see decisions)
 - [ ] Watch for the storage health warning; check tonight's run
 - [ ] Next project step: mart design and first ROAS
