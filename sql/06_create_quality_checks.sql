@@ -1,0 +1,319 @@
+-- ============================================================
+-- DATA QUALITY CHECKS
+-- dq.usp_run_checks runs after the loads and records every
+-- result in dq.check_results. An error-level failure ends the
+-- procedure with an error, so the Data Factory run fails:
+--   @stage = 'raw'  : after the raw loads, before the mart load
+--                     (an error stops the mart load → the mart keeps
+--                     the previous day's state)
+--   @stage = 'mart' : after the mart load
+--
+-- Not checked here because constraints already enforce it:
+--   duplicate / NULL keys in raw (12 of 13 tables have a primary key)
+--   duplicate / NULL keys in the mart (primary keys in 04)
+-- ============================================================
+
+
+-- ============================================================
+-- SCHEMA
+-- ============================================================
+
+IF SCHEMA_ID('dq') IS NULL
+    EXEC('CREATE SCHEMA dq');
+GO
+
+
+-- ============================================================
+-- DQ.CHECK_RESULTS
+-- One row represents one check of one run
+-- ============================================================
+
+IF OBJECT_ID('dq.check_results', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE dq.check_results (
+
+        result_id BIGINT IDENTITY PRIMARY KEY,
+        run_id NVARCHAR(100) NOT NULL,         -- Data Factory run ID
+        stage NVARCHAR(10) NOT NULL,           -- raw, mart
+        check_name NVARCHAR(100) NOT NULL,
+        object_name NVARCHAR(200) NOT NULL,    -- table or view checked
+        severity NVARCHAR(10) NOT NULL,        -- error, warning
+        status NVARCHAR(10) NOT NULL,          -- ok, warning, error
+        actual_value DECIMAL(18,2) NULL,
+        threshold DECIMAL(18,2) NULL,
+        details NVARCHAR(400) NULL,
+        checked_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- DQ.ROW_COUNT_HISTORY
+-- One row represents the row count of one raw table in one run
+-- ============================================================
+
+IF OBJECT_ID('dq.row_count_history', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE dq.row_count_history (
+
+        history_id BIGINT IDENTITY PRIMARY KEY,
+        run_id NVARCHAR(100) NOT NULL,
+        object_name NVARCHAR(200) NOT NULL,
+        row_count INT NOT NULL,
+        last_loaded_at DATETIME2 NULL,         -- MAX(loaded_at) of the table
+        counted_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+GO
+
+
+-- ============================================================
+-- DQ.USP_RUN_CHECKS
+-- ============================================================
+
+CREATE OR ALTER PROCEDURE dq.usp_run_checks
+    @stage NVARCHAR(10),                      -- raw, mart
+    @run_id NVARCHAR(100) = NULL               -- Data Factory passes @pipeline().RunId
+AS
+BEGIN
+
+    SET NOCOUNT ON;
+
+    -- Thresholds (change here)
+    DECLARE @max_drop_pct     DECIMAL(5,2) = 10;   -- fewer rows than last run → error
+    DECLARE @max_age_hours    INT = 30;            -- raw table older → error
+    DECLARE @ga4_max_lag_days INT = 3;             -- newest GA4 day older → warning (normal: 2)
+    DECLARE @gsc_max_lag_days INT = 5;             -- newest GSC day older → warning (normal: 3)
+    DECLARE @tolerance        DECIMAL(5,2) = 0.01; -- totals: staging vs. mart, in EUR
+    DECLARE @order_tolerance  DECIMAL(5,2) = 0.05; -- per order: tax is rounded per line
+
+    DECLARE @today DATE = CAST(SYSUTCDATETIME() AS DATE);
+    SET @run_id = COALESCE(@run_id, CONVERT(NVARCHAR(100), NEWID()));
+
+    CREATE TABLE #results (
+        check_name NVARCHAR(100), object_name NVARCHAR(200), severity NVARCHAR(10),
+        failed BIT, actual_value DECIMAL(18,2), threshold DECIMAL(18,2), details NVARCHAR(400)
+    );
+
+
+    -- ########################################################
+    -- STAGE RAW
+    -- ########################################################
+
+    IF @stage = 'raw'
+    BEGIN
+
+        -- Row count and last load time of every raw table
+        CREATE TABLE #counts (object_name NVARCHAR(200), row_count INT, last_loaded_at DATETIME2);
+
+        INSERT INTO #counts
+                  SELECT 'raw.woocommerce_orders',             COUNT(*), MAX(loaded_at) FROM raw.woocommerce_orders
+        UNION ALL SELECT 'raw.woocommerce_order_items',        COUNT(*), MAX(loaded_at) FROM raw.woocommerce_order_items
+        UNION ALL SELECT 'raw.woocommerce_order_meta',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_order_meta
+        UNION ALL SELECT 'raw.woocommerce_products',           COUNT(*), MAX(loaded_at) FROM raw.woocommerce_products
+        UNION ALL SELECT 'raw.woocommerce_categories',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_categories
+        UNION ALL SELECT 'raw.woocommerce_product_categories', COUNT(*), MAX(loaded_at) FROM raw.woocommerce_product_categories
+        UNION ALL SELECT 'raw.ga4_daily_traffic',              COUNT(*), MAX(loaded_at) FROM raw.ga4_daily_traffic
+        UNION ALL SELECT 'raw.ga4_daily_events',               COUNT(*), MAX(loaded_at) FROM raw.ga4_daily_events
+        UNION ALL SELECT 'raw.ga4_landing_pages',              COUNT(*), MAX(loaded_at) FROM raw.ga4_landing_pages
+        UNION ALL SELECT 'raw.ga4_page_events',                COUNT(*), MAX(loaded_at) FROM raw.ga4_page_events
+        UNION ALL SELECT 'raw.ga4_audience',                   COUNT(*), MAX(loaded_at) FROM raw.ga4_audience
+        UNION ALL SELECT 'raw.ga4_google_ads_daily',           COUNT(*), MAX(loaded_at) FROM raw.ga4_google_ads_daily
+        UNION ALL SELECT 'raw.gsc_search_performance',         COUNT(*), MAX(loaded_at) FROM raw.gsc_search_performance;
+
+        -- Empty table (e.g. a copy step failed after emptying it)
+        INSERT INTO #results
+        SELECT 'empty_table', object_name, 'error',
+               CASE WHEN row_count = 0 THEN 1 ELSE 0 END,
+               row_count, 1, 'rows in the table'
+        FROM #counts;
+
+        -- Table freshness: loaded within the last @max_age_hours
+        INSERT INTO #results
+        SELECT 'table_freshness', object_name, 'error',
+               CASE WHEN last_loaded_at IS NULL
+                      OR DATEDIFF(HOUR, last_loaded_at, SYSUTCDATETIME()) > @max_age_hours
+                    THEN 1 ELSE 0 END,
+               DATEDIFF(HOUR, last_loaded_at, SYSUTCDATETIME()), @max_age_hours,
+               'hours since the last load'
+        FROM #counts;
+
+        -- Unexpected drop compared with the previous run
+        INSERT INTO #results
+        SELECT 'row_count_drop', c.object_name, 'error',
+               CASE WHEN p.row_count > 0
+                     AND (p.row_count - c.row_count) * 100.0 / p.row_count > @max_drop_pct
+                    THEN 1 ELSE 0 END,
+               CASE WHEN p.row_count > 0 THEN (p.row_count - c.row_count) * 100.0 / p.row_count END,
+               @max_drop_pct,
+               CASE WHEN p.row_count IS NULL THEN 'no previous run'
+                    ELSE CONCAT('% fewer rows than last run (', p.row_count, ' -> ', c.row_count, ')') END
+        FROM #counts AS c
+        OUTER APPLY (SELECT TOP 1 h.row_count
+                     FROM dq.row_count_history AS h
+                     WHERE h.object_name = c.object_name
+                     ORDER BY h.counted_at DESC) AS p;
+
+        -- Source freshness: newest day in the reports
+        INSERT INTO #results
+        SELECT 'source_freshness', 'staging.ga4_daily_traffic', 'warning',
+               CASE WHEN DATEDIFF(DAY, MAX(report_date), @today) > @ga4_max_lag_days THEN 1 ELSE 0 END,
+               DATEDIFF(DAY, MAX(report_date), @today), @ga4_max_lag_days,
+               'days since the newest GA4 day'
+        FROM staging.ga4_daily_traffic;
+
+        INSERT INTO #results
+        SELECT 'source_freshness', 'staging.gsc_search_performance', 'warning',
+               CASE WHEN DATEDIFF(DAY, MAX(report_date), @today) > @gsc_max_lag_days THEN 1 ELSE 0 END,
+               DATEDIFF(DAY, MAX(report_date), @today), @gsc_max_lag_days,
+               'days since the newest Search Console day'
+        FROM staging.gsc_search_performance;
+
+        -- Duplicate grain in the only raw source without a primary key
+        INSERT INTO #results
+        SELECT 'duplicate_keys', 'staging.gsc_search_performance', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'key combinations that occur more than once'
+        FROM (SELECT report_date, query, page, country, device, search_type
+              FROM staging.gsc_search_performance
+              GROUP BY report_date, query, page, country, device, search_type
+              HAVING COUNT(*) > 1) AS d;
+
+        -- Keep the counts for the next run's comparison
+        INSERT INTO dq.row_count_history (run_id, object_name, row_count, last_loaded_at)
+        SELECT @run_id, object_name, row_count, last_loaded_at
+        FROM #counts;
+
+    END;
+
+
+    -- ########################################################
+    -- STAGE MART
+    -- ########################################################
+
+    IF @stage = 'mart'
+    BEGIN
+
+        -- Reconciliation: orders, staging = mart
+        INSERT INTO #results
+        SELECT 'order_count', 'mart.fact_orders', 'error',
+               CASE WHEN s.n <> m.n THEN 1 ELSE 0 END, m.n - s.n, 0,
+               CONCAT('staging ', s.n, ', mart ', m.n)
+        FROM (SELECT COUNT(*) AS n FROM staging.woocommerce_orders) AS s
+        CROSS JOIN (SELECT COUNT(*) AS n FROM mart.fact_orders) AS m;
+
+        -- Reconciliation: amount paid, staging = mart
+        INSERT INTO #results
+        SELECT 'order_total', 'mart.fact_orders', 'error',
+               CASE WHEN ABS(s.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - s.v, @tolerance,
+               CONCAT('staging ', s.v, ' EUR, mart ', m.v, ' EUR')
+        FROM (SELECT COALESCE(SUM(total), 0) AS v FROM staging.woocommerce_orders) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(order_total), 0) AS v FROM mart.fact_orders) AS m;
+
+        -- Reconciliation: net revenue of the lines, staging = mart
+        INSERT INTO #results
+        SELECT 'net_revenue', 'mart.fact_order_items', 'error',
+               CASE WHEN ABS(s.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - s.v, @tolerance,
+               CONCAT('staging ', s.v, ' EUR, mart ', m.v, ' EUR')
+        FROM (SELECT COALESCE(SUM(total), 0) AS v FROM staging.woocommerce_order_items) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(net_revenue), 0) AS v FROM mart.fact_order_items) AS m;
+
+        -- Per order: net revenue + shipping + tax = amount paid (fees would break it)
+        INSERT INTO #results
+        SELECT 'order_balance', 'mart.fact_orders', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'orders where net_revenue + shipping_charged + tax_total <> order_total'
+        FROM mart.fact_orders
+        WHERE ABS(net_revenue + shipping_charged + tax_total - order_total) > @order_tolerance;
+
+        -- Orphan keys (the mart has no foreign keys)
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_order_items.product_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without a product in dim_product'
+        FROM mart.fact_order_items AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_product AS d WHERE d.product_key = f.product_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_orders.customer_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders without a customer in dim_customer'
+        FROM mart.fact_orders AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_customer AS d WHERE d.customer_key = f.customer_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_orders.order_date_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders without a day in dim_date'
+        FROM mart.fact_orders AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_date AS d WHERE d.date_key = f.order_date_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_order_items.order_id', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without an order in fact_orders'
+        FROM mart.fact_order_items AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.fact_orders AS o WHERE o.order_id = f.order_id);
+
+        -- Unknown members: lines on key -1 (deleted product, order without e-mail)
+        INSERT INTO #results
+        SELECT 'unknown_member', 'mart.fact_order_items.product_key', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines with product_key -1'
+        FROM mart.fact_order_items WHERE product_key = -1;
+
+        INSERT INTO #results
+        SELECT 'unknown_member', 'mart.fact_orders.customer_key', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders with customer_key -1'
+        FROM mart.fact_orders WHERE customer_key = -1;
+
+    END;
+
+
+    -- ########################################################
+    -- SAVE RESULTS, FAIL ON ERRORS
+    -- ########################################################
+
+    INSERT INTO dq.check_results
+        (run_id, stage, check_name, object_name, severity, status, actual_value, threshold, details)
+    SELECT @run_id, @stage, check_name, object_name, severity,
+           CASE WHEN failed = 1 THEN severity ELSE 'ok' END,
+           actual_value, threshold, details
+    FROM #results;
+
+    DECLARE @errors NVARCHAR(2000) =
+        (SELECT STRING_AGG(CONCAT(check_name, ' (', object_name, ')'), '; ')
+         FROM #results WHERE failed = 1 AND severity = 'error');
+
+    IF @errors IS NOT NULL
+    BEGIN
+        DECLARE @message NVARCHAR(2048) = CONCAT('Data quality check failed: ', @errors);
+        THROW 50001, @message, 1;
+    END;
+
+END;
+GO
+
+
+-- ============================================================
+-- PERMISSIONS
+-- Data Factory runs the procedures with its managed identity
+-- ============================================================
+
+GRANT EXECUTE ON SCHEMA::dq   TO [adf-luandla-analytics];
+GRANT EXECUTE ON SCHEMA::mart TO [adf-luandla-analytics];
+GO
+
+
+-- ============================================================
+-- Test run: both stages, then the latest results
+-- ============================================================
+
+EXEC dq.usp_run_checks @stage = 'raw';
+EXEC dq.usp_run_checks @stage = 'mart';
+
+SELECT stage, check_name, object_name, status, actual_value, threshold, details
+FROM dq.check_results
+WHERE checked_at >= DATEADD(MINUTE, -5, SYSUTCDATETIME())
+ORDER BY stage DESC, status DESC, check_name, object_name;
