@@ -99,6 +99,21 @@ and why, what went wrong and how it was solved.
   - Checks: refund total staging = mart, orphan keys
   - Open question: refund ≠ return (goodwill refund without return, return before refund) → mark in the refund
     reason, e.g. "Retoure" / "Kulanz"?
+- [ ] **Daily price snapshot** of products – start soon, so price history exists for later price tests.
+
+**Plan: dashboard and agent phase** *(draft, will change)*
+- **Dashboard = Power BI** – the one place to check the business. Mac → decide first: Windows VM, browser only or
+  Windows VM in Azure. Copilot not used (goal: build agents myself).
+- **Agents = several specialists, one shared tool layer:**
+  - Shared tools (MCP server): `query_mart` (read-only), `get_business_rule`, `describe_table`; privacy rule
+    BR-PRV-01 applies to all agents.
+  - **Marketing agent** – channels, conversion rate, campaigns, ROAS (data ready; missing: Search Console in the
+    mart, B3).
+  - **Sales agent** – revenue, products, categories, baskets, customers (data ready; missing: returns, task D).
+  - **Pricing** – only after stage 2 (COGS, DHL costs → margin); needs the price history.
+- **Order:** 1) MCP server + agents as Claude projects (own instructions and rules per agent) → 2) Streamlit with the
+  Claude API: own agent loop, router between agents, hosting in Azure – reuses the same tools.
+- **Rule for all agents:** they analyse and recommend; decisions (prices, ad budget) stay with me.
 
 ## 2026-12-07 – First automatic run checked; storage keys off; mart stage 1; data quality checks
 
