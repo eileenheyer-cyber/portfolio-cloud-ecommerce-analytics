@@ -1,8 +1,9 @@
-# Datenwörterbuch – Mart
+# Datenwörterbuch – Mart und Datenqualität
 
 🇬🇧 [English version](data_dictionary.md)
 
-Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1a: Verkäufe).
+Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1a: Verkäufe) und im Schema `dq`
+(Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)).
 
 - **Befüllung:** alle Tabellen werden jede Nacht von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
   Quelle sind die Staging-Views.
@@ -160,3 +161,62 @@ Quelle: `staging.woocommerce_order_items`.
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
 | dim_product.main_category_key | dim_category.category_key |
+
+---
+
+## Schema dq – Datenqualität
+
+Jede Nacht prüft `dq.usp_run_checks` die Daten zweimal: nach dem Laden der Raw-Tabellen (`stage = raw`, vor dem
+Mart-Laden) und nach dem Mart-Laden (`stage = mart`). Schlägt eine Prüfung der Stufe `error` fehl, bricht die
+Data-Factory-Pipeline ab; nach `check_raw` wird der Mart dann nicht neu geladen und behält den Stand vom Vortag.
+Skript: `sql/06_create_quality_checks.sql`.
+
+### dq.check_results
+
+Eine Zeile = eine Prüfung in einem Lauf (52 pro Nacht: 42 raw, 10 mart).
+
+| Spalte | Typ | Beschreibung | Beispiel |
+|---|---|---|---|
+| result_id | BIGINT | Laufende Nummer | 1 |
+| run_id | NVARCHAR(100) | Data-Factory-Lauf-ID – verbindet das Ergebnis mit dem Lauf in *Überwachen* | 8ef2ace2-… |
+| stage | NVARCHAR(10) | `raw` = nach dem Raw-Laden, `mart` = nach dem Mart-Laden | raw |
+| check_name | NVARCHAR(100) | Name der Prüfung (siehe unten) | row_count_drop |
+| object_name | NVARCHAR(200) | Geprüfte Tabelle, View oder Spalte | raw.woocommerce_orders |
+| severity | NVARCHAR(10) | Schwere bei einem Fehlschlag: `error` (Pipeline bricht ab) oder `warning` (nur vermerkt) | error |
+| status | NVARCHAR(10) | Ergebnis: `ok`, `warning` oder `error` | ok |
+| actual_value | DECIMAL(18,2) | Gemessener Wert | 0.00 |
+| threshold | DECIMAL(18,2) | Grenzwert | 10.00 |
+| details | NVARCHAR(400) | Erklärung in Worten | % fewer rows than last run (39 -> 40) |
+| checked_at | DATETIME2 | Zeitpunkt der Prüfung (UTC) | 2026-12-08 18:52 |
+
+### dq.row_count_history
+
+Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Vergleich mit dem nächsten Lauf.
+
+| Spalte | Typ | Beschreibung | Beispiel |
+|---|---|---|---|
+| history_id | BIGINT | Laufende Nummer | 1 |
+| run_id | NVARCHAR(100) | Data-Factory-Lauf-ID | 8ef2ace2-… |
+| object_name | NVARCHAR(200) | Raw-Tabelle | raw.woocommerce_orders |
+| row_count | INT | Anzahl Zeilen | 40 |
+| last_loaded_at | DATETIME2 | Neuester `loaded_at` der Tabelle (UTC) | 2026-12-08 18:47 |
+| counted_at | DATETIME2 | Zeitpunkt der Zählung (UTC) | 2026-12-08 18:52 |
+
+### Prüfungen
+
+| check_name | Stufe | Prüft | Schwere | Grenzwert |
+|---|---|---|---|---|
+| empty_table | raw | Raw-Tabelle ist nicht leer | error | ≥ 1 Zeile |
+| table_freshness | raw | Raw-Tabelle wurde kürzlich geladen | error | ≤ 30 Stunden |
+| row_count_drop | raw | Zeilenzahl ist nicht stark gesunken gegenüber dem letzten Lauf | error | ≤ 10 % weniger |
+| source_freshness | raw | Neuester Tag in GA4 bzw. Search Console | warning | GA4 ≤ 3 Tage, GSC ≤ 5 Tage |
+| duplicate_keys | raw | Keine doppelten Schlüssel in `staging.gsc_search_performance` (einzige Quelle ohne Primärschlüssel) | error | 0 |
+| order_count | mart | Anzahl Bestellungen: Staging = Mart | error | 0 Abweichung |
+| order_total | mart | Gezahlter Betrag gesamt: Staging = Mart | error | ≤ 0,01 EUR |
+| net_revenue | mart | Nettoumsatz der Positionen: Staging = Mart | error | ≤ 0,01 EUR |
+| order_balance | mart | Pro Bestellung: Nettoumsatz + Versand + MwSt. = gezahlter Betrag | warning | ≤ 0,05 EUR (MwSt. wird pro Position gerundet) |
+| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
+| unknown_member | mart | Faktenzeilen auf Schlüssel -1 (gelöschtes Produkt, Bestellung ohne E-Mail) | warning | 0 |
+
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen
+und in allen Mart-Tabellen.

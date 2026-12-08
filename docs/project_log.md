@@ -25,6 +25,35 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-08 – Data quality checks and mart load live in pl_daily_load
+
+**Done**
+- **Night run** (03:00 UTC, old pipeline): function 44 s (10 files, 40 orders – one new), `pl_daily_load` 7 min 57 s,
+  all succeeded; raw counts match the extract log (40 orders, 70 lines, 232 meta entries, 23,078 GSC rows).
+- **`pl_daily_load` published** with 6 steps: `run_woocommerce → run_ga4 → run_gsc → check_raw → load_mart →
+  check_mart`. Test run (Trigger now, `load_date` 2026-12-08): all 6 steps succeeded in about 7 minutes.
+- **Check results of the test run:** 52 results (42 raw, 10 mart) – 51 ok, 1 warning (3 lines with deleted products).
+  Reconciliation: 40 orders, 2,848.80 EUR paid and 2,323.93 EUR net revenue in both staging and mart. The mart is now
+  loaded by the pipeline (40 orders, 31 sales).
+- **Docs:** README (German + English) – data quality section, mart and checks automated, limitations updated; both
+  data dictionaries describe the `dq` schema and all checks.
+- First order analysis: 31 sales, 1,809.65 EUR net; room scents 38 % of revenue; 61 % single-item orders; 2 of 29
+  buying customers ordered again.
+
+**Decisions**
+- **Storage health warning is harmless** – appears once about 30 s after a new instance starts (managed identity not
+  ready at the first health probe); storage works right after (timer, lake uploads). No longer watched.
+
+**Problems & solutions**
+- `row_count_drop` reported "no previous run" in the test → expected, the test history was cleared on 2026-12-07;
+  tonight's run is the first real comparison.
+
+**Open / next steps**
+- [ ] E-mail alert when `pl_daily_load` fails (Terraform: action group + metric alert, e-mail in a gitignored tfvars)
+- [ ] 4 orders without VAT (2026-08 to 2026-10): find out why
+- [ ] Mart stage 2: COGS in the extract, DHL PDF → CSV, first margin and ROAS
+- [ ] Fix the category typo "Tischelampen" in WooCommerce
+
 ## 2026-12-07 – First automatic run checked; storage keys off; mart stage 1; data quality checks
 
 **Done**
@@ -87,10 +116,10 @@ and why, what went wrong and how it was solved.
 **Open / next steps**
 - [x] Data Factory descriptions point to the Function App modules (old script names removed, published)
 - [x] Tenant ID in `adf/factory/adf-luandla-analytics.json`: accepted (see decisions)
-- [ ] Watch for the storage health warning; check tonight's run
+- [x] Watch for the storage health warning; check tonight's run (harmless, see 2026-12-08)
 - [x] Mart design (stage 1: sales)
-- [ ] Publish `pl_daily_load` in Data Factory, test run with all 6 steps
-- [ ] After the first real run: README + docs for the `dq` checks
+- [x] Publish `pl_daily_load` in Data Factory, test run with all 6 steps (2026-12-08)
+- [x] After the first real run: README + docs for the `dq` checks (2026-12-08)
 - [ ] E-mail alert when `pl_daily_load` fails
 - [ ] Mart stage 2: COGS in the extract, DHL PDF → CSV, first margin and ROAS
 - [ ] Fix the category typo "Tischelampen" in WooCommerce

@@ -16,6 +16,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | **Per run** | 3 sources → 10 JSON files → 13 raw tables → 6 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
+| **Data quality** | 52 automated checks per run; broken raw data never reaches the mart |
 | **Credentials** | no passwords or keys in the code – managed identity and Key Vault |
 | **Status** | raw, staging and mart implemented; Power BI planned ([roadmap](#roadmap)) |
 
@@ -45,6 +46,7 @@ flowchart LR
             RAW[raw<br/>tables]
             STG[staging<br/>views]
             MART[mart<br/>star schema]
+            DQ[dq<br/>checks]
         end
         AI[Application Insights]
     end
@@ -61,6 +63,8 @@ flowchart LR
     ADF --> RAW
     RAW --> STG
     STG -- usp_load_mart --> MART
+    RAW -. checked .-> DQ
+    MART -. checked .-> DQ
     MART --> PBI
     FN -. logs .-> AI
 ```
@@ -72,7 +76,8 @@ flowchart LR
 | Extraction (Function App, timer) | ✅ automated |
 | Load into `raw` (Data Factory, started by the function) | ✅ automated |
 | Cleaning in `staging` (views, calculated when read) | ✅ automated |
-| Mart load (`mart.usp_load_mart`) | 🔧 manual – planned as the last step of `pl_daily_load` |
+| Data quality checks before and after the mart (`dq.usp_run_checks`) | ✅ automated |
+| Mart load (`mart.usp_load_mart`) | ✅ automated – only if the raw checks passed |
 | Function App deployment | 🔧 manual (`func azure functionapp publish`) |
 | Data Factory deployment | 🔧 manual (save in the portal → Git, then publish) |
 | Infrastructure | 🟡 partly Terraform (Key Vault, roles); other resources created in the portal |
@@ -91,7 +96,14 @@ The original concept from phase 1: [docs/architecture.png](docs/architecture.png
    after another (each only after the previous one succeeded). Every copy step empties its raw table and loads the
    day's file.
 4. **Staging** – views for types, empty values and names; nothing has to be loaded.
-5. **Mart** – `mart.usp_load_mart` reloads all mart tables in one transaction.
+5. **Check raw** (`check_raw`) – empty, stale or sharply shrunk tables stop the run; the mart then keeps the previous
+   day's state.
+6. **Mart** (`load_mart`) – `mart.usp_load_mart` reloads all mart tables in one transaction.
+7. **Check mart** (`check_mart`) – reconciliation with staging (orders, amounts) and missing links.
+
+```
+run_woocommerce → run_ga4 → run_gsc → check_raw → load_mart → check_mart
+```
 
 Details: [docs/daily_run_guide.md](docs/daily_run_guide.md)
 
@@ -115,7 +127,9 @@ Google service account as GA4 – no extra service or cost.
 | an API returns an error | the function stops, Data Factory does not start; the tables keep the previous day's state. Next attempt: next timer run or a manual start |
 | the database is paused (serverless) | the first copy step of each pipeline retries up to 2 times after 60 s until it has woken up |
 | a run is repeated on the same day | the day's file is overwritten, raw tables are emptied and reloaded → **no duplicates** |
-| a copy step fails halfway | ⚠️ the affected raw table can be empty or incomplete until the next successful run (see [limitations](#known-limitations)) |
+| a copy step fails halfway | ⚠️ the affected raw table can be empty or incomplete until the next successful run; the mart is not reloaded and keeps the previous day's state |
+| raw data is incomplete (empty, stale, > 10 % fewer rows) | `check_raw` stops the run, the mart keeps the previous day's state |
+| the mart does not match staging | `check_mart` stops the run; result in `dq.check_results` |
 | the mart load procedure fails | the transaction is rolled back; the mart keeps its previous state |
 | old data needs to be reloaded | every daily file stays in the data lake; any day can be reloaded with its `load_date` |
 
@@ -139,6 +153,19 @@ planned.
 
 All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md)
 
+## Data quality
+
+Every run checks the data twice and writes every result to `dq.check_results` (52 results per night):
+
+| Stage | Checks | On an error |
+|---|---|---|
+| **raw** (before the mart) | table not empty · loaded within 30 h · not > 10 % fewer rows than the last run · GA4/Search Console up to date · no duplicate keys | run stops, mart stays unchanged |
+| **mart** (after) | orders, amount paid and net revenue: staging = mart · every fact row has its product, customer, day and order · rows on "unknown" | run is marked as failed |
+
+Duplicate and empty keys are only checked where no primary key prevents them. The very first run found two real
+issues: one order with a 2-cent rounding difference (VAT is rounded per line) and 3 lines with deleted products. All
+checks and thresholds: [data dictionary](docs/data_dictionary.md#schema-dq--data-quality)
+
 ## Design decisions
 
 | Decision | Why | Downside | Revisit when … |
@@ -148,7 +175,8 @@ All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwört
 | **JSON** instead of Parquet | as the APIs deliver it; readable in the portal; small files | larger and slower to read than Parquet | files grow large |
 | **Data Factory** for loading into SQL | monitoring, retries and connections without custom code | two places of orchestration (function and Data Factory) | pipelines get more complex or costs rise |
 | **Staging as views, mart as tables** | cleaning without storage; Power BI reads finished tables | views are recalculated on every read | staging queries become slow |
-| **Stored procedure** instead of dbt | no extra software; one procedure, one transaction | no built-in tests and dependencies as in dbt | more models and tests are added |
+| **Stored procedure** instead of dbt | no extra software; one procedure, one transaction | tests and dependencies built by hand (`dq`) instead of built in as in dbt | more models and tests are added |
+| **Checks as a gate before the mart** | broken raw data never overwrites a correct mart | on a false alarm the mart stays one day old | thresholds fire falsely too often |
 | **Azure SQL serverless** | pauses when unused and then costs only storage | first access is slower (retries needed) | queries run regularly during the day |
 | **Managed identity** instead of keys | no passwords to manage or leak | roles must be assigned carefully | – |
 
@@ -167,23 +195,24 @@ All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwört
 |---|---|
 | Did today's extraction run? | Application Insights (function logs; *Failure Anomalies* alert) |
 | Which pipeline, which step failed? | Data Factory → Monitor |
-| How many rows were loaded? | function log (count per source), Data Factory (rows per copy step) |
+| How many rows were loaded? | function log (count per source), Data Factory (rows per copy step), `dq.row_count_history` |
+| Is the data complete and consistent? | `dq.check_results` – result of every check with the Data Factory run ID |
 | How do I reload a day? | [daily_run_guide.md](docs/daily_run_guide.md) – manual start with `load_date` |
 
-Not yet in place: an alert when the Data Factory pipeline fails, automatic row-count reconciliation, a warning for
-stale data.
+Not yet in place: an e-mail alert when the Data Factory pipeline fails – a failure is so far only visible in
+*Monitor* and in `dq.check_results`.
 
 ## Known limitations
 
 Stated openly – they are part of the [roadmap](#roadmap):
 
-- **No automated tests** for Python and SQL; checks are manual so far (row counts, totals).
+- **No automated tests for the Python code** – the data itself is checked on every run.
+- **No e-mail alert** when a check or pipeline fails.
 - **No retries on API errors** in Python (timeouts only) – a short source outage fails the whole run.
 - **Raw load is not atomic:** emptying and reloading a table are separate steps.
 - **Manual deployment**, no CI/CD.
 - **Terraform** manages only Key Vault and roles; the state is local.
 - **Costs not measured:** the budget of about €10/month is a target.
-- **Mart is still loaded by hand.**
 
 ## Technologies
 
@@ -198,7 +227,7 @@ Azure SQL Database (serverless) · Azure Key Vault · Application Insights · Te
 |---|---|---|
 | `function_app/` | Azure Function (Python): timer, extraction per source (`extract/`), start of Data Factory | [function_app_guide.md](docs/function_app_guide.md) |
 | `adf/` | Data Factory pipelines, datasets, linked services as JSON (Git integration) | [pipeline_guide.md](docs/pipeline_guide.md) |
-| `sql/` | SQL in run order: schemas (`01`), raw (`02`), staging (`03`), mart tables (`04`), mart load procedure (`05`) | [table_design.md](docs/table_design.md) |
+| `sql/` | SQL in run order: schemas (`01`), raw (`02`), staging (`03`), mart tables (`04`), mart load procedure (`05`), data quality checks (`06`) | [table_design.md](docs/table_design.md) |
 | `infra/` | Terraform: Key Vault, managed identity roles | [terraform_guide.md](docs/terraform_guide.md) |
 | `docs/` | Guides, data dictionary, [project log](docs/project_log.md) | [daily_run_guide.md](docs/daily_run_guide.md) |
 
@@ -213,7 +242,7 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ Daily load into raw and staging automated in Azure (2026-12-06)
 - ✅ Key Vault, managed identity, storage account without access keys, Terraform (2026-12-06/07)
 - ✅ Mart stage 1 (sales): tables, load procedure, data dictionary (2026-12-07)
-- ⏳ Mart load procedure as the last step of `pl_daily_load`
+- ✅ Data quality checks and mart load automated in `pl_daily_load` (2026-12-08)
 - ⏳ E-mail alert when the pipeline fails
 - ⏳ Mart stage 2 (costs): purchase prices from WooCommerce, DHL shipping costs from the monthly invoices
 - ⏳ Power BI report with a semantic model
@@ -221,7 +250,7 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 **After that – reliability and operations**
 
 - Retries with backoff on API errors
-- Automated tests (Python extraction, data quality in the mart)
+- Automated tests for the Python code
 - Terraform for all resources, state in Azure
 - CI/CD with GitHub Actions
 - Measured monthly cost per service

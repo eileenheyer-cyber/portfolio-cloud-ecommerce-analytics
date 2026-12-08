@@ -1,8 +1,9 @@
-# Data Dictionary – Mart
+# Data Dictionary – Mart and Data Quality
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
-Describes every table and column in the `mart` schema (star schema for Power BI, stage 1a: sales).
+Describes every table and column in the `mart` schema (star schema for Power BI, stage 1a: sales) and in the `dq`
+schema (results of the data quality checks, [below](#schema-dq--data-quality)).
 
 - **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views.
 - **Key -1:** "unknown" (e.g. a deleted product, an order without an e-mail). This way every fact row finds a partner
@@ -160,3 +161,62 @@ Source: `staging.woocommerce_order_items`.
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
 | dim_product.main_category_key | dim_category.category_key |
+
+---
+
+## Schema dq – Data quality
+
+Every night `dq.usp_run_checks` checks the data twice: after the raw tables are loaded (`stage = raw`, before the
+mart load) and after the mart load (`stage = mart`). If an `error`-level check fails, the Data Factory pipeline
+stops; after `check_raw` the mart is then not reloaded and keeps the previous day's state.
+Script: `sql/06_create_quality_checks.sql`.
+
+### dq.check_results
+
+One row = one check in one run (52 per night: 42 raw, 10 mart).
+
+| Column | Type | Description | Example |
+|---|---|---|---|
+| result_id | BIGINT | Sequential number | 1 |
+| run_id | NVARCHAR(100) | Data Factory run ID – links the result to the run in *Monitor* | 8ef2ace2-… |
+| stage | NVARCHAR(10) | `raw` = after the raw load, `mart` = after the mart load | raw |
+| check_name | NVARCHAR(100) | Name of the check (see below) | row_count_drop |
+| object_name | NVARCHAR(200) | Table, view or column checked | raw.woocommerce_orders |
+| severity | NVARCHAR(10) | Severity on failure: `error` (pipeline stops) or `warning` (recorded only) | error |
+| status | NVARCHAR(10) | Result: `ok`, `warning` or `error` | ok |
+| actual_value | DECIMAL(18,2) | Measured value | 0.00 |
+| threshold | DECIMAL(18,2) | Limit | 10.00 |
+| details | NVARCHAR(400) | Explanation in words | % fewer rows than last run (39 -> 40) |
+| checked_at | DATETIME2 | When the check ran (UTC) | 2026-12-08 18:52 |
+
+### dq.row_count_history
+
+One row = the row count of one raw table in one run. The basis for the comparison with the next run.
+
+| Column | Type | Description | Example |
+|---|---|---|---|
+| history_id | BIGINT | Sequential number | 1 |
+| run_id | NVARCHAR(100) | Data Factory run ID | 8ef2ace2-… |
+| object_name | NVARCHAR(200) | Raw table | raw.woocommerce_orders |
+| row_count | INT | Number of rows | 40 |
+| last_loaded_at | DATETIME2 | Newest `loaded_at` of the table (UTC) | 2026-12-08 18:47 |
+| counted_at | DATETIME2 | When the rows were counted (UTC) | 2026-12-08 18:52 |
+
+### Checks
+
+| check_name | Stage | Checks | Severity | Threshold |
+|---|---|---|---|---|
+| empty_table | raw | Raw table is not empty | error | ≥ 1 row |
+| table_freshness | raw | Raw table was loaded recently | error | ≤ 30 hours |
+| row_count_drop | raw | Row count has not dropped sharply since the last run | error | ≤ 10 % fewer |
+| source_freshness | raw | Newest day in GA4 and Search Console | warning | GA4 ≤ 3 days, GSC ≤ 5 days |
+| duplicate_keys | raw | No duplicate keys in `staging.gsc_search_performance` (the only source without a primary key) | error | 0 |
+| order_count | mart | Number of orders: staging = mart | error | 0 difference |
+| order_total | mart | Total amount paid: staging = mart | error | ≤ 0.01 EUR |
+| net_revenue | mart | Net revenue of the lines: staging = mart | error | ≤ 0.01 EUR |
+| order_balance | mart | Per order: net revenue + shipping + VAT = amount paid | warning | ≤ 0.05 EUR (VAT is rounded per line) |
+| orphan_keys | mart | Every fact row has its partner (product, customer, day, order) – the mart has no foreign keys | error | 0 |
+| unknown_member | mart | Fact rows on key -1 (deleted product, order without e-mail) | warning | 0 |
+
+Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart
+tables.

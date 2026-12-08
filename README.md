@@ -17,6 +17,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | **Umfang pro Lauf** | 3 Quellen → 10 JSON-Dateien → 13 Raw-Tabellen → 6 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
+| **Datenqualität** | 52 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
 | **Zugangsdaten** | keine Passwörter oder Schlüssel im Code – Managed Identity und Key Vault |
 | **Stand** | Raw, Staging und Mart umgesetzt; Power BI geplant ([Roadmap](#roadmap)) |
 
@@ -46,6 +47,7 @@ flowchart LR
             RAW[raw<br/>Tabellen]
             STG[staging<br/>Views]
             MART[mart<br/>Sternschema]
+            DQ[dq<br/>Prüfungen]
         end
         AI[Application Insights]
     end
@@ -62,6 +64,8 @@ flowchart LR
     ADF --> RAW
     RAW --> STG
     STG -- usp_load_mart --> MART
+    RAW -. geprüft .-> DQ
+    MART -. geprüft .-> DQ
     MART --> PBI
     FN -. Logs .-> AI
 ```
@@ -73,7 +77,8 @@ flowchart LR
 | Extraktion (Function App, Timer) | ✅ automatisch |
 | Laden in `raw` (Data Factory, von der Function gestartet) | ✅ automatisch |
 | Bereinigung in `staging` (Views, beim Lesen berechnet) | ✅ automatisch |
-| Laden des Marts (`mart.usp_load_mart`) | 🔧 manuell – als letzter Schritt in `pl_daily_load` geplant |
+| Datenqualitätsprüfungen vor und nach dem Mart (`dq.usp_run_checks`) | ✅ automatisch |
+| Laden des Marts (`mart.usp_load_mart`) | ✅ automatisch – nur, wenn die Raw-Prüfungen bestanden sind |
 | Deployment Function App | 🔧 manuell (`func azure functionapp publish`) |
 | Deployment Data Factory | 🔧 manuell (Save im Portal → Git, dann Publish) |
 | Infrastruktur | 🟡 teilweise Terraform (Key Vault, Rollen); übrige Ressourcen im Portal angelegt |
@@ -92,7 +97,14 @@ Das ursprüngliche Konzept aus Phase 1: [docs/architecture.png](docs/architectur
    Console nacheinander aus (jeweils nur nach Erfolg der vorherigen). Jeder Kopierschritt leert seine Raw-Tabelle und
    lädt die Datei des Tages.
 4. **Staging** – Views für Typen, leere Werte und Namen; nichts muss geladen werden.
-5. **Mart** – `mart.usp_load_mart` lädt alle Mart-Tabellen in einer Transaktion neu.
+5. **Raw prüfen** (`check_raw`) – leere, veraltete oder stark geschrumpfte Tabellen stoppen den Lauf; der Mart behält
+   dann den Stand vom Vortag.
+6. **Mart** (`load_mart`) – `mart.usp_load_mart` lädt alle Mart-Tabellen in einer Transaktion neu.
+7. **Mart prüfen** (`check_mart`) – Abgleich mit Staging (Bestellungen, Beträge) und fehlende Verknüpfungen.
+
+```
+run_woocommerce → run_ga4 → run_gsc → check_raw → load_mart → check_mart
+```
 
 Details: [docs/daily_run_guide.md](docs/daily_run_guide.md)
 
@@ -116,7 +128,9 @@ liefert. Sie nutzt dasselbe Google-Dienstkonto wie GA4 – ohne zusätzlichen Di
 | eine API antwortet mit einem Fehler | Function bricht ab, Data Factory startet nicht; die Tabellen behalten den Stand vom Vortag. Nächster Versuch: nächster Timer oder manueller Start |
 | die Datenbank pausiert (serverless) | erster Kopierschritt jeder Pipeline wiederholt bis zu 2-mal nach 60 s, bis sie aufgewacht ist |
 | ein Lauf am selben Tag wiederholt wird | Tagesdatei wird überschrieben, Raw-Tabellen werden geleert und neu geladen → **keine Duplikate** |
-| ein Kopierschritt mittendrin scheitert | ⚠️ die betroffene Raw-Tabelle kann bis zum nächsten erfolgreichen Lauf leer oder unvollständig sein (siehe [Grenzen](#bekannte-grenzen)) |
+| ein Kopierschritt mittendrin scheitert | ⚠️ die betroffene Raw-Tabelle kann bis zum nächsten erfolgreichen Lauf leer oder unvollständig sein; der Mart wird nicht neu geladen und behält den Stand vom Vortag |
+| Rohdaten unvollständig sind (leer, veraltet, > 10 % weniger Zeilen) | `check_raw` bricht ab, der Mart behält den Stand vom Vortag |
+| der Mart nicht zu Staging passt | `check_mart` bricht ab; Ergebnis in `dq.check_results` |
 | die Mart-Ladeprozedur scheitert | Transaktion wird zurückgerollt; der Mart behält den vorherigen Stand |
 | alte Daten neu geladen werden sollen | jede Tagesdatei bleibt im Data Lake; jeder Tag lässt sich mit seinem `load_date` erneut laden |
 
@@ -140,6 +154,19 @@ semantisches Modell in Power BI (Measures) ist geplant.
 
 Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data dictionary (English)](docs/data_dictionary.md)
 
+## Datenqualität
+
+Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (52 Ergebnisse pro Nacht):
+
+| Stufe | Prüfungen | Bei einem Fehler |
+|---|---|---|
+| **raw** (vor dem Mart) | Tabelle nicht leer · in den letzten 30 h geladen · nicht > 10 % weniger Zeilen als im letzten Lauf · GA4/Search Console aktuell · keine doppelten Schlüssel | Lauf stoppt, Mart bleibt unverändert |
+| **mart** (danach) | Bestellungen, gezahlter Betrag und Nettoumsatz: Staging = Mart · jede Faktenzeile hat Produkt, Kunde, Tag und Bestellung · Zeilen auf „unbekannt“ | Lauf wird als fehlgeschlagen markiert |
+
+Doppelte und leere Schlüssel werden nur dort geprüft, wo kein Primärschlüssel sie verhindert. Schon der erste Lauf
+fand zwei echte Auffälligkeiten: eine Bestellung mit 2 Cent Rundungsdifferenz (MwSt. wird pro Position gerundet) und
+3 Positionen mit gelöschten Produkten. Alle Prüfungen und Grenzwerte: [Datenwörterbuch](docs/data_dictionary_de.md#schema-dq--datenqualität)
+
 ## Designentscheidungen
 
 | Entscheidung | Warum | Nachteil | Überdenken, wenn … |
@@ -149,7 +176,8 @@ Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data 
 | **JSON** statt Parquet | so, wie die APIs liefern; im Portal lesbar; kleine Dateien | größer und langsamer zu lesen als Parquet | Dateien groß werden |
 | **Data Factory** für das Laden in SQL | Monitoring, Wiederholungen und Verbindungen ohne eigenen Code | zwei Orchestrierungsorte (Function und Data Factory) | die Pipelines komplexer werden oder Kosten steigen |
 | **Staging als Views, Mart als Tabellen** | Bereinigung ohne Speicher; Power BI liest fertige Tabellen | Views werden bei jedem Lesen neu berechnet | Staging-Abfragen langsam werden |
-| **Stored Procedure** statt dbt | keine weitere Software; eine Prozedur, eine Transaktion | keine eingebauten Tests und Abhängigkeiten wie bei dbt | mehr Modelle und Tests dazukommen |
+| **Stored Procedure** statt dbt | keine weitere Software; eine Prozedur, eine Transaktion | Tests und Abhängigkeiten selbst gebaut (`dq`) statt eingebaut wie bei dbt | mehr Modelle und Tests dazukommen |
+| **Prüfungen als Schranke vor dem Mart** | fehlerhafte Rohdaten überschreiben nie einen korrekten Mart | bei einem Fehlalarm bleibt der Mart einen Tag alt | Grenzwerte zu oft falsch anschlagen |
 | **Azure SQL serverless** | pausiert bei Nichtnutzung und kostet dann nur Speicher | erster Zugriff dauert länger (Retries nötig) | regelmäßig tagsüber Abfragen laufen |
 | **Managed Identity** statt Schlüssel | keine Passwörter zu verwalten oder zu verlieren | Rollen müssen sauber vergeben werden | – |
 
@@ -169,24 +197,25 @@ Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data 
 |---|---|
 | Lief die Extraktion heute? | Application Insights (Logs der Function; Alarm *Failure Anomalies*) |
 | Welche Pipeline, welcher Schritt ist gescheitert? | Data Factory → Überwachen |
-| Wie viele Zeilen wurden geladen? | Function-Log (Anzahl pro Quelle), Data Factory (Zeilen pro Kopierschritt) |
+| Wie viele Zeilen wurden geladen? | Function-Log (Anzahl pro Quelle), Data Factory (Zeilen pro Kopierschritt), `dq.row_count_history` |
+| Sind die Daten vollständig und stimmig? | `dq.check_results` – Ergebnis jeder Prüfung mit Data-Factory-Lauf-ID |
 | Wie lade ich einen Tag erneut? | [daily_run_guide.md](docs/daily_run_guide.md) – manueller Start mit `load_date` |
 
-Noch nicht vorhanden: Alarm bei fehlgeschlagener Data-Factory-Pipeline, automatischer Abgleich der Zeilenzahlen,
-Warnung bei veralteten Daten.
+Noch nicht vorhanden: E-Mail-Alarm bei fehlgeschlagener Data-Factory-Pipeline – ein Fehlschlag ist bisher nur in
+*Überwachen* und in `dq.check_results` sichtbar.
 
 ## Bekannte Grenzen
 
 Bewusst offen gelegt – sie sind Teil der [Roadmap](#roadmap):
 
-- **Keine automatisierten Tests** für Python und SQL; geprüft wird bisher manuell (Zeilenzahlen, Summen).
+- **Keine automatisierten Tests für den Python-Code** – die Daten selbst werden bei jedem Lauf geprüft.
+- **Kein E-Mail-Alarm**, wenn eine Prüfung oder Pipeline fehlschlägt.
 - **Keine Wiederholungen bei API-Fehlern** in Python (nur Timeouts) – ein kurzer Fehler der Quelle lässt den ganzen
   Lauf scheitern.
 - **Raw-Laden ist nicht atomar:** Tabelle leeren und neu laden sind getrennte Schritte.
 - **Deployment manuell**, kein CI/CD.
 - **Terraform** verwaltet nur Key Vault und Rollen, der State liegt lokal.
 - **Kosten nicht gemessen:** das Budget von rund 10 €/Monat ist ein Zielwert.
-- **Mart wird noch manuell geladen.**
 
 ## Technologien
 
@@ -201,7 +230,7 @@ Azure SQL Database (serverless) · Azure Key Vault · Application Insights · Te
 |---|---|---|
 | `function_app/` | Azure Function (Python): Timer, Extraktion pro Quelle (`extract/`), Start von Data Factory | [function_app_guide.md](docs/function_app_guide.md) |
 | `adf/` | Data-Factory-Pipelines, Datasets, verknüpfte Dienste als JSON (Git-Integration) | [pipeline_guide.md](docs/pipeline_guide.md) |
-| `sql/` | SQL in Ausführungsreihenfolge: Schemas (`01`), Raw (`02`), Staging (`03`), Mart-Tabellen (`04`), Mart-Ladeprozedur (`05`) | [table_design.md](docs/table_design.md) |
+| `sql/` | SQL in Ausführungsreihenfolge: Schemas (`01`), Raw (`02`), Staging (`03`), Mart-Tabellen (`04`), Mart-Ladeprozedur (`05`), Datenqualitätsprüfungen (`06`) | [table_design.md](docs/table_design.md) |
 | `infra/` | Terraform: Key Vault, Rollen der Managed Identities | [terraform_guide.md](docs/terraform_guide.md) |
 | `docs/` | Anleitungen, Datenwörterbuch, [Projektlog](docs/project_log.md) | [daily_run_guide.md](docs/daily_run_guide.md) |
 
@@ -216,7 +245,7 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ Tägliche Ladestrecke bis Raw und Staging automatisiert in Azure (2026-12-06)
 - ✅ Key Vault, Managed Identity, Speicherkonto ohne Zugriffsschlüssel, Terraform (2026-12-06/07)
 - ✅ Mart Stufe 1 (Verkäufe): Tabellen, Ladeprozedur, Datenwörterbuch (2026-12-07)
-- ⏳ Mart-Ladeprozedur als letzter Schritt in `pl_daily_load`
+- ✅ Datenqualitätsprüfungen und Mart-Laden automatisch in `pl_daily_load` (2026-12-08)
 - ⏳ E-Mail-Alarm bei fehlgeschlagener Pipeline
 - ⏳ Mart Stufe 2 (Kosten): Einkaufspreise aus WooCommerce, DHL-Versandkosten aus den Monatsrechnungen
 - ⏳ Power BI-Bericht mit semantischem Modell
@@ -224,7 +253,7 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 **Danach – Zuverlässigkeit und Betrieb**
 
 - Wiederholungen mit Wartezeit bei API-Fehlern
-- Automatisierte Tests (Python-Extraktion, Datenqualität im Mart)
+- Automatisierte Tests für den Python-Code
 - Terraform für alle Ressourcen, State in Azure
 - CI/CD mit GitHub Actions
 - Gemessene Monatskosten pro Dienst
