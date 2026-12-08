@@ -25,7 +25,7 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
-## 2026-12-08 – Data quality checks and mart load live in pl_daily_load
+## 2026-12-08 – Checks live in pl_daily_load; e-mail alert; mart stage 1b and 1c (conversion rate, ROAS)
 
 **Done**
 - **Night run** (03:00 UTC, old pipeline): function 44 s (10 files, 40 orders – one new), `pl_daily_load` 7 min 57 s,
@@ -39,19 +39,56 @@ and why, what went wrong and how it was solved.
   data dictionaries describe the `dq` schema and all checks.
 - First order analysis: 31 sales, 1,809.65 EUR net; room scents 38 % of revenue; 61 % single-item orders; 2 of 29
   buying customers ordered again.
+- **E-mail alert** (Terraform): action group `ag-luandla-alerts` + metric alert `alert-adf-pipeline-failed`
+  (`PipelineFailedRuns` > 0, checked hourly); e-mail address in the gitignored `terraform.tfvars`.
+- **Mart stage 1b:** `dim_channel` with GA4 channel names; customer key 1, 2, 3 … plus `customer_number` K00001;
+  `completed_date_key`, `customer_order_number`, order attribution columns; VAT correction for 4 orders booked
+  without VAT (DE + AT, 19 %) → 1,768.10 EUR net from 31 sales.
+- **Mart stage 1c:** `dim_campaign`, `fact_web_daily` (day × channel, 461 rows), `fact_ad_spend_daily`
+  (day × campaign, 13 rows), `fact_orders.campaign_key`. 7 new checks → 61 per night, all ok except the known
+  warning (3 lines with deleted products).
+- **First results:** conversion rate 2.07 % overall (31 sales / 1,498 sessions); ROAS of "PMax Weihnachten DE
+  11/2026" 2.01 (60.54 EUR cost, 121.85 EUR net from 3 orders, all still processing).
+- **Business rules moved to a private repo** (`luandla-private-docs`, nested in `private/`, ignored by this repo).
+- Docs: both data dictionaries and both READMEs for stage 1b/1c and the e-mail alert; returns table planned.
 
 **Decisions**
 - **Storage health warning is harmless** – appears once about 30 s after a new instance starts (managed identity not
   ready at the first health probe); storage works right after (timer, lake uploads). No longer watched.
+- **Revenue = completed orders only** (BR-ORD-02) – the shop now sets `completed` on the shipping day.
+- **ROAS counts all paid, non-reversed orders** (completed, processing, on-hold; BR-MKT-08) – ad decisions need fast
+  numbers; revenue stays completed-only.
+- **Channel names = GA4 names** (BR-MKT-07) – orders and sessions comparable per channel without joining the facts.
+- **VAT-free orders were a system mistake** – corrected in the mart at 19 % (BR-ORD-07); new cases show up as warning
+  `vat_free_order`.
+- **Free returns cost shipping** – return labels belong in the shipping cost (BR-CST-12, open until a DHL invoice
+  with returns is checked).
 
 **Problems & solutions**
 - `row_count_drop` reported "no previous run" in the test → expected, the test history was cleared on 2026-12-07;
   tonight's run is the first real comparison.
+- VAT correction first covered only DE → one order was from Austria; AT added, plus the `vat_free_order` check.
+- Test notification of the action group failed ("not supported on a free subscription") → real alerts still work.
+- Conversion rate of *Unassigned* looks like 29 % → not real: unattributed orders land there, GA4 counts the same
+  sessions as Direct/Organic Search. Documented as a known limitation.
 
 **Open / next steps**
-- [ ] E-mail alert when `pl_daily_load` fails (Terraform: action group + metric alert, e-mail in a gitignored tfvars)
-- [ ] 4 orders without VAT (2026-08 to 2026-10): find out why
-- [ ] Mart stage 2: COGS in the extract, DHL PDF → CSV, first margin and ROAS
+- [x] E-mail alert when `pl_daily_load` fails
+- [x] 4 orders without VAT → system mistake, corrected in the mart (BR-ORD-07)
+- [x] Conversion rate and ROAS (stage 1c)
+
+**Tasks for 2026-12-09**
+1. [ ] **Check the night run** – first scheduled run with checks and the new tables: all 6 steps green, 61 results in
+   `dq.check_results`, first real `row_count_drop` comparison, `fact_web_daily` / `fact_ad_spend_daily` filled
+   with the new day, no alert e-mail.
+2. [ ] **Mart stage 2 start – purchase prices (COGS):** check where WooCommerce stores the cost per product, add it to
+   the product extract, `dim_product.cost_net`, first gross margin per product and category (BR-CST-01).
+3. [ ] **DHL invoice with returns:** pick one monthly invoice that contains return labels → decide how return
+   shipping is billed (BR-CST-12) before the DHL PDF → CSV parser is built.
+
+**Later**
+- [ ] DHL PDF → CSV parser (only parcel lines, no addresses or IBAN), shipping cost per order, margin after shipping
+- [ ] Power BI: semantic model with measures (revenue, conversion rate, ROAS per BR-MKT-08)
 - [ ] Fix the category typo "Tischelampen" in WooCommerce
 - [ ] **Returns table (task D)** – today only `fact_orders.status = 'refunded'` (2 full refunds, ~6 %); partial
   returns, returned products, refund amount/date and return shipping are not visible.
