@@ -49,6 +49,26 @@ BEGIN
 
 
     -- ========================================================
+    -- DIM_CHANNEL: GA4 default channel groups (BR-MKT-07)
+    -- ========================================================
+
+    TRUNCATE TABLE mart.dim_channel;
+
+    INSERT INTO mart.dim_channel (channel_key, channel, is_paid)
+    VALUES
+        ( 1, N'Direct',           0),
+        ( 2, N'Organic Search',   0),
+        ( 3, N'Paid Search',      1),
+        ( 4, N'Email',            0),
+        ( 5, N'Referral',         0),
+        ( 6, N'Organic Social',   0),
+        ( 7, N'Cross-network',    1),
+        ( 8, N'Organic Shopping', 0),
+        ( 9, N'AI Assistant',     0),
+        (-1, N'Unassigned',       0);
+
+
+    -- ========================================================
     -- DIM_CATEGORY: flattened tree (BR-CAT-01, BR-CAT-02)
     -- ========================================================
 
@@ -151,11 +171,31 @@ BEGIN
         o.*,
         COALESCE(c.customer_key, -1) AS customer_key,         -- -1 = no e-mail
         CAST(CONVERT(CHAR(8), o.date_created, 112) AS INT) AS order_date_key,
-        CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END AS is_sale   -- BR-ORD-02
+        CAST(CONVERT(CHAR(8), o.date_completed, 112) AS INT) AS completed_date_key,
+        CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END AS is_sale,  -- BR-ORD-02
+
+        -- Order attribution → GA4 channel group (BR-MKT-07)
+        CASE
+            WHEN m.source_type = 'typein'                     THEN 1   -- Direct
+            WHEN m.source_type = 'organic'                    THEN 2   -- Organic Search
+            WHEN m.utm_medium IN ('cpc', 'ppc', 'paidsearch') THEN 3   -- Paid Search
+            WHEN m.utm_medium = 'email'                       THEN 4   -- Email
+            WHEN m.source_type = 'referral'                   THEN 5   -- Referral
+            ELSE -1                                                    -- Unassigned
+        END AS channel_key,
+
+        -- Booked without VAT by mistake → amounts are gross, German VAT 19 % (BR-ORD-07);
+        -- EU countries shipped to so far – extend the list for new EU countries
+        CASE WHEN COALESCE(o.total_tax, 0) = 0 AND o.total > 0 AND o.billing_country IN ('DE', 'AT')
+             THEN 1 ELSE 0 END AS is_vat_corrected,
+
+        m.source_type, m.utm_source, m.utm_medium, m.utm_campaign, m.device_type
     INTO #orders
     FROM staging.woocommerce_orders AS o
     LEFT JOIN #customers AS c
-        ON c.billing_email = o.billing_email;
+        ON c.billing_email = o.billing_email
+    LEFT JOIN staging.woocommerce_order_meta AS m
+        ON m.order_id = o.order_id;
 
 
     -- ========================================================
@@ -170,9 +210,18 @@ BEGIN
             billing_country,
             ROW_NUMBER() OVER (PARTITION BY customer_key ORDER BY date_created DESC) AS rn
         FROM #orders
+    ),
+    first_sale AS (
+        SELECT
+            customer_key,
+            channel_key,
+            ROW_NUMBER() OVER (PARTITION BY customer_key ORDER BY date_created, order_id) AS rn
+        FROM #orders
+        WHERE is_sale = 1
     )
     INSERT INTO mart.dim_customer
-        (customer_key, customer_number, has_account, country, first_order_date_key, last_order_date_key)
+        (customer_key, customer_number, has_account, country, first_order_date_key, last_order_date_key,
+         order_count, is_repeat_customer, acquisition_channel)
     SELECT
         o.customer_key,
         CASE WHEN o.customer_key = -1 THEN N'unbekannt'
@@ -180,28 +229,37 @@ BEGIN
         MAX(CASE WHEN o.customer_id IS NOT NULL THEN 1 ELSE 0 END),
         MAX(l.billing_country),
         MIN(CASE WHEN o.is_sale = 1 THEN o.order_date_key END),
-        MAX(CASE WHEN o.is_sale = 1 THEN o.order_date_key END)
+        MAX(CASE WHEN o.is_sale = 1 THEN o.order_date_key END),
+        SUM(o.is_sale),
+        CASE WHEN SUM(o.is_sale) > 1 THEN 1 ELSE 0 END,
+        MAX(ch.channel)
     FROM #orders AS o
     JOIN latest AS l
         ON l.customer_key = o.customer_key
        AND l.rn = 1
+    LEFT JOIN first_sale AS fs
+        ON fs.customer_key = o.customer_key
+       AND fs.rn = 1
+    LEFT JOIN mart.dim_channel AS ch
+        ON ch.channel_key = fs.channel_key
     GROUP BY o.customer_key;
 
     IF NOT EXISTS (SELECT 1 FROM mart.dim_customer WHERE customer_key = -1)
-        INSERT INTO mart.dim_customer (customer_key, customer_number, has_account)   -- unknown member
-        VALUES (-1, N'unbekannt', 0);
+        INSERT INTO mart.dim_customer (customer_key, customer_number, has_account, order_count, is_repeat_customer)
+        VALUES (-1, N'unbekannt', 0, 0, 0);                    -- unknown member
 
 
     -- ========================================================
-    -- FACT_ORDER_ITEMS: net amounts (BR-ORD-03)
+    -- FACT_ORDER_ITEMS: net amounts (BR-ORD-03);
+    -- VAT-corrected orders: gross ÷ 1.19 (BR-ORD-07)
     -- ========================================================
 
     TRUNCATE TABLE mart.fact_order_items;
 
     INSERT INTO mart.fact_order_items
-        (item_id, order_id, order_date_key, customer_key, product_key, variation_id,
+        (item_id, order_id, order_date_key, customer_key, product_key, variation_id, item_name,
          is_sale, quantity, unit_price_net, revenue_before_discount, discount_net,
-         net_revenue, tax)
+         net_revenue, tax, is_vat_corrected)
     SELECT
         i.item_id,
         i.order_id,
@@ -209,16 +267,22 @@ BEGIN
         o.customer_key,
         COALESCE(i.product_id, -1),
         i.variation_id,
+        i.name,
         o.is_sale,
         i.quantity,
-        i.price,
-        COALESCE(i.subtotal, 0),
-        COALESCE(i.subtotal, 0) - COALESCE(i.total, 0),
-        COALESCE(i.total, 0),
-        COALESCE(i.total_tax, 0)
+        i.price / v.factor,
+        a.before_discount,
+        a.before_discount - a.net,
+        a.net,
+        CASE WHEN o.is_vat_corrected = 1 THEN COALESCE(i.total, 0) - a.net
+             ELSE COALESCE(i.total_tax, 0) END,
+        o.is_vat_corrected
     FROM staging.woocommerce_order_items AS i
     JOIN #orders AS o
-        ON o.order_id = i.order_id;
+        ON o.order_id = i.order_id
+    CROSS APPLY (SELECT CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END AS factor) AS v
+    CROSS APPLY (SELECT ROUND(COALESCE(i.subtotal, 0) / v.factor, 2) AS before_discount,
+                        ROUND(COALESCE(i.total, 0) / v.factor, 2)    AS net) AS a;
 
 
     -- ========================================================
@@ -238,37 +302,43 @@ BEGIN
         GROUP BY order_id
     )
     INSERT INTO mart.fact_orders
-        (order_id, order_date_key, customer_key, status, is_sale, customer_order_number,
-         source_type, utm_source, utm_medium, utm_campaign, device_type, payment_method,
-         item_count, quantity, net_revenue, discount_net, shipping_charged, tax_total, order_total)
+        (order_id, order_date_key, completed_date_key, customer_key, channel_key, status, is_sale,
+         customer_order_number, source_type, utm_source, utm_medium, utm_campaign, device_type,
+         payment_method, item_count, quantity, net_revenue, discount_net, shipping_charged,
+         tax_total, order_total, is_vat_corrected)
     SELECT
         o.order_id,
         o.order_date_key,
+        o.completed_date_key,
         o.customer_key,
+        o.channel_key,
         o.status,
         o.is_sale,
         CASE WHEN o.is_sale = 1 THEN
             ROW_NUMBER() OVER (PARTITION BY o.customer_key, o.is_sale
                                ORDER BY o.date_created, o.order_id)
         END,
-        m.source_type,
-        m.utm_source,
-        m.utm_medium,
-        m.utm_campaign,
-        m.device_type,
+        o.source_type,
+        o.utm_source,
+        o.utm_medium,
+        o.utm_campaign,
+        o.device_type,
         o.payment_method,
         COALESCE(l.item_count, 0),
         COALESCE(l.quantity, 0),
         COALESCE(l.net_revenue, 0),
         COALESCE(l.discount_net, 0),
-        COALESCE(o.shipping_total, 0),
-        COALESCE(o.total_tax, 0),
-        COALESCE(o.total, 0)
+        sh.shipping_net,
+        CASE WHEN o.is_vat_corrected = 1                       -- VAT = paid − net goods − net shipping
+             THEN COALESCE(o.total, 0) - COALESCE(l.net_revenue, 0) - sh.shipping_net
+             ELSE COALESCE(o.total_tax, 0) END,
+        COALESCE(o.total, 0),
+        o.is_vat_corrected
     FROM #orders AS o
     LEFT JOIN lines AS l
         ON l.order_id = o.order_id
-    LEFT JOIN staging.woocommerce_order_meta AS m
-        ON m.order_id = o.order_id;
+    CROSS APPLY (SELECT ROUND(COALESCE(o.shipping_total, 0)
+                              / CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END, 2) AS shipping_net) AS sh;
 
 
     COMMIT TRANSACTION;
@@ -284,6 +354,7 @@ GO
 EXEC mart.usp_load_mart;
 
 SELECT 'dim_date' AS table_name, COUNT(*) AS row_count FROM mart.dim_date
+UNION ALL SELECT 'dim_channel', COUNT(*) FROM mart.dim_channel
 UNION ALL SELECT 'dim_category', COUNT(*) FROM mart.dim_category
 UNION ALL SELECT 'dim_product', COUNT(*) FROM mart.dim_product
 UNION ALL SELECT 'dim_customer', COUNT(*) FROM mart.dim_customer

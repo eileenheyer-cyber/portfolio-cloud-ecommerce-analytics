@@ -1,13 +1,29 @@
 -- ============================================================
 -- MART TABLES
--- Star schema for Power BI (stage 1a: sales).
+-- Star schema for Power BI (stage 1b: sales and channels).
 --
 -- Rules for the mart layer:
 --   * tables, filled by mart.usp_load_mart (05) as a full refresh
 --   * business rules live here (see docs/business_rules.md)
 --   * no foreign keys: they would block TRUNCATE in the full refresh
 --   * key -1 = unknown member (deleted product, missing e-mail, ...)
+--
+-- The mart holds no data of its own: this script drops and recreates
+-- all tables, so a column change only needs a rerun of 04, then 05.
 -- ============================================================
+
+
+-- ============================================================
+-- DROP (children first)
+-- ============================================================
+
+DROP TABLE IF EXISTS mart.fact_order_items;
+DROP TABLE IF EXISTS mart.fact_orders;
+DROP TABLE IF EXISTS mart.dim_customer;
+DROP TABLE IF EXISTS mart.dim_product;
+DROP TABLE IF EXISTS mart.dim_category;
+DROP TABLE IF EXISTS mart.dim_channel;
+DROP TABLE IF EXISTS mart.dim_date;
 
 
 -- ============================================================
@@ -33,6 +49,28 @@ BEGIN
         day_of_week TINYINT NOT NULL,      -- 1 = Monday ... 7 = Sunday
         day_name NVARCHAR(20) NOT NULL,    -- German, e.g. Montag
         is_weekend BIT NOT NULL,
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.DIM_CHANNEL
+-- One row represents one marketing channel, named like GA4's
+-- default channel groups, so orders and GA4 visits can be compared
+-- ============================================================
+
+IF OBJECT_ID('mart.dim_channel', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.dim_channel (
+
+        channel_key INT PRIMARY KEY,       -- fixed numbers, -1 = Unassigned
+        channel NVARCHAR(50) NOT NULL,     -- GA4 channel group name
+        is_paid BIT NOT NULL,              -- 1 = paid advertising
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
@@ -130,6 +168,11 @@ BEGIN
         first_order_date_key INT NULL,
         last_order_date_key INT NULL,
 
+        -- Purchase behaviour (completed orders only)
+        order_count INT NOT NULL,                  -- number of sales
+        is_repeat_customer BIT NOT NULL,           -- 1 = more than one sale
+        acquisition_channel NVARCHAR(50) NULL,     -- channel of the first sale
+
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );
@@ -151,7 +194,9 @@ BEGIN
 
         -- Keys
         order_date_key INT NOT NULL,       -- date placed (BR-ORD-06)
+        completed_date_key INT NULL,       -- date completed = shipped since 2026-12-08 (BR-ORD-02)
         customer_key INT NOT NULL,
+        channel_key INT NOT NULL,          -- -1 = Unassigned
 
         -- Status
         status NVARCHAR(50) NOT NULL,
@@ -174,6 +219,7 @@ BEGIN
         shipping_charged DECIMAL(10,2) NOT NULL,   -- charged to the customer, net
         tax_total DECIMAL(10,2) NOT NULL,
         order_total DECIMAL(10,2) NOT NULL,    -- gross, as paid
+        is_vat_corrected BIT NOT NULL,         -- 1 = booked without VAT by mistake, net recalculated (BR-ORD-07)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
@@ -200,6 +246,7 @@ BEGIN
         customer_key INT NOT NULL,
         product_key BIGINT NOT NULL,       -- -1 = deleted product (BR-PRD-04)
         variation_id BIGINT NULL,
+        item_name NVARCHAR(255) NULL,      -- product name at the time of purchase
 
         is_sale BIT NOT NULL,
 
@@ -210,6 +257,7 @@ BEGIN
         discount_net DECIMAL(10,2) NOT NULL,
         net_revenue DECIMAL(10,2) NOT NULL,
         tax DECIMAL(10,2) NOT NULL,
+        is_vat_corrected BIT NOT NULL,     -- as in fact_orders (BR-ORD-07)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
@@ -218,7 +266,7 @@ BEGIN
 END;
 
 
--- Check: six mart tables should be listed
+-- Check: seven mart tables should be listed
 SELECT name
 FROM sys.tables
 WHERE schema_id = SCHEMA_ID('mart')

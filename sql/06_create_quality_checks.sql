@@ -216,13 +216,15 @@ BEGIN
         FROM (SELECT COALESCE(SUM(total), 0) AS v FROM staging.woocommerce_orders) AS s
         CROSS JOIN (SELECT COALESCE(SUM(order_total), 0) AS v FROM mart.fact_orders) AS m;
 
-        -- Reconciliation: net revenue of the lines, staging = mart
+        -- Reconciliation: line totals, staging = mart
+        -- (VAT-corrected lines: staging holds gross = mart net + tax, BR-ORD-07)
         INSERT INTO #results
         SELECT 'net_revenue', 'mart.fact_order_items', 'error',
                CASE WHEN ABS(s.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - s.v, @tolerance,
                CONCAT('staging ', s.v, ' EUR, mart ', m.v, ' EUR')
         FROM (SELECT COALESCE(SUM(total), 0) AS v FROM staging.woocommerce_order_items) AS s
-        CROSS JOIN (SELECT COALESCE(SUM(net_revenue), 0) AS v FROM mart.fact_order_items) AS m;
+        CROSS JOIN (SELECT COALESCE(SUM(net_revenue + CASE WHEN is_vat_corrected = 1 THEN tax ELSE 0 END), 0) AS v
+                    FROM mart.fact_order_items) AS m;
 
         -- Per order: net revenue + shipping + tax = amount paid (fees would break it)
         INSERT INTO #results
@@ -231,6 +233,14 @@ BEGIN
                'orders where net_revenue + shipping_charged + tax_total <> order_total'
         FROM mart.fact_orders
         WHERE ABS(net_revenue + shipping_charged + tax_total - order_total) > @order_tolerance;
+
+        -- Orders without VAT that the correction rule did not cover (BR-ORD-07)
+        INSERT INTO #results
+        SELECT 'vat_free_order', 'mart.fact_orders', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'orders with VAT 0 that are not VAT-corrected (new country or real tax exemption?)'
+        FROM mart.fact_orders
+        WHERE tax_total = 0 AND order_total > 0 AND is_vat_corrected = 0;
 
         -- Orphan keys (the mart has no foreign keys)
         INSERT INTO #results
@@ -244,6 +254,12 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders without a customer in dim_customer'
         FROM mart.fact_orders AS f
         WHERE NOT EXISTS (SELECT 1 FROM mart.dim_customer AS d WHERE d.customer_key = f.customer_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_orders.channel_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders without a channel in dim_channel'
+        FROM mart.fact_orders AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_channel AS d WHERE d.channel_key = f.channel_key);
 
         INSERT INTO #results
         SELECT 'orphan_keys', 'mart.fact_orders.order_date_key', 'error',

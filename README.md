@@ -14,10 +14,10 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Betrieb** | Läuft seit 2026-12-06 täglich automatisch in Azure |
-| **Umfang pro Lauf** | 3 Quellen → 10 JSON-Dateien → 13 Raw-Tabellen → 6 Mart-Tabellen |
+| **Umfang pro Lauf** | 3 Quellen → 10 JSON-Dateien → 13 Raw-Tabellen → 7 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
-| **Datenqualität** | 52 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
+| **Datenqualität** | 54 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
 | **Zugangsdaten** | keine Passwörter oder Schlüssel im Code – Managed Identity und Key Vault |
 | **Stand** | Raw, Staging und Mart umgesetzt; Power BI geplant ([Roadmap](#roadmap)) |
 
@@ -136,11 +136,12 @@ liefert. Sie nutzt dasselbe Google-Dienstkonto wie GA4 – ohne zusätzlichen Di
 
 ## Datenmodell (Mart)
 
-Sternschema in Azure SQL, Stufe 1 (Verkäufe):
+Sternschema in Azure SQL, Stufe 1 (Verkäufe und Kanäle):
 
 | Tabelle | Eine Zeile = | Schlüssel |
 |---|---|---|
 | `dim_date` | ein Kalendertag | `date_key` (JJJJMMTT) |
+| `dim_channel` | ein Marketingkanal, benannt wie die GA4-Kanalgruppen (Direct, Organic Search, Paid Search, …) | feste Nummer |
 | `dim_category` | eine Kategorie (Haupt- und Unterkategorie flach) | WooCommerce-ID |
 | `dim_product` | ein Produkt, mit Hauptkategorie | WooCommerce-ID |
 | `dim_customer` | ein Kunde (= eine Rechnungs-E-Mail), angezeigt als K00001 … | fortlaufende Nummer |
@@ -156,12 +157,12 @@ Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data 
 
 ## Datenqualität
 
-Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (52 Ergebnisse pro Nacht):
+Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (54 Ergebnisse pro Nacht):
 
 | Stufe | Prüfungen | Bei einem Fehler |
 |---|---|---|
 | **raw** (vor dem Mart) | Tabelle nicht leer · in den letzten 30 h geladen · nicht > 10 % weniger Zeilen als im letzten Lauf · GA4/Search Console aktuell · keine doppelten Schlüssel | Lauf stoppt, Mart bleibt unverändert |
-| **mart** (danach) | Bestellungen, gezahlter Betrag und Nettoumsatz: Staging = Mart · jede Faktenzeile hat Produkt, Kunde, Tag und Bestellung · Zeilen auf „unbekannt“ | Lauf wird als fehlgeschlagen markiert |
+| **mart** (danach) | Bestellungen, gezahlter Betrag und Nettoumsatz: Staging = Mart · jede Faktenzeile hat Produkt, Kunde, Kanal, Tag und Bestellung · Zeilen auf „unbekannt“ · Bestellungen ohne MwSt. | Lauf wird als fehlgeschlagen markiert |
 
 Doppelte und leere Schlüssel werden nur dort geprüft, wo kein Primärschlüssel sie verhindert. Schon der erste Lauf
 fand zwei echte Auffälligkeiten: eine Bestellung mit 2 Cent Rundungsdifferenz (MwSt. wird pro Position gerundet) und

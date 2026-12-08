@@ -13,10 +13,10 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Operation** | Running automatically in Azure every day since 2026-12-06 |
-| **Per run** | 3 sources → 10 JSON files → 13 raw tables → 6 mart tables |
+| **Per run** | 3 sources → 10 JSON files → 13 raw tables → 7 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
-| **Data quality** | 52 automated checks per run; broken raw data never reaches the mart |
+| **Data quality** | 54 automated checks per run; broken raw data never reaches the mart |
 | **Credentials** | no passwords or keys in the code – managed identity and Key Vault |
 | **Status** | raw, staging and mart implemented; Power BI planned ([roadmap](#roadmap)) |
 
@@ -135,11 +135,12 @@ Google service account as GA4 – no extra service or cost.
 
 ## Data model (mart)
 
-Star schema in Azure SQL, stage 1 (sales):
+Star schema in Azure SQL, stage 1 (sales and channels):
 
 | Table | One row = | Key |
 |---|---|---|
 | `dim_date` | one calendar day | `date_key` (YYYYMMDD) |
+| `dim_channel` | one marketing channel, named like GA4's channel groups (Direct, Organic Search, Paid Search, …) | fixed number |
 | `dim_category` | one category (main and subcategory flattened) | WooCommerce ID |
 | `dim_product` | one product, with its main category | WooCommerce ID |
 | `dim_customer` | one customer (= one billing e-mail), shown as K00001 … | sequential number |
@@ -155,12 +156,12 @@ All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwört
 
 ## Data quality
 
-Every run checks the data twice and writes every result to `dq.check_results` (52 results per night):
+Every run checks the data twice and writes every result to `dq.check_results` (54 results per night):
 
 | Stage | Checks | On an error |
 |---|---|---|
 | **raw** (before the mart) | table not empty · loaded within 30 h · not > 10 % fewer rows than the last run · GA4/Search Console up to date · no duplicate keys | run stops, mart stays unchanged |
-| **mart** (after) | orders, amount paid and net revenue: staging = mart · every fact row has its product, customer, day and order · rows on "unknown" | run is marked as failed |
+| **mart** (after) | orders, amount paid and net revenue: staging = mart · every fact row has its product, customer, channel, day and order · rows on "unknown" · orders without VAT | run is marked as failed |
 
 Duplicate and empty keys are only checked where no primary key prevents them. The very first run found two real
 issues: one order with a 2-cent rounding difference (VAT is rounded per line) and 3 lines with deleted products. All

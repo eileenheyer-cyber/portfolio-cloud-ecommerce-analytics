@@ -2,7 +2,7 @@
 
 🇬🇧 [English version](data_dictionary.md)
 
-Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1a: Verkäufe) und im Schema `dq`
+Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1b: Verkäufe und Kanäle) und im Schema `dq`
 (Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)).
 
 - **Befüllung:** alle Tabellen werden jede Nacht von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
@@ -33,6 +33,23 @@ Eine Zeile = ein Kalendertag, vom 01.01.2025 bis zum Ende des nächsten Jahres.
 | day_name | NVARCHAR(20) | Wochentag, deutsch | Donnerstag | – |
 | is_weekend | BIT | 1 = Samstag oder Sonntag | 0 | – |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | 2026-12-07 20:30 | – |
+
+---
+
+## mart.dim_channel
+
+Eine Zeile = ein Marketingkanal. Namen wie die Standard-Kanalgruppen von GA4, damit Bestellungen und GA4-Besuche pro
+Kanal verglichen werden können. Feste Liste, im Ladeprozess angelegt.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| channel_key | INT | Feste Nummer; -1 = Unassigned (keine Zuordnung, z. B. Cookies abgelehnt) | 2 | BR-MKT-07 |
+| channel | NVARCHAR(50) | Kanalname wie in GA4: Direct, Organic Search, Paid Search, Email, Referral, Organic Social, Cross-network, Organic Shopping, AI Assistant, Unassigned | Organic Search | BR-MKT-07 |
+| is_paid | BIT | 1 = bezahlte Werbung (Paid Search, Cross-network) | 0 | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+**Zuordnung einer Bestellung:** `typein` → Direct · `organic` → Organic Search · utm_medium `cpc`/`ppc` → Paid Search ·
+utm_medium `email` → Email · `referral` → Referral · alles andere → Unassigned.
 
 ---
 
@@ -92,6 +109,9 @@ Quelle: `staging.woocommerce_orders`.
 | country | CHAR(2) | Rechnungsland der letzten Bestellung (ISO-Code) | DE | BR-PRV-01 |
 | first_order_date_key | INT | Datum des ersten Verkaufs (abgeschlossene Bestellung); leer = noch nie gekauft | 20251219 | BR-ORD-02 |
 | last_order_date_key | INT | Datum des letzten Verkaufs; leer = noch nie gekauft | 20261104 | BR-ORD-02 |
+| order_count | INT | Anzahl Verkäufe (abgeschlossene Bestellungen) | 2 | BR-ORD-02 |
+| is_repeat_customer | BIT | 1 = mehr als ein Verkauf | 1 | – |
+| acquisition_channel | NVARCHAR(50) | Kanal des ersten Verkaufs (Name aus `dim_channel`); leer = noch nie gekauft | Unassigned | BR-MKT-07 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -106,7 +126,9 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 |---|---|---|---|---|
 | order_id | BIGINT | WooCommerce-Bestellnummer | 990926 | – |
 | order_date_key | INT | Bestelldatum = wann die Bestellung aufgegeben wurde (Verweis auf `dim_date`) | 20251219 | BR-ORD-06 |
+| completed_date_key | INT | Datum „abgeschlossen“ = Versandtag seit 2026-12-08 (vorher von Hand gesetzt, im Schnitt 22 Tage später); leer = nicht abgeschlossen | 20260105 | BR-ORD-02 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`); -1 = unbekannt | 4 | BR-CUS-01 |
+| channel_key | INT | Kanal (Verweis auf `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
 | status | NVARCHAR(50) | WooCommerce-Status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = Verkauf (nur Status `completed`) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Wievielter Kauf des Kunden (1 = Erstkauf); leer, wenn kein Verkauf | 1 | – |
@@ -123,6 +145,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | shipping_charged | DECIMAL(10,2) | Versand, den der Kunde bezahlt hat, netto – **nicht** die DHL-Kosten | 4.96 | BR-ORD-03 |
 | tax_total | DECIMAL(10,2) | MwSt. der Bestellung (Waren und Versand) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Gezahlter Betrag, brutto = net_revenue + shipping_charged + tax_total | 69.90 | – |
+| is_vat_corrected | BIT | 1 = in WooCommerce versehentlich ohne MwSt. gebucht; Netto- und MwSt.-Beträge neu berechnet (brutto ÷ 1,19) | 0 | BR-ORD-07 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -140,6 +163,7 @@ Quelle: `staging.woocommerce_order_items`.
 | customer_key | INT | Kunde (Verweis auf `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = Produkt wurde gelöscht, die Position zählt trotzdem zum Umsatz | 987666 | BR-PRD-04 |
 | variation_id | BIGINT | Variante (z. B. Größe); leer = keine Variante | | BR-PRD-03 |
+| item_name | NVARCHAR(255) | Produktname zum Zeitpunkt des Kaufs – bleibt erhalten, wenn das Produkt später gelöscht wird | Geschenkset X’mas | BR-PRD-04 |
 | is_sale | BIT | 1 = gehört zu einem Verkauf (Status `completed`) | 1 | BR-ORD-02 |
 | quantity | INT | Anzahl Stück | 1 | – |
 | unit_price_net | DECIMAL(18,8) | Preis pro Stück, netto, nach Rabatt, volle Genauigkeit | 9.07563000 | – |
@@ -147,6 +171,7 @@ Quelle: `staging.woocommerce_order_items`.
 | discount_net | DECIMAL(10,2) | Rabatt netto = revenue_before_discount − net_revenue | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | MwSt. der Position | 1.72 | – |
+| is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -157,6 +182,7 @@ Quelle: `staging.woocommerce_order_items`.
 |---|---|
 | fact_orders.order_date_key | dim_date.date_key |
 | fact_orders.customer_key | dim_customer.customer_key |
+| fact_orders.channel_key | dim_channel.channel_key |
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
@@ -173,7 +199,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (52 pro Nacht: 42 raw, 10 mart).
+Eine Zeile = eine Prüfung in einem Lauf (54 pro Nacht: 42 raw, 12 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -213,9 +239,10 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | duplicate_keys | raw | Keine doppelten Schlüssel in `staging.gsc_search_performance` (einzige Quelle ohne Primärschlüssel) | error | 0 |
 | order_count | mart | Anzahl Bestellungen: Staging = Mart | error | 0 Abweichung |
 | order_total | mart | Gezahlter Betrag gesamt: Staging = Mart | error | ≤ 0,01 EUR |
-| net_revenue | mart | Nettoumsatz der Positionen: Staging = Mart | error | ≤ 0,01 EUR |
+| net_revenue | mart | Summe der Positionen: Staging = Mart (bei MwSt.-korrigierten Positionen: netto + MwSt.) | error | ≤ 0,01 EUR |
 | order_balance | mart | Pro Bestellung: Nettoumsatz + Versand + MwSt. = gezahlter Betrag | warning | ≤ 0,05 EUR (MwSt. wird pro Position gerundet) |
-| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
+| vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
+| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1 (gelöschtes Produkt, Bestellung ohne E-Mail) | warning | 0 |
 
 Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen

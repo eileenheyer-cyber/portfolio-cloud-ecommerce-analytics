@@ -2,7 +2,7 @@
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
-Describes every table and column in the `mart` schema (star schema for Power BI, stage 1a: sales) and in the `dq`
+Describes every table and column in the `mart` schema (star schema for Power BI, stage 1b: sales and channels) and in the `dq`
 schema (results of the data quality checks, [below](#schema-dq--data-quality)).
 
 - **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views.
@@ -33,6 +33,23 @@ One row = one calendar day, from 2025-01-01 to the end of next year.
 | day_name | NVARCHAR(20) | Weekday, German | Donnerstag | – |
 | is_weekend | BIT | 1 = Saturday or Sunday | 0 | – |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | 2026-12-07 20:30 | – |
+
+---
+
+## mart.dim_channel
+
+One row = one marketing channel. Named like GA4's default channel groups, so orders and GA4 visits can be compared
+per channel. A fixed list, created by the load procedure.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| channel_key | INT | Fixed number; -1 = Unassigned (no attribution, e.g. cookies declined) | 2 | BR-MKT-07 |
+| channel | NVARCHAR(50) | Channel name as in GA4: Direct, Organic Search, Paid Search, Email, Referral, Organic Social, Cross-network, Organic Shopping, AI Assistant, Unassigned | Organic Search | BR-MKT-07 |
+| is_paid | BIT | 1 = paid advertising (Paid Search, Cross-network) | 0 | – |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+**How an order gets its channel:** `typein` → Direct · `organic` → Organic Search · utm_medium `cpc`/`ppc` → Paid
+Search · utm_medium `email` → Email · `referral` → Referral · everything else → Unassigned.
 
 ---
 
@@ -92,6 +109,9 @@ Source: `staging.woocommerce_orders`.
 | country | CHAR(2) | Billing country of the latest order (ISO code) | DE | BR-PRV-01 |
 | first_order_date_key | INT | Date of the first sale (completed order); empty = never bought | 20251219 | BR-ORD-02 |
 | last_order_date_key | INT | Date of the latest sale; empty = never bought | 20261104 | BR-ORD-02 |
+| order_count | INT | Number of sales (completed orders) | 2 | BR-ORD-02 |
+| is_repeat_customer | BIT | 1 = more than one sale | 1 | – |
+| acquisition_channel | NVARCHAR(50) | Channel of the first sale (name from `dim_channel`); empty = never bought | Unassigned | BR-MKT-07 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -106,7 +126,9 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 |---|---|---|---|---|
 | order_id | BIGINT | WooCommerce order number | 990926 | – |
 | order_date_key | INT | Order date = when the order was placed (refers to `dim_date`) | 20251219 | BR-ORD-06 |
+| completed_date_key | INT | Date completed = shipping day since 2026-12-08 (before: set by hand, on average 22 days later); empty = not completed | 20260105 | BR-ORD-02 |
 | customer_key | INT | Customer (refers to `dim_customer`); -1 = unknown | 4 | BR-CUS-01 |
+| channel_key | INT | Channel (refers to `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
 | status | NVARCHAR(50) | WooCommerce status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = sale (status `completed` only) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Which purchase of the customer this is (1 = first purchase); empty if not a sale | 1 | – |
@@ -123,6 +145,7 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | shipping_charged | DECIMAL(10,2) | Shipping paid by the customer, net – **not** the DHL cost | 4.96 | BR-ORD-03 |
 | tax_total | DECIMAL(10,2) | VAT of the order (goods and shipping) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Amount paid, gross = net_revenue + shipping_charged + tax_total | 69.90 | – |
+| is_vat_corrected | BIT | 1 = booked without VAT by mistake in WooCommerce; net and VAT amounts recalculated (gross ÷ 1.19) | 0 | BR-ORD-07 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -140,6 +163,7 @@ Source: `staging.woocommerce_order_items`.
 | customer_key | INT | Customer (refers to `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = product was deleted, the line still counts towards revenue | 987666 | BR-PRD-04 |
 | variation_id | BIGINT | Variation (e.g. size); empty = no variation | | BR-PRD-03 |
+| item_name | NVARCHAR(255) | Product name at the time of purchase – kept when the product is deleted later | Geschenkset X’mas | BR-PRD-04 |
 | is_sale | BIT | 1 = belongs to a sale (status `completed`) | 1 | BR-ORD-02 |
 | quantity | INT | Number of pieces | 1 | – |
 | unit_price_net | DECIMAL(18,8) | Price per piece, net, after discount, full precision | 9.07563000 | – |
@@ -147,6 +171,7 @@ Source: `staging.woocommerce_order_items`.
 | discount_net | DECIMAL(10,2) | Discount, net = revenue_before_discount − net_revenue | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | VAT of the line | 1.72 | – |
+| is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -157,6 +182,7 @@ Source: `staging.woocommerce_order_items`.
 |---|---|
 | fact_orders.order_date_key | dim_date.date_key |
 | fact_orders.customer_key | dim_customer.customer_key |
+| fact_orders.channel_key | dim_channel.channel_key |
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
@@ -173,7 +199,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (52 per night: 42 raw, 10 mart).
+One row = one check in one run (54 per night: 42 raw, 12 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -213,9 +239,10 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | duplicate_keys | raw | No duplicate keys in `staging.gsc_search_performance` (the only source without a primary key) | error | 0 |
 | order_count | mart | Number of orders: staging = mart | error | 0 difference |
 | order_total | mart | Total amount paid: staging = mart | error | ≤ 0.01 EUR |
-| net_revenue | mart | Net revenue of the lines: staging = mart | error | ≤ 0.01 EUR |
+| net_revenue | mart | Sum of the lines: staging = mart (VAT-corrected lines: net + VAT) | error | ≤ 0.01 EUR |
 | order_balance | mart | Per order: net revenue + shipping + VAT = amount paid | warning | ≤ 0.05 EUR (VAT is rounded per line) |
-| orphan_keys | mart | Every fact row has its partner (product, customer, day, order) – the mart has no foreign keys | error | 0 |
+| vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
+| orphan_keys | mart | Every fact row has its partner (product, customer, channel, day, order) – the mart has no foreign keys | error | 0 |
 | unknown_member | mart | Fact rows on key -1 (deleted product, order without e-mail) | warning | 0 |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart
