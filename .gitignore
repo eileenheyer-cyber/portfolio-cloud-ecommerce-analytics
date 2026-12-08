@@ -21,6 +21,8 @@ function_app/.azurite/
 infra/.terraform/
 *.tfstate
 *.tfstate.*
+*.tfvars
+infra/tfplan
 
 # macOS
 .DS_Store
