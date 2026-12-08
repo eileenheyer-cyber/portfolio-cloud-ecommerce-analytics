@@ -14,17 +14,18 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Betrieb** | Läuft seit 2026-12-06 täglich automatisch in Azure |
-| **Umfang pro Lauf** | 3 Quellen → 10 JSON-Dateien → 13 Raw-Tabellen → 7 Mart-Tabellen |
+| **Umfang pro Lauf** | 3 Quellen → 10 JSON-Dateien → 13 Raw-Tabellen → 10 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
-| **Datenqualität** | 54 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
+| **Datenqualität** | 61 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
 | **Zugangsdaten** | keine Passwörter oder Schlüssel im Code – Managed Identity und Key Vault |
 | **Stand** | Raw, Staging und Mart umgesetzt; Power BI geplant ([Roadmap](#roadmap)) |
 
 ## Fachliche Fragen
 
 - Welche Produkte und Kategorien verkaufen sich, mit welchem Nettoumsatz?
-- Über welche Kanäle kommen Besucher und Käufer in den Shop?
+- Über welche Kanäle kommen Besucher und Käufer in den Shop, und wie viele Besuche werden zu Bestellungen (Conversion-Rate)?
+- Wie viel Nettoumsatz bringt jeder Euro Google-Ads-Budget (ROAS)?
 - Mit welchen Suchbegriffen wird der Shop bei Google gefunden?
 - *(Stufe 2)* Welche Marge bleibt nach Einkaufspreis und Versandkosten?
 
@@ -100,7 +101,7 @@ Das ursprüngliche Konzept aus Phase 1: [docs/architecture.png](docs/architectur
 5. **Raw prüfen** (`check_raw`) – leere, veraltete oder stark geschrumpfte Tabellen stoppen den Lauf; der Mart behält
    dann den Stand vom Vortag.
 6. **Mart** (`load_mart`) – `mart.usp_load_mart` lädt alle Mart-Tabellen in einer Transaktion neu.
-7. **Mart prüfen** (`check_mart`) – Abgleich mit Staging (Bestellungen, Beträge) und fehlende Verknüpfungen.
+7. **Mart prüfen** (`check_mart`) – Abgleich mit Staging (Bestellungen, Beträge, Besuche, Werbekosten) und fehlende Verknüpfungen.
 
 ```
 run_woocommerce → run_ga4 → run_gsc → check_raw → load_mart → check_mart
@@ -136,17 +137,23 @@ liefert. Sie nutzt dasselbe Google-Dienstkonto wie GA4 – ohne zusätzlichen Di
 
 ## Datenmodell (Mart)
 
-Sternschema in Azure SQL, Stufe 1 (Verkäufe und Kanäle):
+Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten):
 
 | Tabelle | Eine Zeile = | Schlüssel |
 |---|---|---|
 | `dim_date` | ein Kalendertag | `date_key` (JJJJMMTT) |
 | `dim_channel` | ein Marketingkanal, benannt wie die GA4-Kanalgruppen (Direct, Organic Search, Paid Search, …) | feste Nummer |
+| `dim_campaign` | eine Google-Ads-Kampagne | Kampagnen-ID |
 | `dim_category` | eine Kategorie (Haupt- und Unterkategorie flach) | WooCommerce-ID |
 | `dim_product` | ein Produkt, mit Hauptkategorie | WooCommerce-ID |
 | `dim_customer` | ein Kunde (= eine Rechnungs-E-Mail), angezeigt als K00001 … | fortlaufende Nummer |
 | `fact_orders` | eine Bestellung (alle Status, `is_sale` markiert Verkäufe) | Bestellnummer |
 | `fact_order_items` | eine Bestellposition | Positions-ID |
+| `fact_web_daily` | ein Tag pro Kanal (GA4-Besuche) | Tag + Kanal |
+| `fact_ad_spend_daily` | ein Tag pro Kampagne (Kosten, Klicks, Impressionen) | Tag + Kampagne |
+
+Bestellungen und Besuche teilen sich `dim_date` und `dim_channel`: Beide werden erst pro Tag und Kanal summiert und
+dann verglichen. Ein direkter Join würde jede Bestellung pro Besuchszeile wiederholen und den Umsatz vervielfachen.
 
 **Semantische Schicht:** Alle Geschäftsregeln – was als Verkauf zählt, wie der Umsatz berechnet wird, wer ein Kunde
 ist, welche Hauptkategorie ein Produkt bekommt – werden einmal in der Ladeprozedur angewendet und mit Regel-IDs
@@ -157,12 +164,12 @@ Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data 
 
 ## Datenqualität
 
-Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (54 Ergebnisse pro Nacht):
+Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (61 Ergebnisse pro Nacht):
 
 | Stufe | Prüfungen | Bei einem Fehler |
 |---|---|---|
 | **raw** (vor dem Mart) | Tabelle nicht leer · in den letzten 30 h geladen · nicht > 10 % weniger Zeilen als im letzten Lauf · GA4/Search Console aktuell · keine doppelten Schlüssel | Lauf stoppt, Mart bleibt unverändert |
-| **mart** (danach) | Bestellungen, gezahlter Betrag und Nettoumsatz: Staging = Mart · jede Faktenzeile hat Produkt, Kunde, Kanal, Tag und Bestellung · Zeilen auf „unbekannt“ · Bestellungen ohne MwSt. | Lauf wird als fehlgeschlagen markiert |
+| **mart** (danach) | Bestellungen, gezahlter Betrag, Nettoumsatz, GA4-Besuche und Werbekosten: Staging = Mart · jede Faktenzeile hat ihre Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) · Zeilen auf „unbekannt“ · Bestellungen ohne MwSt. · Paid-Bestellungen ohne Kampagne · neue GA4-Kanäle | Lauf wird als fehlgeschlagen markiert |
 
 Doppelte und leere Schlüssel werden nur dort geprüft, wo kein Primärschlüssel sie verhindert. Schon der erste Lauf
 fand zwei echte Auffälligkeiten: eine Bestellung mit 2 Cent Rundungsdifferenz (MwSt. wird pro Position gerundet) und
@@ -201,16 +208,17 @@ fand zwei echte Auffälligkeiten: eine Bestellung mit 2 Cent Rundungsdifferenz (
 | Wie viele Zeilen wurden geladen? | Function-Log (Anzahl pro Quelle), Data Factory (Zeilen pro Kopierschritt), `dq.row_count_history` |
 | Sind die Daten vollständig und stimmig? | `dq.check_results` – Ergebnis jeder Prüfung mit Data-Factory-Lauf-ID |
 | Wie lade ich einen Tag erneut? | [daily_run_guide.md](docs/daily_run_guide.md) – manueller Start mit `load_date` |
-
-Noch nicht vorhanden: E-Mail-Alarm bei fehlgeschlagener Data-Factory-Pipeline – ein Fehlschlag ist bisher nur in
-*Überwachen* und in `dq.check_results` sichtbar.
+| Wer merkt einen Fehlschlag? | E-Mail-Alarm (Azure Monitor, stündlich), sobald ein Lauf von `pl_daily_load` fehlschlägt – auch durch eine Prüfung mit `error` |
 
 ## Bekannte Grenzen
 
 Bewusst offen gelegt – sie sind Teil der [Roadmap](#roadmap):
 
 - **Keine automatisierten Tests für den Python-Code** – die Daten selbst werden bei jedem Lauf geprüft.
-- **Kein E-Mail-Alarm**, wenn eine Prüfung oder Pipeline fehlschlägt.
+- **Conversion-Rate pro Kanal nur ungefähr:** Bestellungen ohne Herkunft (ca. 30 %) landen auf *Unassigned*, GA4
+  zählt dieselben Besuche als Direct oder Organic Search. Die Rate gesamt ist verlässlich.
+- **ROAS ist ein Mindestwert:** Bestellungen über *Cross-network* (Performance Max außerhalb der Suche) tragen keine
+  Kampagnen-ID.
 - **Keine Wiederholungen bei API-Fehlern** in Python (nur Timeouts) – ein kurzer Fehler der Quelle lässt den ganzen
   Lauf scheitern.
 - **Raw-Laden ist nicht atomar:** Tabelle leeren und neu laden sind getrennte Schritte.
@@ -247,7 +255,9 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ Key Vault, Managed Identity, Speicherkonto ohne Zugriffsschlüssel, Terraform (2026-12-06/07)
 - ✅ Mart Stufe 1 (Verkäufe): Tabellen, Ladeprozedur, Datenwörterbuch (2026-12-07)
 - ✅ Datenqualitätsprüfungen und Mart-Laden automatisch in `pl_daily_load` (2026-12-08)
-- ⏳ E-Mail-Alarm bei fehlgeschlagener Pipeline
+- ✅ E-Mail-Alarm bei fehlgeschlagener Pipeline, per Terraform (2026-12-08)
+- ✅ Web-Traffic und Werbekosten im Mart: Conversion-Rate und ROAS (2026-12-08)
+- ⏳ Retourentabelle aus den WooCommerce-Erstattungen
 - ⏳ Mart Stufe 2 (Kosten): Einkaufspreise aus WooCommerce, DHL-Versandkosten aus den Monatsrechnungen
 - ⏳ Power BI-Bericht mit semantischem Modell
 

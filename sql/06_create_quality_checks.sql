@@ -234,6 +234,37 @@ BEGIN
         FROM mart.fact_orders
         WHERE ABS(net_revenue + shipping_charged + tax_total - order_total) > @order_tolerance;
 
+        -- Reconciliation: GA4 sessions and ad cost, staging = mart
+        INSERT INTO #results
+        SELECT 'sessions', 'mart.fact_web_daily', 'error',
+               CASE WHEN s.v <> m.v THEN 1 ELSE 0 END, m.v - s.v, 0,
+               CONCAT('staging ', s.v, ', mart ', m.v)
+        FROM (SELECT COALESCE(SUM(sessions), 0) AS v FROM staging.ga4_daily_traffic) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(sessions), 0) AS v FROM mart.fact_web_daily) AS m;
+
+        INSERT INTO #results
+        SELECT 'ad_cost', 'mart.fact_ad_spend_daily', 'error',
+               CASE WHEN ABS(s.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - s.v, @tolerance,
+               CONCAT('staging ', CAST(s.v AS DECIMAL(10,2)), ' EUR, mart ', CAST(m.v AS DECIMAL(10,2)), ' EUR')
+        FROM (SELECT COALESCE(SUM(ad_cost), 0) AS v FROM staging.ga4_google_ads_daily) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(ad_cost), 0) AS v FROM mart.fact_ad_spend_daily) AS m;
+
+        -- Paid orders without a known campaign (ROAS would miss them, BR-MKT-04)
+        INSERT INTO #results
+        SELECT 'paid_order_without_campaign', 'mart.fact_orders', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'Paid Search orders with campaign_key -1'
+        FROM mart.fact_orders
+        WHERE channel_key = 3 AND campaign_key = -1;
+
+        -- GA4 channel groups that are not in dim_channel (land on Unassigned)
+        INSERT INTO #results
+        SELECT 'unmapped_channel', 'staging.ga4_daily_traffic', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'GA4 channel groups missing in dim_channel'
+        FROM (SELECT DISTINCT session_default_channel_group FROM staging.ga4_daily_traffic) AS t
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_channel AS d WHERE d.channel = t.session_default_channel_group);
+
         -- Orders without VAT that the correction rule did not cover (BR-ORD-07)
         INSERT INTO #results
         SELECT 'vat_free_order', 'mart.fact_orders', 'warning',
@@ -260,6 +291,24 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders without a channel in dim_channel'
         FROM mart.fact_orders AS f
         WHERE NOT EXISTS (SELECT 1 FROM mart.dim_channel AS d WHERE d.channel_key = f.channel_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_orders.campaign_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders without a campaign in dim_campaign'
+        FROM mart.fact_orders AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_campaign AS d WHERE d.campaign_key = f.campaign_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_web_daily.date_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'web rows without a day in dim_date'
+        FROM mart.fact_web_daily AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_date AS d WHERE d.date_key = f.date_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_ad_spend_daily.campaign_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'ad cost rows without a campaign in dim_campaign'
+        FROM mart.fact_ad_spend_daily AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_campaign AS d WHERE d.campaign_key = f.campaign_key);
 
         INSERT INTO #results
         SELECT 'orphan_keys', 'mart.fact_orders.order_date_key', 'error',

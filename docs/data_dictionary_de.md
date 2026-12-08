@@ -2,7 +2,7 @@
 
 🇬🇧 [English version](data_dictionary.md)
 
-Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1b: Verkäufe und Kanäle) und im Schema `dq`
+Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1c: Verkäufe, Kanäle, Web-Traffic, Werbekosten) und im Schema `dq`
 (Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)).
 
 - **Befüllung:** alle Tabellen werden jede Nacht von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
@@ -50,6 +50,18 @@ Kanal verglichen werden können. Feste Liste, im Ladeprozess angelegt.
 
 **Zuordnung einer Bestellung:** `typein` → Direct · `organic` → Organic Search · utm_medium `cpc`/`ppc` → Paid Search ·
 utm_medium `email` → Email · `referral` → Referral · alles andere → Unassigned.
+
+---
+
+## mart.dim_campaign
+
+Eine Zeile = eine Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| campaign_key | BIGINT | Kampagnen-ID aus Google Ads; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
+| campaign_name | NVARCHAR(255) | Kampagnenname aus Google Ads | PMax Weihnachten DE 11/2026 | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
 
@@ -129,6 +141,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | completed_date_key | INT | Datum „abgeschlossen“ = Versandtag seit 2026-12-08 (vorher von Hand gesetzt, im Schnitt 22 Tage später); leer = nicht abgeschlossen | 20260105 | BR-ORD-02 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`); -1 = unbekannt | 4 | BR-CUS-01 |
 | channel_key | INT | Kanal (Verweis auf `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
+| campaign_key | BIGINT | Google-Ads-Kampagne (Verweis auf `dim_campaign`): Kampagnen-ID aus `utm_campaign` (seit 2026-12-01), eine frühere Bestellung von Hand zugeordnet; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
 | status | NVARCHAR(50) | WooCommerce-Status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = Verkauf (nur Status `completed`) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Wievielter Kauf des Kunden (1 = Erstkauf); leer, wenn kein Verkauf | 1 | – |
@@ -176,6 +189,46 @@ Quelle: `staging.woocommerce_order_items`.
 
 ---
 
+## mart.fact_web_daily
+
+Eine Zeile = ein Tag pro Kanal (GA4-Besuche). Quelle: `staging.ga4_daily_traffic`, zusammengefasst von
+Tag × Kanal × Quelle × Medium × Kampagne auf Tag × Kanal. Für die Conversion-Rate: Bestellungen aus `fact_orders` und
+Besuche von hier **getrennt** pro Tag und Kanal summieren, dann teilen – nie die beiden Fakten direkt verbinden.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| date_key | INT | Tag (Verweis auf `dim_date`) | 20261206 | – |
+| channel_key | INT | GA4-Kanalgruppe (Verweis auf `dim_channel`); unbekannter Name → -1 | 7 | BR-MKT-07 |
+| sessions | INT | Besuche | 15 | – |
+| engaged_sessions | INT | Besuche mit Interaktion (≥ 10 s, ≥ 2 Seiten oder ein Ereignis) | 14 | – |
+| total_users | INT | Nutzer an diesem Tag – **nicht über Tage addierbar** (ein Nutzer an zwei Tagen zählt doppelt) | 14 | – |
+| new_users | INT | Erstbesucher | 13 | – |
+| page_views | INT | Seitenaufrufe | 35 | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+**Hinweis:** Bestellungen ohne Herkunft landen im Shop auf *Unassigned*, GA4 zählt dieselben Besuche aber oft als
+Direct oder Organic Search. Die Conversion-Rate gesamt ist verlässlich, pro Kanal nur ungefähr.
+
+---
+
+## mart.fact_ad_spend_daily
+
+Eine Zeile = ein Tag pro Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| date_key | INT | Tag (Verweis auf `dim_date`) | 20261206 | – |
+| campaign_key | BIGINT | Kampagne (Verweis auf `dim_campaign`) | 24548357986 | – |
+| ad_cost | DECIMAL(18,6) | Werbekosten in EUR, alle Nachkommastellen wie geliefert | 5.150000 | BR-MKT-03 |
+| ad_clicks | INT | Klicks auf die Anzeige | 23 | – |
+| ad_impressions | INT | Wie oft die Anzeige gezeigt wurde | 1015 | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+**ROAS** = Nettoumsatz der Bestellungen mit dieser `campaign_key` (aus `fact_orders`) ÷ Summe `ad_cost`. Mindestwert:
+Bestellungen über *Cross-network* ohne Kampagnen-ID fehlen.
+
+---
+
 ## Beziehungen (für Power BI)
 
 | Von (viele) | Nach (eins) |
@@ -183,10 +236,15 @@ Quelle: `staging.woocommerce_order_items`.
 | fact_orders.order_date_key | dim_date.date_key |
 | fact_orders.customer_key | dim_customer.customer_key |
 | fact_orders.channel_key | dim_channel.channel_key |
+| fact_orders.campaign_key | dim_campaign.campaign_key |
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
 | dim_product.main_category_key | dim_category.category_key |
+| fact_web_daily.date_key | dim_date.date_key |
+| fact_web_daily.channel_key | dim_channel.channel_key |
+| fact_ad_spend_daily.date_key | dim_date.date_key |
+| fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 
 ---
 
@@ -199,7 +257,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (54 pro Nacht: 42 raw, 12 mart).
+Eine Zeile = eine Prüfung in einem Lauf (61 pro Nacht: 42 raw, 19 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -241,8 +299,12 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | order_total | mart | Gezahlter Betrag gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | net_revenue | mart | Summe der Positionen: Staging = Mart (bei MwSt.-korrigierten Positionen: netto + MwSt.) | error | ≤ 0,01 EUR |
 | order_balance | mart | Pro Bestellung: Nettoumsatz + Versand + MwSt. = gezahlter Betrag | warning | ≤ 0,05 EUR (MwSt. wird pro Position gerundet) |
+| sessions | mart | GA4-Besuche gesamt: Staging = Mart | error | 0 Abweichung |
+| ad_cost | mart | Werbekosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
+| paid_order_without_campaign | mart | Paid-Search-Bestellungen ohne bekannte Kampagne (fehlen im ROAS) | warning | 0 |
+| unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
-| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
+| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1 (gelöschtes Produkt, Bestellung ohne E-Mail) | warning | 0 |
 
 Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen

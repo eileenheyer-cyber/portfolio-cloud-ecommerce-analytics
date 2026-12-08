@@ -2,7 +2,7 @@
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
-Describes every table and column in the `mart` schema (star schema for Power BI, stage 1b: sales and channels) and in the `dq`
+Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, channels, web traffic, ad cost) and in the `dq`
 schema (results of the data quality checks, [below](#schema-dq--data-quality)).
 
 - **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views.
@@ -50,6 +50,18 @@ per channel. A fixed list, created by the load procedure.
 
 **How an order gets its channel:** `typein` → Direct · `organic` → Organic Search · utm_medium `cpc`/`ppc` → Paid
 Search · utm_medium `email` → Email · `referral` → Referral · everything else → Unassigned.
+
+---
+
+## mart.dim_campaign
+
+One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| campaign_key | BIGINT | Campaign ID from Google Ads; -1 = no campaign | 24548357986 | BR-MKT-04 |
+| campaign_name | NVARCHAR(255) | Campaign name from Google Ads | PMax Weihnachten DE 11/2026 | – |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
 
 ---
 
@@ -129,6 +141,7 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | completed_date_key | INT | Date completed = shipping day since 2026-12-08 (before: set by hand, on average 22 days later); empty = not completed | 20260105 | BR-ORD-02 |
 | customer_key | INT | Customer (refers to `dim_customer`); -1 = unknown | 4 | BR-CUS-01 |
 | channel_key | INT | Channel (refers to `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
+| campaign_key | BIGINT | Google Ads campaign (refers to `dim_campaign`): campaign ID from `utm_campaign` (since 2026-12-01), one earlier order mapped by hand; -1 = no campaign | 24548357986 | BR-MKT-04 |
 | status | NVARCHAR(50) | WooCommerce status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = sale (status `completed` only) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Which purchase of the customer this is (1 = first purchase); empty if not a sale | 1 | – |
@@ -176,6 +189,46 @@ Source: `staging.woocommerce_order_items`.
 
 ---
 
+## mart.fact_web_daily
+
+One row = one day per channel (GA4 sessions). Source: `staging.ga4_daily_traffic`, summed from
+day × channel × source × medium × campaign to day × channel. For the conversion rate: sum orders from `fact_orders` and
+sessions from here **separately** per day and channel, then divide – never join the two facts directly.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| date_key | INT | Day (refers to `dim_date`) | 20261206 | – |
+| channel_key | INT | GA4 channel group (refers to `dim_channel`); unknown name → -1 | 7 | BR-MKT-07 |
+| sessions | INT | Sessions (visits) | 15 | – |
+| engaged_sessions | INT | Sessions with interaction (≥ 10 s, ≥ 2 pages or an event) | 14 | – |
+| total_users | INT | Users on that day – **not additive across days** (a user on two days counts twice) | 14 | – |
+| new_users | INT | First-time visitors | 13 | – |
+| page_views | INT | Page views | 35 | – |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
+
+**Note:** orders without a source land on *Unassigned* in the shop, but GA4 often counts the same sessions as Direct
+or Organic Search. The overall conversion rate is reliable, per channel it is only approximate.
+
+---
+
+## mart.fact_ad_spend_daily
+
+One row = one day per Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| date_key | INT | Day (refers to `dim_date`) | 20261206 | – |
+| campaign_key | BIGINT | Campaign (refers to `dim_campaign`) | 24548357986 | – |
+| ad_cost | DECIMAL(18,6) | Ad cost in EUR, all decimals as delivered | 5.150000 | BR-MKT-03 |
+| ad_clicks | INT | Clicks on the ad | 23 | – |
+| ad_impressions | INT | How often the ad was shown | 1015 | – |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
+
+**ROAS** = net revenue of orders with this `campaign_key` (from `fact_orders`) ÷ sum of `ad_cost`. A lower bound:
+orders via *Cross-network* without a campaign ID are missing.
+
+---
+
 ## Relationships (for Power BI)
 
 | From (many) | To (one) |
@@ -183,10 +236,15 @@ Source: `staging.woocommerce_order_items`.
 | fact_orders.order_date_key | dim_date.date_key |
 | fact_orders.customer_key | dim_customer.customer_key |
 | fact_orders.channel_key | dim_channel.channel_key |
+| fact_orders.campaign_key | dim_campaign.campaign_key |
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
 | dim_product.main_category_key | dim_category.category_key |
+| fact_web_daily.date_key | dim_date.date_key |
+| fact_web_daily.channel_key | dim_channel.channel_key |
+| fact_ad_spend_daily.date_key | dim_date.date_key |
+| fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 
 ---
 
@@ -199,7 +257,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (54 per night: 42 raw, 12 mart).
+One row = one check in one run (61 per night: 42 raw, 19 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -241,8 +299,12 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | order_total | mart | Total amount paid: staging = mart | error | ≤ 0.01 EUR |
 | net_revenue | mart | Sum of the lines: staging = mart (VAT-corrected lines: net + VAT) | error | ≤ 0.01 EUR |
 | order_balance | mart | Per order: net revenue + shipping + VAT = amount paid | warning | ≤ 0.05 EUR (VAT is rounded per line) |
+| sessions | mart | Total GA4 sessions: staging = mart | error | 0 difference |
+| ad_cost | mart | Total ad cost: staging = mart | error | ≤ 0.01 EUR |
+| paid_order_without_campaign | mart | Paid Search orders without a known campaign (missing from ROAS) | warning | 0 |
+| unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
-| orphan_keys | mart | Every fact row has its partner (product, customer, channel, day, order) – the mart has no foreign keys | error | 0 |
+| orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
 | unknown_member | mart | Fact rows on key -1 (deleted product, order without e-mail) | warning | 0 |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart

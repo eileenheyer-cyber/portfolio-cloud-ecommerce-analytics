@@ -53,6 +53,15 @@ and why, what went wrong and how it was solved.
 - [ ] 4 orders without VAT (2026-08 to 2026-10): find out why
 - [ ] Mart stage 2: COGS in the extract, DHL PDF → CSV, first margin and ROAS
 - [ ] Fix the category typo "Tischelampen" in WooCommerce
+- [ ] **Returns table (task D)** – today only `fact_orders.status = 'refunded'` (2 full refunds, ~6 %); partial
+  returns, returned products, refund amount/date and return shipping are not visible.
+  - Extract: WooCommerce refunds per order (amount, date, reason, refunded items) → raw table → staging view
+  - `mart.fact_returns`, one row per returned item: `refund_id`, `order_id`, `refund_date_key`, `customer_key`,
+    `product_key`, `quantity_returned`, `refund_net`, `refund_reason`, `is_full_refund`, `return_shipping_cost`
+    (from DHL invoices in stage 2, BR-CST-12)
+  - Checks: refund total staging = mart, orphan keys
+  - Open question: refund ≠ return (goodwill refund without return, return before refund) → mark in the refund
+    reason, e.g. "Retoure" / "Kulanz"?
 
 ## 2026-12-07 – First automatic run checked; storage keys off; mart stage 1; data quality checks
 

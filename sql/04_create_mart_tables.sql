@@ -1,10 +1,10 @@
 -- ============================================================
 -- MART TABLES
--- Star schema for Power BI (stage 1b: sales and channels).
+-- Star schema for Power BI (stage 1c: sales, channels, web traffic, ad cost).
 --
 -- Rules for the mart layer:
 --   * tables, filled by mart.usp_load_mart (05) as a full refresh
---   * business rules live here (see docs/business_rules.md)
+--   * business rules live here (rule IDs BR-…, catalog kept privately)
 --   * no foreign keys: they would block TRUNCATE in the full refresh
 --   * key -1 = unknown member (deleted product, missing e-mail, ...)
 --
@@ -17,11 +17,14 @@
 -- DROP (children first)
 -- ============================================================
 
+DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
+DROP TABLE IF EXISTS mart.fact_web_daily;
 DROP TABLE IF EXISTS mart.fact_order_items;
 DROP TABLE IF EXISTS mart.fact_orders;
 DROP TABLE IF EXISTS mart.dim_customer;
 DROP TABLE IF EXISTS mart.dim_product;
 DROP TABLE IF EXISTS mart.dim_category;
+DROP TABLE IF EXISTS mart.dim_campaign;
 DROP TABLE IF EXISTS mart.dim_channel;
 DROP TABLE IF EXISTS mart.dim_date;
 
@@ -71,6 +74,26 @@ BEGIN
         channel_key INT PRIMARY KEY,       -- fixed numbers, -1 = Unassigned
         channel NVARCHAR(50) NOT NULL,     -- GA4 channel group name
         is_paid BIT NOT NULL,              -- 1 = paid advertising
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.DIM_CAMPAIGN
+-- One row represents one Google Ads campaign
+-- ============================================================
+
+IF OBJECT_ID('mart.dim_campaign', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.dim_campaign (
+
+        campaign_key BIGINT PRIMARY KEY,   -- Google Ads campaign ID; -1 = no campaign
+        campaign_name NVARCHAR(255) NOT NULL,
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
@@ -197,6 +220,7 @@ BEGIN
         completed_date_key INT NULL,       -- date completed = shipped since 2026-12-08 (BR-ORD-02)
         customer_key INT NOT NULL,
         channel_key INT NOT NULL,          -- -1 = Unassigned
+        campaign_key BIGINT NOT NULL,      -- Google Ads campaign, -1 = none (BR-MKT-04)
 
         -- Status
         status NVARCHAR(50) NOT NULL,
@@ -266,7 +290,61 @@ BEGIN
 END;
 
 
--- Check: seven mart tables should be listed
+-- ============================================================
+-- MART.FACT_WEB_DAILY
+-- One row represents one day per channel (GA4 sessions)
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_web_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_web_daily (
+
+        date_key INT NOT NULL,
+        channel_key INT NOT NULL,          -- GA4 channel group → dim_channel (BR-MKT-07)
+
+        sessions INT NOT NULL,
+        engaged_sessions INT NOT NULL,
+        total_users INT NOT NULL,          -- per day; not additive across days
+        new_users INT NOT NULL,
+        page_views INT NOT NULL,
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_web_daily PRIMARY KEY (date_key, channel_key)
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_AD_SPEND_DAILY
+-- One row represents one day per Google Ads campaign
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_ad_spend_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_ad_spend_daily (
+
+        date_key INT NOT NULL,
+        campaign_key BIGINT NOT NULL,
+
+        ad_cost DECIMAL(18,6) NOT NULL,    -- EUR, all decimals as delivered
+        ad_clicks INT NOT NULL,
+        ad_impressions INT NOT NULL,
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_ad_spend_daily PRIMARY KEY (date_key, campaign_key)
+
+    );
+
+END;
+
+
+-- Check: ten mart tables should be listed
 SELECT name
 FROM sys.tables
 WHERE schema_id = SCHEMA_ID('mart')

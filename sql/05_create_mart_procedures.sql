@@ -69,6 +69,22 @@ BEGIN
 
 
     -- ========================================================
+    -- DIM_CAMPAIGN: Google Ads campaigns from the ad cost data
+    -- ========================================================
+
+    TRUNCATE TABLE mart.dim_campaign;
+
+    INSERT INTO mart.dim_campaign (campaign_key, campaign_name)
+    SELECT campaign_id, MAX(campaign_name)
+    FROM staging.ga4_google_ads_daily
+    WHERE campaign_id IS NOT NULL
+    GROUP BY campaign_id;
+
+    INSERT INTO mart.dim_campaign (campaign_key, campaign_name)     -- unknown member
+    VALUES (-1, N'Keine Kampagne');
+
+
+    -- ========================================================
     -- DIM_CATEGORY: flattened tree (BR-CAT-01, BR-CAT-02)
     -- ========================================================
 
@@ -183,6 +199,15 @@ BEGIN
             WHEN m.source_type = 'referral'                   THEN 5   -- Referral
             ELSE -1                                                    -- Unassigned
         END AS channel_key,
+
+        -- Google Ads campaign: ID in utm_campaign since 2026-12-01,
+        -- one earlier order mapped by hand (BR-MKT-04)
+        CASE
+            WHEN o.order_id = 994525                       THEN 24548357986
+            WHEN m.utm_medium IN ('cpc', 'ppc', 'paidsearch')
+             AND TRY_CAST(m.utm_campaign AS BIGINT) IS NOT NULL THEN TRY_CAST(m.utm_campaign AS BIGINT)
+            ELSE -1
+        END AS campaign_key,
 
         -- Booked without VAT by mistake → amounts are gross, German VAT 19 % (BR-ORD-07);
         -- EU countries shipped to so far – extend the list for new EU countries
@@ -302,7 +327,7 @@ BEGIN
         GROUP BY order_id
     )
     INSERT INTO mart.fact_orders
-        (order_id, order_date_key, completed_date_key, customer_key, channel_key, status, is_sale,
+        (order_id, order_date_key, completed_date_key, customer_key, channel_key, campaign_key, status, is_sale,
          customer_order_number, source_type, utm_source, utm_medium, utm_campaign, device_type,
          payment_method, item_count, quantity, net_revenue, discount_net, shipping_charged,
          tax_total, order_total, is_vat_corrected)
@@ -312,6 +337,7 @@ BEGIN
         o.completed_date_key,
         o.customer_key,
         o.channel_key,
+        COALESCE(dc.campaign_key, -1),          -- campaign not in the ad data → -1
         o.status,
         o.is_sale,
         CASE WHEN o.is_sale = 1 THEN
@@ -337,8 +363,51 @@ BEGIN
     FROM #orders AS o
     LEFT JOIN lines AS l
         ON l.order_id = o.order_id
+    LEFT JOIN mart.dim_campaign AS dc
+        ON dc.campaign_key = o.campaign_key
     CROSS APPLY (SELECT ROUND(COALESCE(o.shipping_total, 0)
                               / CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END, 2) AS shipping_net) AS sh;
+
+
+    -- ========================================================
+    -- FACT_WEB_DAILY: GA4 sessions per day and channel
+    -- (staging is per day × channel × source × medium × campaign)
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_web_daily;
+
+    INSERT INTO mart.fact_web_daily
+        (date_key, channel_key, sessions, engaged_sessions, total_users, new_users, page_views)
+    SELECT
+        CAST(CONVERT(CHAR(8), t.report_date, 112) AS INT),
+        COALESCE(ch.channel_key, -1),                          -- unknown GA4 group → Unassigned
+        SUM(t.sessions),
+        SUM(t.engaged_sessions),
+        SUM(t.total_users),
+        SUM(t.new_users),
+        SUM(t.screen_page_views)
+    FROM staging.ga4_daily_traffic AS t
+    LEFT JOIN mart.dim_channel AS ch
+        ON ch.channel = t.session_default_channel_group
+    GROUP BY CAST(CONVERT(CHAR(8), t.report_date, 112) AS INT), COALESCE(ch.channel_key, -1);
+
+
+    -- ========================================================
+    -- FACT_AD_SPEND_DAILY: Google Ads cost per day and campaign
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_ad_spend_daily;
+
+    INSERT INTO mart.fact_ad_spend_daily
+        (date_key, campaign_key, ad_cost, ad_clicks, ad_impressions)
+    SELECT
+        CAST(CONVERT(CHAR(8), report_date, 112) AS INT),
+        COALESCE(campaign_id, -1),
+        SUM(ad_cost),
+        SUM(ad_clicks),
+        SUM(ad_impressions)
+    FROM staging.ga4_google_ads_daily
+    GROUP BY CAST(CONVERT(CHAR(8), report_date, 112) AS INT), COALESCE(campaign_id, -1);
 
 
     COMMIT TRANSACTION;
@@ -355,11 +424,14 @@ EXEC mart.usp_load_mart;
 
 SELECT 'dim_date' AS table_name, COUNT(*) AS row_count FROM mart.dim_date
 UNION ALL SELECT 'dim_channel', COUNT(*) FROM mart.dim_channel
+UNION ALL SELECT 'dim_campaign', COUNT(*) FROM mart.dim_campaign
 UNION ALL SELECT 'dim_category', COUNT(*) FROM mart.dim_category
 UNION ALL SELECT 'dim_product', COUNT(*) FROM mart.dim_product
 UNION ALL SELECT 'dim_customer', COUNT(*) FROM mart.dim_customer
 UNION ALL SELECT 'fact_orders', COUNT(*) FROM mart.fact_orders
-UNION ALL SELECT 'fact_order_items', COUNT(*) FROM mart.fact_order_items;
+UNION ALL SELECT 'fact_order_items', COUNT(*) FROM mart.fact_order_items
+UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
+UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily;
 
 -- Check: net revenue of completed orders
 SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue

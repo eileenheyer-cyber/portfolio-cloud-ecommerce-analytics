@@ -13,17 +13,18 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Operation** | Running automatically in Azure every day since 2026-12-06 |
-| **Per run** | 3 sources → 10 JSON files → 13 raw tables → 7 mart tables |
+| **Per run** | 3 sources → 10 JSON files → 13 raw tables → 10 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
-| **Data quality** | 54 automated checks per run; broken raw data never reaches the mart |
+| **Data quality** | 61 automated checks per run; broken raw data never reaches the mart |
 | **Credentials** | no passwords or keys in the code – managed identity and Key Vault |
 | **Status** | raw, staging and mart implemented; Power BI planned ([roadmap](#roadmap)) |
 
 ## Business questions
 
 - Which products and categories sell, with what net revenue?
-- Through which channels do visitors and buyers reach the shop?
+- Through which channels do visitors and buyers reach the shop, and how many visits turn into orders (conversion rate)?
+- How much net revenue does each euro of Google Ads budget bring (ROAS)?
 - Which search terms find the shop on Google?
 - *(Stage 2)* What margin is left after purchase price and shipping cost?
 
@@ -99,7 +100,7 @@ The original concept from phase 1: [docs/architecture.png](docs/architecture.png
 5. **Check raw** (`check_raw`) – empty, stale or sharply shrunk tables stop the run; the mart then keeps the previous
    day's state.
 6. **Mart** (`load_mart`) – `mart.usp_load_mart` reloads all mart tables in one transaction.
-7. **Check mart** (`check_mart`) – reconciliation with staging (orders, amounts) and missing links.
+7. **Check mart** (`check_mart`) – reconciliation with staging (orders, amounts, sessions, ad cost) and missing links.
 
 ```
 run_woocommerce → run_ga4 → run_gsc → check_raw → load_mart → check_mart
@@ -135,17 +136,23 @@ Google service account as GA4 – no extra service or cost.
 
 ## Data model (mart)
 
-Star schema in Azure SQL, stage 1 (sales and channels):
+Star schema in Azure SQL, stage 1 (sales, channels, web traffic, ad cost):
 
 | Table | One row = | Key |
 |---|---|---|
 | `dim_date` | one calendar day | `date_key` (YYYYMMDD) |
 | `dim_channel` | one marketing channel, named like GA4's channel groups (Direct, Organic Search, Paid Search, …) | fixed number |
+| `dim_campaign` | one Google Ads campaign | campaign ID |
 | `dim_category` | one category (main and subcategory flattened) | WooCommerce ID |
 | `dim_product` | one product, with its main category | WooCommerce ID |
 | `dim_customer` | one customer (= one billing e-mail), shown as K00001 … | sequential number |
 | `fact_orders` | one order (all statuses, `is_sale` marks sales) | order number |
 | `fact_order_items` | one order line | line item ID |
+| `fact_web_daily` | one day per channel (GA4 sessions) | day + channel |
+| `fact_ad_spend_daily` | one day per campaign (cost, clicks, impressions) | day + campaign |
+
+Orders and sessions share `dim_date` and `dim_channel`: both are summed per day and channel first, then compared. A
+direct join would repeat every order once per session row and multiply revenue.
 
 **Semantic layer:** all business rules – what counts as a sale, how revenue is calculated, who is a customer, which
 main category a product gets – are applied once in the load procedure and documented with rule IDs (`BR-…`) in the
@@ -156,12 +163,12 @@ All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwört
 
 ## Data quality
 
-Every run checks the data twice and writes every result to `dq.check_results` (54 results per night):
+Every run checks the data twice and writes every result to `dq.check_results` (61 results per night):
 
 | Stage | Checks | On an error |
 |---|---|---|
 | **raw** (before the mart) | table not empty · loaded within 30 h · not > 10 % fewer rows than the last run · GA4/Search Console up to date · no duplicate keys | run stops, mart stays unchanged |
-| **mart** (after) | orders, amount paid and net revenue: staging = mart · every fact row has its product, customer, channel, day and order · rows on "unknown" · orders without VAT | run is marked as failed |
+| **mart** (after) | orders, amount paid, net revenue, GA4 sessions and ad cost: staging = mart · every fact row has its partners (product, customer, channel, campaign, day, order) · rows on "unknown" · orders without VAT · paid orders without a campaign · new GA4 channels | run is marked as failed |
 
 Duplicate and empty keys are only checked where no primary key prevents them. The very first run found two real
 issues: one order with a 2-cent rounding difference (VAT is rounded per line) and 3 lines with deleted products. All
@@ -199,16 +206,16 @@ checks and thresholds: [data dictionary](docs/data_dictionary.md#schema-dq--data
 | How many rows were loaded? | function log (count per source), Data Factory (rows per copy step), `dq.row_count_history` |
 | Is the data complete and consistent? | `dq.check_results` – result of every check with the Data Factory run ID |
 | How do I reload a day? | [daily_run_guide.md](docs/daily_run_guide.md) – manual start with `load_date` |
-
-Not yet in place: an e-mail alert when the Data Factory pipeline fails – a failure is so far only visible in
-*Monitor* and in `dq.check_results`.
+| Who notices a failure? | e-mail alert (Azure Monitor, hourly) as soon as a `pl_daily_load` run fails – including a failed `error` check |
 
 ## Known limitations
 
 Stated openly – they are part of the [roadmap](#roadmap):
 
 - **No automated tests for the Python code** – the data itself is checked on every run.
-- **No e-mail alert** when a check or pipeline fails.
+- **Conversion rate per channel is only approximate:** orders without a source (about 30 %) land on *Unassigned*,
+  while GA4 counts the same sessions as Direct or Organic Search. The overall rate is reliable.
+- **ROAS is a lower bound:** orders via *Cross-network* (Performance Max outside search) carry no campaign ID.
 - **No retries on API errors** in Python (timeouts only) – a short source outage fails the whole run.
 - **Raw load is not atomic:** emptying and reloading a table are separate steps.
 - **Manual deployment**, no CI/CD.
@@ -244,7 +251,9 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ Key Vault, managed identity, storage account without access keys, Terraform (2026-12-06/07)
 - ✅ Mart stage 1 (sales): tables, load procedure, data dictionary (2026-12-07)
 - ✅ Data quality checks and mart load automated in `pl_daily_load` (2026-12-08)
-- ⏳ E-mail alert when the pipeline fails
+- ✅ E-mail alert when the pipeline fails, via Terraform (2026-12-08)
+- ✅ Web traffic and ad cost in the mart: conversion rate and ROAS (2026-12-08)
+- ⏳ Returns table from the WooCommerce refunds
 - ⏳ Mart stage 2 (costs): purchase prices from WooCommerce, DHL shipping costs from the monthly invoices
 - ⏳ Power BI report with a semantic model
 
