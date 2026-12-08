@@ -1643,7 +1643,7 @@
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Master pipeline for the daily load. Runs the copy pipelines WooCommerce → GA4 → GSC one after another for the same load_date; stops at the first failure. Started by the Function App after all extract files are in the lake.",
+				"description": "Master pipeline for the daily load. Runs the copy pipelines WooCommerce → GA4 → GSC one after another for the same load_date, then the raw checks, the mart load and the mart checks; stops at the first failure. Started by the Function App after all extract files are in the lake.",
 				"activities": [
 					{
 						"name": "run_woocommerce",
@@ -1727,6 +1727,116 @@
 								}
 							}
 						}
+					},
+					{
+						"name": "check_raw",
+						"description": "Data quality checks on raw and staging (empty tables, freshness, row count drop, duplicates). Fails on an error-level check, so the mart is not reloaded and keeps the previous state. Results in dq.check_results.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "run_gsc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dq].[usp_run_checks]",
+							"storedProcedureParameters": {
+								"stage": {
+									"value": "raw",
+									"type": "String"
+								},
+								"run_id": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_azure_sql",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "load_mart",
+						"description": "Full refresh of the mart star schema from the staging views in one transaction (mart.usp_load_mart). Runs only if the raw checks passed.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "check_raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[mart].[usp_load_mart]"
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_azure_sql",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "check_mart",
+						"description": "Data quality checks on the mart (reconciliation with staging, orphan keys, unknown members). Fails on an error-level check. Results in dq.check_results.",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "load_mart",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dq].[usp_run_checks]",
+							"storedProcedureParameters": {
+								"stage": {
+									"value": "mart",
+									"type": "String"
+								},
+								"run_id": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_azure_sql",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"policy": {
@@ -1742,7 +1852,8 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_woocommerce_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_ga4_to_raw')]",
-				"[concat(variables('factoryId'), '/pipelines/pl_copy_gsc_to_raw')]"
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_gsc_to_raw')]",
+				"[concat(variables('factoryId'), '/linkedServices/ls_azure_sql')]"
 			]
 		}
 	]
