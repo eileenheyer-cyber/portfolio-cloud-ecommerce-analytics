@@ -11,7 +11,7 @@ import logging
 from datetime import date
 
 from extract.lake import save_json
-from extract.woocommerce import get_all
+from extract.woocommerce import as_text, get_all
 
 # Fields to read from the API (only what the raw tables need)
 FIELDS = (
@@ -25,6 +25,11 @@ def main(load_date):
 
     products = get_all("products", FIELDS)
     logging.info(f"Number of products extracted: {len(products)}")
+
+    for product in products:
+        cogs = product.get("cost_of_goods_sold")
+        if cogs:
+            cogs["total_value"] = as_text(cogs["total_value"])     # purchase price as text, like price
 
     return save_json(products, "woocommerce/products", "products", load_date)
 

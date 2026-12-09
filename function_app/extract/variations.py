@@ -12,7 +12,7 @@ import logging
 from datetime import date
 
 from extract.lake import save_json
-from extract.woocommerce import get_all
+from extract.woocommerce import as_text, get_all
 
 # Fields to read from the API (only what the raw table needs)
 FIELDS = (
@@ -32,6 +32,9 @@ def main(load_date):
     for parent_id in parent_ids:
         for variation in get_all(f"products/{parent_id}/variations", FIELDS):
             variation["parent_id"] = parent_id      # link to the product (not in the API answer)
+            cogs = variation.get("cost_of_goods_sold")
+            if cogs:
+                cogs["total_value"] = as_text(cogs["total_value"])     # purchase price as text, like price
             variations.append(variation)
 
     logging.info(f"Number of variations extracted: {len(variations)}")

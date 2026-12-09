@@ -12,7 +12,7 @@ import logging
 from datetime import date
 
 from extract.lake import save_json
-from extract.woocommerce import get_all
+from extract.woocommerce import as_text, get_all
 
 # Only the billing fields the analysis needs (data minimization):
 # no street, phone, company or VAT ID; payment_method_title is left out
@@ -73,6 +73,8 @@ def main(load_date):
     for order in orders:
         order["meta_data"] = keep_attribution(order["meta_data"])
         meta_rows += len(order["meta_data"])
+        for item in order["line_items"]:
+            item["cogs_value"] = as_text(item.get("cogs_value"))   # purchase price at order time, as text
 
     logging.info(f"Number of meta_data entries kept: {meta_rows}")
 

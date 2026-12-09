@@ -14,6 +14,13 @@ SHOP_URL = "https://luandla.de"
 TIMEOUT = 60
 
 
+def as_text(value):
+    # Number as text, e.g. 12.5 -> "12.5" (None stays None).
+    # WooCommerce sends prices as text but COGS as numbers; Data Factory guesses
+    # a JSON field's type from the first rows (0 -> Int64) and then fails on 12.5.
+    return None if value is None else str(value)
+
+
 def get_all(endpoint, fields):
     # Read all pages of an endpoint (e.g. "products/categories")
     # and return all items as one list.

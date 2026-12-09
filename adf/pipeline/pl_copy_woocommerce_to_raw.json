@@ -267,7 +267,8 @@
 									"path": "$['cost_of_goods_sold']['total_value']"
 								},
 								"sink": {
-									"name": "cost_of_goods_sold"
+									"name": "cost_of_goods_sold",
+									"type": "String"
 								}
 							}
 						],
@@ -785,7 +786,8 @@
 									"path": "['cogs_value']"
 								},
 								"sink": {
-									"name": "cogs_value"
+									"name": "cogs_value",
+									"type": "String"
 								}
 							}
 						],
@@ -962,7 +964,8 @@
 									"path": "$['id']"
 								},
 								"sink": {
-									"name": "variation_id"
+									"name": "variation_id",
+									"type": "Int64"
 								}
 							},
 							{
@@ -970,7 +973,8 @@
 									"path": "$['parent_id']"
 								},
 								"sink": {
-									"name": "parent_id"
+									"name": "parent_id",
+									"type": "Int64"
 								}
 							},
 							{
@@ -978,7 +982,8 @@
 									"path": "$['sku']"
 								},
 								"sink": {
-									"name": "sku"
+									"name": "sku",
+									"type": "String"
 								}
 							},
 							{
@@ -986,7 +991,8 @@
 									"path": "$['status']"
 								},
 								"sink": {
-									"name": "status"
+									"name": "status",
+									"type": "String"
 								}
 							},
 							{
@@ -994,7 +1000,8 @@
 									"path": "$['attributes'][0]['name']"
 								},
 								"sink": {
-									"name": "attribute_name"
+									"name": "attribute_name",
+									"type": "String"
 								}
 							},
 							{
@@ -1002,7 +1009,8 @@
 									"path": "$['attributes'][0]['option']"
 								},
 								"sink": {
-									"name": "attribute_option"
+									"name": "attribute_option",
+									"type": "String"
 								}
 							},
 							{
@@ -1010,7 +1018,8 @@
 									"path": "$['price']"
 								},
 								"sink": {
-									"name": "price"
+									"name": "price",
+									"type": "String"
 								}
 							},
 							{
@@ -1018,7 +1027,8 @@
 									"path": "$['regular_price']"
 								},
 								"sink": {
-									"name": "regular_price"
+									"name": "regular_price",
+									"type": "String"
 								}
 							},
 							{
@@ -1026,7 +1036,8 @@
 									"path": "$['sale_price']"
 								},
 								"sink": {
-									"name": "sale_price"
+									"name": "sale_price",
+									"type": "String"
 								}
 							},
 							{
@@ -1034,7 +1045,8 @@
 									"path": "$['cost_of_goods_sold']['total_value']"
 								},
 								"sink": {
-									"name": "cost_of_goods_sold"
+									"name": "cost_of_goods_sold",
+									"type": "String"
 								}
 							},
 							{
@@ -1042,7 +1054,8 @@
 									"path": "$['date_created']"
 								},
 								"sink": {
-									"name": "date_created"
+									"name": "date_created",
+									"type": "DateTime"
 								}
 							},
 							{
@@ -1050,7 +1063,8 @@
 									"path": "$['date_modified']"
 								},
 								"sink": {
-									"name": "date_modified"
+									"name": "date_modified",
+									"type": "DateTime"
 								}
 							}
 						],
