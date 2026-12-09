@@ -107,12 +107,19 @@ BEGIN
         -- Net price per unit, with full precision as delivered (text, converted in staging)
         price NVARCHAR(20),
 
+        -- Purchase price stored by WooCommerce when the order was placed (empty on older orders)
+        cogs_value NVARCHAR(20),
+
         -- When the row was loaded
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );
 
 END;
+
+-- Column added in stage 2 (for a table that already exists)
+IF COL_LENGTH('raw.woocommerce_order_items', 'cogs_value') IS NULL
+    ALTER TABLE raw.woocommerce_order_items ADD cogs_value NVARCHAR(20);
 
 
 -- ============================================================
@@ -180,6 +187,57 @@ BEGIN
         stock_quantity INT,
 
         -- Product dates
+        date_created DATETIME2,
+        date_modified DATETIME2,
+
+        -- Purchase price, net (cost_of_goods_sold.total_value; 0 = not filled in, empty for variable products)
+        cost_of_goods_sold NVARCHAR(20),
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+-- Column added in stage 2 (for a table that already exists)
+IF COL_LENGTH('raw.woocommerce_products', 'cost_of_goods_sold') IS NULL
+    ALTER TABLE raw.woocommerce_products ADD cost_of_goods_sold NVARCHAR(20);
+
+
+-- ============================================================
+-- RAW.WOOCOMMERCE_VARIATIONS
+-- One row represents one variation of a variable product
+-- (e.g. one sock size); variations have their own purchase price
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.woocommerce_variations', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.woocommerce_variations (
+
+        -- WooCommerce variation ID (= variation_id in the order lines)
+        variation_id BIGINT PRIMARY KEY,
+
+        -- Variable product the variation belongs to (added by variations.py)
+        parent_id BIGINT NOT NULL,
+
+        -- Variation information
+        sku NVARCHAR(100),
+        status NVARCHAR(50),               -- publish, private, ...
+        attribute_name NVARCHAR(100),      -- first attribute, e.g. Größe
+        attribute_option NVARCHAR(100),    -- its value, e.g. 41-46
+
+        -- Pricing information (text as delivered by the API, converted in staging)
+        price NVARCHAR(20),
+        regular_price NVARCHAR(20),
+        sale_price NVARCHAR(20),
+
+        -- Purchase price, net (cost_of_goods_sold.total_value; 0 = not filled in)
+        cost_of_goods_sold NVARCHAR(20),
+
+        -- Variation dates
         date_created DATETIME2,
         date_modified DATETIME2,
 

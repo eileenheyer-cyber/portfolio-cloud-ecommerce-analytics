@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_woocommerce_to_raw",
 	"properties": {
-		"description": "Loads all WooCommerce files (categories, products, orders) from the Data Lake into the raw schema: 6 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
+		"description": "Loads all WooCommerce files (categories, products, variations, orders) from the Data Lake into the raw schema: 7 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
 		"activities": [
 			{
 				"name": "copy_categories_json_to_sql",
@@ -260,6 +260,14 @@
 								"sink": {
 									"name": "date_modified",
 									"type": "DateTime"
+								}
+							},
+							{
+								"source": {
+									"path": "$['cost_of_goods_sold']['total_value']"
+								},
+								"sink": {
+									"name": "cost_of_goods_sold"
 								}
 							}
 						],
@@ -771,6 +779,14 @@
 									"name": "price",
 									"type": "String"
 								}
+							},
+							{
+								"source": {
+									"path": "['cogs_value']"
+								},
+								"sink": {
+									"name": "cogs_value"
+								}
 							}
 						],
 						"collectionReference": "$['line_items']"
@@ -894,6 +910,173 @@
 						"parameters": {
 							"schema_name": "raw",
 							"table_name": "woocommerce_order_meta"
+						}
+					}
+				]
+			},
+			{
+				"name": "copy_variations_json_to_sql",
+				"description": "Loads the variations of variable products (own purchase price, BR-CST-01) from the lake into raw.woocommerce_variations (table emptied first). Used as a cost lookup in staging.",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "copy_order_meta_json_to_sql",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.woocommerce_variations",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"path": "$['id']"
+								},
+								"sink": {
+									"name": "variation_id"
+								}
+							},
+							{
+								"source": {
+									"path": "$['parent_id']"
+								},
+								"sink": {
+									"name": "parent_id"
+								}
+							},
+							{
+								"source": {
+									"path": "$['sku']"
+								},
+								"sink": {
+									"name": "sku"
+								}
+							},
+							{
+								"source": {
+									"path": "$['status']"
+								},
+								"sink": {
+									"name": "status"
+								}
+							},
+							{
+								"source": {
+									"path": "$['attributes'][0]['name']"
+								},
+								"sink": {
+									"name": "attribute_name"
+								}
+							},
+							{
+								"source": {
+									"path": "$['attributes'][0]['option']"
+								},
+								"sink": {
+									"name": "attribute_option"
+								}
+							},
+							{
+								"source": {
+									"path": "$['price']"
+								},
+								"sink": {
+									"name": "price"
+								}
+							},
+							{
+								"source": {
+									"path": "$['regular_price']"
+								},
+								"sink": {
+									"name": "regular_price"
+								}
+							},
+							{
+								"source": {
+									"path": "$['sale_price']"
+								},
+								"sink": {
+									"name": "sale_price"
+								}
+							},
+							{
+								"source": {
+									"path": "$['cost_of_goods_sold']['total_value']"
+								},
+								"sink": {
+									"name": "cost_of_goods_sold"
+								}
+							},
+							{
+								"source": {
+									"path": "$['date_created']"
+								},
+								"sink": {
+									"name": "date_created"
+								}
+							},
+							{
+								"source": {
+									"path": "$['date_modified']"
+								},
+								"sink": {
+									"name": "date_modified"
+								}
+							}
+						],
+						"collectionReference": ""
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_json_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "woocommerce/variations",
+							"file_name": {
+								"value": "@concat('variations_', pipeline().parameters.load_date, '.json')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "woocommerce_variations"
 						}
 					}
 				]
