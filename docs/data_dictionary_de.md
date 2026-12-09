@@ -305,7 +305,7 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
-| unknown_member | mart | Faktenzeilen auf Schlüssel -1 (gelöschtes Produkt, Bestellung ohne E-Mail) | warning | 0 |
+| unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
 Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen
 und in allen Mart-Tabellen.

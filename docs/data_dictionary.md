@@ -305,7 +305,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
-| unknown_member | mart | Fact rows on key -1 (deleted product, order without e-mail) | warning | 0 |
+| unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart
 tables.

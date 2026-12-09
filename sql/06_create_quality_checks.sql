@@ -325,7 +325,7 @@ BEGIN
         -- Unknown members: lines on key -1 (deleted product, order without e-mail)
         INSERT INTO #results
         SELECT 'unknown_member', 'mart.fact_order_items.product_key', 'warning',
-               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines with product_key -1'
+               0, COUNT(*), 0, 'lines of deleted products (BR-PRD-04), counted only'   -- expected, never fails
         FROM mart.fact_order_items WHERE product_key = -1;
 
         INSERT INTO #results
