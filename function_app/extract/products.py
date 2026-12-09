@@ -16,7 +16,7 @@ from extract.woocommerce import get_all
 # Fields to read from the API (only what the raw tables need)
 FIELDS = (
     "id,name,slug,type,status,sku,brands,price,regular_price,sale_price,"
-    "stock_quantity,date_created,date_modified,categories"
+    "stock_quantity,date_created,date_modified,categories,cost_of_goods_sold"
 )
 
 

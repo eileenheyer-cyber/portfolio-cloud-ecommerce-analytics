@@ -12,7 +12,7 @@ from datetime import date
 import azure.functions as func
 
 import data_factory
-from extract import categories, ga4, gsc, orders, products
+from extract import categories, ga4, gsc, orders, products, variations
 
 # The Azure libraries log every HTTP request (headers etc.) at INFO level.
 # Show only their warnings and errors, so the run log stays readable
@@ -38,6 +38,7 @@ def daily_extract(timer: func.TimerRequest) -> None:
     # in Application Insights and Data Factory is not started.
     categories.main(load_date)
     products.main(load_date)
+    variations.main(load_date)
     orders.main(load_date)
     ga4.main(load_date)
     gsc.main(load_date)
