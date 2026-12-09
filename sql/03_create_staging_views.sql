@@ -90,9 +90,49 @@ SELECT
 
     -- Product dates
     date_created,
-    date_modified
+    date_modified,
+
+    -- Purchase price, net (text → number; WooCommerce delivers 0 when not filled in → NULL)
+    NULLIF(CAST(NULLIF(cost_of_goods_sold, '') AS DECIMAL(12,4)), 0) AS cost_net
 
 FROM raw.woocommerce_products;
+GO
+
+
+-- ============================================================
+-- STAGING.WOOCOMMERCE_VARIATIONS
+-- One row represents one variation of a variable product
+-- (the mart uses it only to find the purchase price of an order line)
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.woocommerce_variations AS
+SELECT
+
+    -- WooCommerce variation ID (= variation_id in the order lines)
+    variation_id,
+
+    -- Variable product the variation belongs to
+    parent_id AS product_id,
+
+    -- Variation information
+    NULLIF(sku, '') AS sku,                                                        -- '' → NULL
+    status,
+    UPPER(LEFT(attribute_name, 1)) + SUBSTRING(attribute_name, 2, 100) AS attribute_name,   -- color / Color → Color
+    attribute_option,
+
+    -- Pricing information (text → number, '' → NULL)
+    CAST(NULLIF(price, '') AS DECIMAL(10,2))         AS price,
+    CAST(NULLIF(regular_price, '') AS DECIMAL(10,2)) AS regular_price,
+    CAST(NULLIF(sale_price, '') AS DECIMAL(10,2))    AS sale_price,
+
+    -- Purchase price, net (text → number; 0 = not filled in → NULL)
+    NULLIF(CAST(NULLIF(cost_of_goods_sold, '') AS DECIMAL(12,4)), 0) AS cost_net,
+
+    -- Variation dates
+    date_created,
+    date_modified
+
+FROM raw.woocommerce_variations;
 GO
 
 
@@ -175,7 +215,10 @@ SELECT
     CAST(NULLIF(total_tax, '') AS DECIMAL(10,2))    AS total_tax,
 
     -- Net price per unit, full precision (up to 7 decimals as delivered)
-    CAST(NULLIF(price, '') AS DECIMAL(18,8)) AS price
+    CAST(NULLIF(price, '') AS DECIMAL(18,8)) AS price,
+
+    -- Purchase price stored by WooCommerce at order time (NULL on older orders; 0 → NULL)
+    NULLIF(CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
 FROM raw.woocommerce_order_items;
 GO
