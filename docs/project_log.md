@@ -25,15 +25,60 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
-## 2026-12-10 – DHL shipping cost: monthly summary, returns included
+## 2026-12-10 – DHL invoice parser with VAT; payment fee per order
+
+**Done**
+- **DHL invoices analysed:** 26 PDFs (12.2025–11.2026), up to three invoices per month (10th, 20th, month end); one
+  invoice can span two months and carry late charges from the previous month. Layouts: flat fee only, domestic
+  parcels, late charges ("vorherige Zeiträume"), return label (no ICR number), international parcel (Deutsche Post
+  layout, wrapped product name).
+- **Parser** `scripts/dhl_invoices.py` (runs on the Mac, own venv `scripts/.venv`, `pypdf` + `pycryptodome` for the
+  AES-encrypted PDFs): one CSV row per invoice line from the detail lists, flat fee from the summary; no address,
+  IBAN, customer number or tracking number. Uploads `raw/dhl/dhl_invoice_lines.csv` with `az` (login, no key).
+- **Checks per invoice:** lines = invoice total (net), parcels = DHL's "Anzahl Sendungen", line VAT = invoice VAT,
+  unknown VAT code → stop. Result: 108 lines, 280.96 EUR net + 53.38 EUR VAT = 334.34 EUR, all 26 invoices pass.
+- **Payment fee per order:** found on the order in WooCommerce (`_paypal_fee`, `_stripe_fee`,
+  `_wcpay_transaction_fee`) for 40 of 42 orders, 98.74 EUR in total (PayPal about 2.30 EUR per order, 3.6 %).
+  Extract keeps the three keys (as text), `staging.woocommerce_order_meta.payment_fee`, `fact_orders.payment_fee`,
+  new check `missing_payment_fee` → 63 checks (42 raw, 21 mart). Function App and SQL 03–06 deployed.
+- Docs: both data dictionaries; business rules BR-CST-05/07/08/09/10/11/12/13/14/15, BR-PRV-02 (private repo).
 
 **Decisions**
 - **All DHL costs are shipping cost, return labels included** (BR-CST-12) – returns are not separated or matched to
   orders; the planned returns table gets no `return_shipping_cost`.
-- **Monthly shipping summary instead of a cost per order** (BR-CST-08 postponed) – per month DHL cost, shipping
-  revenue from customers, shipping result, parcels and shipped orders; nothing estimated. A cost per order can be
-  added later (÷ shipped orders, not parcels).
+- **Monthly shipping summary instead of a cost per order** (BR-CST-08 postponed, BR-CST-10 postponed) – per month DHL
+  cost incl. the flat fee (BR-CST-07), shipping revenue from customers, shipping result, parcels and shipped orders;
+  nothing estimated, a month without invoice shows no cost. A cost per order can be added later (÷ shipped orders).
 - **Parcels vs. orders check** (BR-CST-11) – warns only when there are fewer parcels than shipped orders.
+- **Month of a DHL cost = drop-off date of the line** (BR-CST-09), not the service period; flat fee → invoice date.
+- **PDFs stay on the Mac, only the CSV goes to the lake** – personal data (address, IBAN) never leaves the Mac
+  (BR-PRV-01); one command per month. From 2027 DHL sends e-invoices (XRechnung/ZUGFeRD) → structured data instead
+  of PDF text.
+- **VAT is stored with 4 decimals, rounded to cents only in sums** (BR-CST-15) – DHL rounds once per invoice; rounding
+  each line gave 0.18 EUR too much VAT. Net stays the main figure, VAT and gross next to it.
+- **Payment fee = fee stored on the order, no VAT, kept on refunds, no estimate** (BR-CST-13).
+- **No purchase VAT in the pipeline** (BR-CST-14 dropped) – the purchase list on the Mac is for accounting only; the
+  analysis uses net purchase costs.
+
+**Problems & solutions**
+- `pdfplumber` could not be installed (its `cryptography` dependency needs a build on this Mac) → `pypdf`.
+- Some PDFs are AES-encrypted → `pycryptodome`.
+- Column headers and wrapped international lines broke the line parser → header list (`NOISE`), lines joined until
+  they end with unit price + total.
+- Python `round()` gave 1.99 instead of 2.00 for 1.995 → `Decimal` with `ROUND_HALF_UP`.
+- Folder path with a space in `.env` broke `source .env` → value in quotes.
+
+**Open / next steps**
+- [x] DHL invoice with returns (BR-CST-12)
+- [ ] Check the night run – moved to 2026-12-11
+
+**Tasks for 2026-12-11**
+1. [ ] **Check the night run:** all steps green, 63 results in `dq.check_results`, `missing_payment_fee` = 2 (Mollie
+   order, one Klarna order – look up the fees at the providers).
+2. [ ] **DHL step 2:** upload the CSV with VAT, `raw.dhl_invoice_lines`, ADF CSV dataset, `pl_copy_dhl_to_raw`, step in
+   `pl_daily_load` (Claude writes SQL + JSON in Git; refresh from Git, Debug and Publish in ADF Studio).
+3. [ ] **DHL step 3:** staging view, monthly shipping summary in the mart, check BR-CST-11.
+4. [ ] Still open from 2026-12-09: enter missing purchase prices in WooCommerce; `cogs_value` per unit or per line.
 
 ## 2026-12-09 – Night run checked; deleted products; mart stage 2: purchase cost and gross margin
 
