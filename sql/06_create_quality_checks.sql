@@ -335,6 +335,13 @@ BEGIN
         FROM mart.fact_order_items
         WHERE is_sale = 1 AND product_key <> -1 AND cogs_net IS NULL;
 
+        -- Payment fee: paid orders without a stored fee (BR-CST-13)
+        INSERT INTO #results
+        SELECT 'missing_payment_fee', 'mart.fact_orders.payment_fee', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'paid orders without payment fee (look it up at the provider)'
+        FROM mart.fact_orders
+        WHERE status IN ('completed', 'refunded') AND order_total > 0 AND payment_fee IS NULL;
+
         INSERT INTO #results
         SELECT 'unknown_member', 'mart.fact_orders.customer_key', 'warning',
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders with customer_key -1'

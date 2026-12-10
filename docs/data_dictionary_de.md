@@ -159,6 +159,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | tax_total | DECIMAL(10,2) | MwSt. der Bestellung (Waren und Versand) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Gezahlter Betrag, brutto = net_revenue + shipping_charged + tax_total | 69.90 | – |
 | is_vat_corrected | BIT | 1 = in WooCommerce versehentlich ohne MwSt. gebucht; Netto- und MwSt.-Beträge neu berechnet (brutto ÷ 1,19) | 0 | BR-ORD-07 |
+| payment_fee | DECIMAL(10,2) | Gebühr des Zahlungsanbieters (PayPal, Stripe, WooPayments) laut Bestellung, ohne MwSt.; bleibt bei Erstattungen; NULL = nicht gespeichert | 2.29 | BR-CST-13 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -259,7 +260,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (62 pro Nacht: 42 raw, 20 mart).
+Eine Zeile = eine Prüfung in einem Lauf (63 pro Nacht: 42 raw, 21 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -308,6 +309,7 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
 | missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |
+| missing_payment_fee | mart | Bezahlte Bestellungen (abgeschlossen oder erstattet) ohne Zahlungsgebühr – beim Anbieter nachsehen | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
 Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen

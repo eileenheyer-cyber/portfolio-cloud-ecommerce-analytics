@@ -159,6 +159,7 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | tax_total | DECIMAL(10,2) | VAT of the order (goods and shipping) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Amount paid, gross = net_revenue + shipping_charged + tax_total | 69.90 | – |
 | is_vat_corrected | BIT | 1 = booked without VAT by mistake in WooCommerce; net and VAT amounts recalculated (gross ÷ 1.19) | 0 | BR-ORD-07 |
+| payment_fee | DECIMAL(10,2) | Fee of the payment provider (PayPal, Stripe, WooPayments) as stored on the order, no VAT; kept on refunds; NULL = not stored | 2.29 | BR-CST-13 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -259,7 +260,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (62 per night: 42 raw, 20 mart).
+One row = one check in one run (63 per night: 42 raw, 21 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -308,6 +309,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
+| missing_payment_fee | mart | Paid orders (completed or refunded) without a payment fee – look it up at the provider | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart

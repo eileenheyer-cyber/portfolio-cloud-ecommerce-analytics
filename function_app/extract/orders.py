@@ -5,7 +5,8 @@
 # Data Factory (pl_copy_woocommerce_to_raw) loads them into
 #   raw.woocommerce_orders       (including the billing data, customers are derived from it in staging)
 #   raw.woocommerce_order_items  (from the line_items of each order)
-#   raw.woocommerce_order_meta   (from the meta_data of each order, only the keys in META_KEYS)
+#   raw.woocommerce_order_meta   (from the meta_data of each order, only the keys in META_KEYS:
+#                                 order attribution and the payment provider's fee)
 # ============================================================
 
 import logging
@@ -25,7 +26,8 @@ FIELDS = (
     "line_items,meta_data"
 )
 
-# meta_data keys to keep (order attribution: where the buyer came from).
+# meta_data keys to keep (order attribution: where the buyer came from;
+# payment fee: what the payment provider charged for the order, BR-CST-13).
 # meta_data also holds payment tokens, card digits and plugin secrets,
 # so only these keys are saved to the lake (data minimization, like _fields).
 # _wc_order_attribution_user_agent is left out on purpose (browser fingerprint).
@@ -41,7 +43,11 @@ META_KEYS = [
     "_wc_order_attribution_session_count",
     "_wc_order_attribution_session_pages",
     "_wc_order_attribution_session_start_time",
+    "_paypal_fee",                  # PayPal Payments + old PayPal plugin
+    "_stripe_fee",                  # Stripe (Apple Pay, card)
+    "_wcpay_transaction_fee",       # WooPayments (card, Klarna)
 ]
+FEE_KEYS = ["_paypal_fee", "_stripe_fee", "_wcpay_transaction_fee"]
 
 
 def keep_attribution(meta_data):
@@ -56,6 +62,10 @@ def keep_attribution(meta_data):
             # (gclid, gbraid, srsltid) that are not needed for the analysis
             if entry["key"] == "_wc_order_attribution_session_entry":
                 entry["value"] = entry["value"].split("?")[0]
+
+            # Fees as text: ADF guesses the column type from the first values
+            if entry["key"] in FEE_KEYS:
+                entry["value"] = as_text(entry["value"])
 
             # Only the key and value (WooCommerce also sends an internal meta ID)
             kept.append({"key": entry["key"], "value": entry["value"]})

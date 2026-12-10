@@ -214,7 +214,7 @@ BEGIN
         CASE WHEN COALESCE(o.total_tax, 0) = 0 AND o.total > 0 AND o.billing_country IN ('DE', 'AT')
              THEN 1 ELSE 0 END AS is_vat_corrected,
 
-        m.source_type, m.utm_source, m.utm_medium, m.utm_campaign, m.device_type
+        m.source_type, m.utm_source, m.utm_medium, m.utm_campaign, m.device_type, m.payment_fee
     INTO #orders
     FROM staging.woocommerce_orders AS o
     LEFT JOIN #customers AS c
@@ -338,7 +338,7 @@ BEGIN
         (order_id, order_date_key, completed_date_key, customer_key, channel_key, campaign_key, status, is_sale,
          customer_order_number, source_type, utm_source, utm_medium, utm_campaign, device_type,
          payment_method, item_count, quantity, net_revenue, discount_net, shipping_charged,
-         tax_total, order_total, is_vat_corrected)
+         tax_total, order_total, is_vat_corrected, payment_fee)
     SELECT
         o.order_id,
         o.order_date_key,
@@ -367,7 +367,8 @@ BEGIN
              THEN COALESCE(o.total, 0) - COALESCE(l.net_revenue, 0) - sh.shipping_net
              ELSE COALESCE(o.total_tax, 0) END,
         COALESCE(o.total, 0),
-        o.is_vat_corrected
+        o.is_vat_corrected,
+        o.payment_fee                                           -- also kept on refunds (BR-CST-13)
     FROM #orders AS o
     LEFT JOIN lines AS l
         ON l.order_id = o.order_id

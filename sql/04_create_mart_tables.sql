@@ -244,6 +244,7 @@ BEGIN
         tax_total DECIMAL(10,2) NOT NULL,
         order_total DECIMAL(10,2) NOT NULL,    -- gross, as paid
         is_vat_corrected BIT NOT NULL,         -- 1 = booked without VAT by mistake, net recalculated (BR-ORD-07)
+        payment_fee DECIMAL(10,2) NULL,        -- charged by PayPal/Stripe/WooPayments, no VAT; NULL = not stored (BR-CST-13)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 

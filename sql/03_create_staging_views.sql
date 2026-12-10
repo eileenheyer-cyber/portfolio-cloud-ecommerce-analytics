@@ -264,7 +264,14 @@ SELECT
     CAST(MAX(CASE WHEN meta_key = '_wc_order_attribution_session_pages'  THEN NULLIF(meta_value, '') END) AS INT) AS session_pages,
 
     -- Start of the ordering session (text YYYY-MM-DD hh:mm:ss → DATETIME2)
-    CAST(MAX(CASE WHEN meta_key = '_wc_order_attribution_session_start_time' THEN NULLIF(meta_value, '') END) AS DATETIME2(0)) AS session_start_time
+    CAST(MAX(CASE WHEN meta_key = '_wc_order_attribution_session_start_time' THEN NULLIF(meta_value, '') END) AS DATETIME2(0)) AS session_start_time,
+
+    -- Fee of the payment provider in EUR, one key per plugin (text → number, '' → NULL)
+    CAST(COALESCE(
+        MAX(CASE WHEN meta_key = '_paypal_fee'            THEN NULLIF(meta_value, '') END),
+        MAX(CASE WHEN meta_key = '_stripe_fee'            THEN NULLIF(meta_value, '') END),
+        MAX(CASE WHEN meta_key = '_wcpay_transaction_fee' THEN NULLIF(meta_value, '') END)
+    ) AS DECIMAL(10,2)) AS payment_fee
 
 FROM raw.woocommerce_order_meta
 GROUP BY order_id;
