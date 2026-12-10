@@ -166,7 +166,7 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 ## mart.fact_order_items
 
 One row = one product line of an order, **in any status** (`is_sale` as in `fact_orders`).
-Source: `staging.woocommerce_order_items`.
+Source: `staging.woocommerce_order_items`; purchase price from `staging.woocommerce_variations` or `staging.woocommerce_products` (lookup only, no dimension of its own).
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
@@ -185,6 +185,8 @@ Source: `staging.woocommerce_order_items`.
 | net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | VAT of the line | 1.72 | – |
 | is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |
+| cogs_net | DECIMAL(10,2) | Purchase cost, net = cost per unit (variation, otherwise product, from WooCommerce) × quantity; empty = no cost entered or product deleted | 12.50 | BR-CST-01, BR-CST-02, BR-CST-03 |
+| gross_margin | DECIMAL(10,2) | Gross margin, net = net_revenue − cogs_net; empty when the cost is missing | 8.51 | BR-CST-06 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -257,7 +259,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (61 per night: 42 raw, 19 mart).
+One row = one check in one run (62 per night: 42 raw, 20 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -305,6 +307,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
+| missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart

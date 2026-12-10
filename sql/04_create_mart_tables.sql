@@ -283,6 +283,10 @@ BEGIN
         tax DECIMAL(10,2) NOT NULL,
         is_vat_corrected BIT NOT NULL,     -- as in fact_orders (BR-ORD-07)
 
+        -- Purchase cost and margin, net (NULL = no cost in WooCommerce, BR-CST-02/06)
+        cogs_net DECIMAL(10,2) NULL,       -- cost per unit × quantity (BR-CST-01/03)
+        gross_margin DECIMAL(10,2) NULL,   -- net_revenue − cogs_net
+
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );

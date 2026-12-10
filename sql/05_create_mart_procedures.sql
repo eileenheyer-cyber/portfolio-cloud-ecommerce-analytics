@@ -276,7 +276,8 @@ BEGIN
 
     -- ========================================================
     -- FACT_ORDER_ITEMS: net amounts (BR-ORD-03);
-    -- VAT-corrected orders: gross ÷ 1.19 (BR-ORD-07)
+    -- VAT-corrected orders: gross ÷ 1.19 (BR-ORD-07);
+    -- cost = variation cost, else product cost, else NULL (BR-CST-01/02/06)
     -- ========================================================
 
     TRUNCATE TABLE mart.fact_order_items;
@@ -284,7 +285,7 @@ BEGIN
     INSERT INTO mart.fact_order_items
         (item_id, order_id, order_date_key, customer_key, product_key, variation_id, item_name,
          is_sale, quantity, unit_price_net, revenue_before_discount, discount_net,
-         net_revenue, tax, is_vat_corrected)
+         net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
     SELECT
         i.item_id,
         i.order_id,
@@ -301,13 +302,20 @@ BEGIN
         a.net,
         CASE WHEN o.is_vat_corrected = 1 THEN COALESCE(i.total, 0) - a.net
              ELSE COALESCE(i.total_tax, 0) END,
-        o.is_vat_corrected
+        o.is_vat_corrected,
+        c.cogs,
+        a.net - c.cogs                                          -- NULL when the cost is missing
     FROM staging.woocommerce_order_items AS i
     JOIN #orders AS o
         ON o.order_id = i.order_id
+    LEFT JOIN staging.woocommerce_variations AS sv              -- cost lookup only, no dimension
+        ON sv.variation_id = i.variation_id
+    LEFT JOIN staging.woocommerce_products AS sp
+        ON sp.product_id = i.product_id
     CROSS APPLY (SELECT CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END AS factor) AS v
     CROSS APPLY (SELECT ROUND(COALESCE(i.subtotal, 0) / v.factor, 2) AS before_discount,
-                        ROUND(COALESCE(i.total, 0) / v.factor, 2)    AS net) AS a;
+                        ROUND(COALESCE(i.total, 0) / v.factor, 2)    AS net) AS a
+    CROSS APPLY (SELECT ROUND(COALESCE(sv.cost_net, sp.cost_net) * i.quantity, 2) AS cogs) AS c;
 
 
     -- ========================================================

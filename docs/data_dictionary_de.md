@@ -166,7 +166,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 ## mart.fact_order_items
 
 Eine Zeile = eine Produktposition einer Bestellung, **in jedem Status** (`is_sale` wie bei `fact_orders`).
-Quelle: `staging.woocommerce_order_items`.
+Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerce_variations` bzw. `staging.woocommerce_products` (nur Nachschlagen, keine eigene Dimension).
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
@@ -185,6 +185,8 @@ Quelle: `staging.woocommerce_order_items`.
 | net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | MwSt. der Position | 1.72 | – |
 | is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
+| cogs_net | DECIMAL(10,2) | Einkaufspreis netto = Einkaufspreis pro Stück (Variante, sonst Produkt, aus WooCommerce) × Menge; leer = kein Einkaufspreis gepflegt oder Produkt gelöscht | 12.50 | BR-CST-01, BR-CST-02, BR-CST-03 |
+| gross_margin | DECIMAL(10,2) | Rohertrag netto = net_revenue − cogs_net; leer, wenn der Einkaufspreis fehlt | 8.51 | BR-CST-06 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -257,7 +259,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (61 pro Nacht: 42 raw, 19 mart).
+Eine Zeile = eine Prüfung in einem Lauf (62 pro Nacht: 42 raw, 20 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -305,6 +307,7 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
+| missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
 Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen
