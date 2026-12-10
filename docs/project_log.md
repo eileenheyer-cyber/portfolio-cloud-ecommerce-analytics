@@ -1,7 +1,7 @@
 # Project Log
 
 Daily documentation of the work on the cloud e-commerce analytics pipeline
-(WooCommerce + GA4 + Search Console → Azure SQL → dbt → Power BI).
+(WooCommerce + GA4 + Search Console → Azure SQL (stored procedures, orchestrated by Data Factory) → Power BI).
 
 **How to use:** add a new entry at the top for every working day. Copy the template below
 and fill in only the sections that apply. Keep it short: what was done, what was decided
@@ -24,6 +24,61 @@ and why, what went wrong and how it was solved.
 **Open / next steps**
 - [ ]
 -->
+
+## 2026-12-09 – Night run checked; deleted products; mart stage 2: purchase cost and gross margin
+
+**Done**
+- **Night run** (03:00 UTC): `pl_daily_load` all 6 steps succeeded in about 6¾ min; 61 checks (42 raw, 19 mart), no
+  errors, 1 warning (3 lines of deleted products); 1 new order (40 → 41).
+- **Deleted products:** the 3 lines on `product_key` -1 are X'mas products deleted after the season (WooCommerce sends
+  `product_id` 0, 62.86 EUR net). `unknown_member` now only counts them, no warning (BR-PRD-04).
+- **Purchase prices found:** WooCommerce core field "Cost of goods (€)" (API `cost_of_goods_sold`) – 25 of 56 simple
+  products and all 26 variations (11 variable products) have a value; order-line `cogs_value` is empty on all 71 lines.
+- **Extract:** `products.py` reads the cost, new `variations.py` (variations of all variable products), costs sent as
+  text; Function App deployed.
+- **Raw:** `raw.woocommerce_variations`, `cost_of_goods_sold` (products), `cogs_value` (order lines);
+  `pl_copy_woocommerce_to_raw` now loads 7 tables (`copy_variations_json_to_sql`), published.
+- **Staging:** `cost_net` for products and variations (0 → NULL), new view `staging.woocommerce_variations`
+  (attribute names in one spelling), `cogs_value` on order lines.
+- **Mart:** `fact_order_items.cogs_net` (variation cost, otherwise product cost, × quantity) and `gross_margin`;
+  new check `missing_cost` → 62 checks (42 raw, 20 mart).
+- **First margin:** 29 sold lines with a cost – 1,018.64 EUR net revenue, 854.14 EUR cost, 164.50 EUR margin;
+  36 sold lines (1,098.35 EUR) still without a cost.
+- Docs: both data dictionaries; business rules BR-PRD-04, BR-CST-01/02/03/04/06 (private repo).
+
+**Decisions**
+- **Purchase price = WooCommerce COGS, net** (BR-CST-01) – variations have their own cost, sets have their own cost.
+- **Variations are a lookup only** – no `dim_variation`, no variation level in Power BI; the mart procedure reads the
+  cost from staging. Variations stay in the shop (two candles have different costs per variation).
+- **No estimated costs** (BR-CST-02/06) – no 50 % fallback, no `is_cost_estimated`, no cost in `dim_product`; a line
+  without a cost has no margin. All costs are entered in WooCommerce before the data reaches Power BI.
+- **Past orders use today's cost** (BR-CST-03) – there is no price history; `cogs_value` wins once new orders carry it.
+- **Negative and low margins are allowed** – Räucherkegel and Keramik-Löffel are clearance items, the Skulpturkerzen
+  are on a 50 % sale; no "cost higher than price" check.
+
+**Problems & solutions**
+- ADF mapping typed in the UI was stored as a column name (`$['$[\'cost_of_goods_sold\']…']`) → mapping rows and the
+  variations activity written in the pipeline JSON in Git, ADF reloaded from Git.
+- ADF guessed `Int64` from the first cost (0) and failed on 12.5 → the extract sends costs as text (`as_text`).
+- `cogs_value` empty on every line → ADF could not infer a type → explicit sink types on all new mapping rows.
+- Cost lookup planned in staging → against the staging rule (no joins) → moved to `mart.usp_load_mart`.
+- `sqlcmd` gone (session scratchpad cleared) → downloaded again.
+
+**Open / next steps**
+- [x] Check the night run
+- [x] Mart stage 2 start – purchase prices (COGS)
+- [ ] DHL invoice with returns (BR-CST-12) – moved to 2026-12-10
+
+**Tasks for 2026-12-10**
+1. [ ] **Check the night run** – first run with the new extract, pipeline and mart: all steps green, 26 rows in
+   `raw.woocommerce_variations`, 62 results in `dq.check_results`, `missing_cost` count.
+2. [ ] **Enter the missing purchase prices in WooCommerce** until `missing_cost` = 0 (biggest gaps: Duftwachs sets and
+   09/07/11, Sapor umbrellas, Kalenderkerzen, teapot Joséphine, Serenity, Geschenkset 04/05, X'mas diffuser).
+3. [ ] **DHL invoice with returns:** decide how return shipping is billed (BR-CST-12) before the DHL parser.
+4. [ ] **`cogs_value`:** on the first new order with a value, check whether it is per unit or per line, then use it
+   in the mart (BR-CST-03).
+
+**Later:** see 2026-12-08 (DHL parser, Power BI model, returns table, price snapshot) and the dashboard/agent plan.
 
 ## 2026-12-08 – Checks live in pl_daily_load; e-mail alert; mart stage 1b and 1c (conversion rate, ROAS)
 
@@ -78,10 +133,10 @@ and why, what went wrong and how it was solved.
 - [x] Conversion rate and ROAS (stage 1c)
 
 **Tasks for 2026-12-09**
-1. [ ] **Check the night run** – first scheduled run with checks and the new tables: all 6 steps green, 61 results in
+1. [x] **Check the night run** – first scheduled run with checks and the new tables: all 6 steps green, 61 results in
    `dq.check_results`, first real `row_count_drop` comparison, `fact_web_daily` / `fact_ad_spend_daily` filled
    with the new day, no alert e-mail.
-2. [ ] **Mart stage 2 start – purchase prices (COGS):** check where WooCommerce stores the cost per product, add it to
+2. [x] **Mart stage 2 start – purchase prices (COGS):** check where WooCommerce stores the cost per product, add it to
    the product extract, `dim_product.cost_net`, first gross margin per product and category (BR-CST-01).
 3. [ ] **DHL invoice with returns:** pick one monthly invoice that contains return labels → decide how return
    shipping is billed (BR-CST-12) before the DHL PDF → CSV parser is built.
