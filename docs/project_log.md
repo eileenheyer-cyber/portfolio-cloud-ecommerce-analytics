@@ -25,6 +25,16 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-10 – DHL shipping cost: monthly summary, returns included
+
+**Decisions**
+- **All DHL costs are shipping cost, return labels included** (BR-CST-12) – returns are not separated or matched to
+  orders; the planned returns table gets no `return_shipping_cost`.
+- **Monthly shipping summary instead of a cost per order** (BR-CST-08 postponed) – per month DHL cost, shipping
+  revenue from customers, shipping result, parcels and shipped orders; nothing estimated. A cost per order can be
+  added later (÷ shipped orders, not parcels).
+- **Parcels vs. orders check** (BR-CST-11) – warns only when there are fewer parcels than shipped orders.
+
 ## 2026-12-09 – Night run checked; deleted products; mart stage 2: purchase cost and gross margin
 
 **Done**
