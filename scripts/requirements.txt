@@ -1,0 +1,2 @@
+pypdf
+pycryptodome   # opens AES-encrypted DHL PDFs

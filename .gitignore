@@ -37,3 +37,7 @@ docs/business_rules.md
 
 # Source data exports (belong in the Data Lake, not in Git)
 ads-backfill/
+
+# Local scripts: own virtual environment, output files (DHL invoice lines)
+scripts/.venv/
+data/
