@@ -1,9 +1,10 @@
-# Datenwörterbuch – Mart und Datenqualität
+# Datenwörterbuch – Raw, Mart und Datenqualität
 
 🇬🇧 [English version](data_dictionary.md)
 
 Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1c: Verkäufe, Kanäle, Web-Traffic, Werbekosten; Versandkosten) und im Schema `dq`
-(Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)).
+(Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)). Vorab eine kurze Übersicht der Raw-Tabellen
+([Quellenübersicht](#raw-schicht--quellenübersicht)).
 
 - **Befüllung:** alle Tabellen werden jede Nacht von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
   Quelle sind die Staging-Views.
@@ -12,6 +13,38 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
 - **Beträge:** in EUR. „Netto“ = ohne Mehrwertsteuer.
 - **Regel:** verweist auf die Geschäftsregel (`BR-…`), aus der die Spalte folgt.
 - **Keine personenbezogenen Daten:** keine E-Mail-Adressen, Namen oder Adressen im Mart.
+
+---
+
+## Raw-Schicht – Quellenübersicht
+
+Die Raw-Tabellen enthalten die Daten so, wie die Quellen sie liefern (Spalten kommentiert in
+`sql/02_create_raw_tables.sql`). Jede Nacht wird jede Tabelle geleert und aus der neuesten Datei neu geladen (Full
+Refresh); die Staging-Views (`sql/03_create_staging_views.sql`) bereinigen sie. Diese Übersicht zeigt, woher jede
+Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur für den Mart beschrieben. Zeilen: Stand
+2026-12-11.
+
+| Raw-Tabelle | Quelle → Datei im Lake (`raw/…`) | Eine Zeile = | Schlüssel | Zeilen | Gut zu wissen |
+|---|---|---|---|---|---|
+| **WooCommerce** (REST-API, Function App) | | | | | |
+| woocommerce_orders | `woocommerce/orders_<Datum>.json` | eine Bestellung, jeder Status | order_id | 42 | **Personenbezogene Daten** (Name, E-Mail, Ort, PLZ der Rechnung) – nur in Raw und Staging, nicht im Mart (BR-PRV-01). Beträge als Text, `''` statt leer |
+| woocommerce_order_items | dieselbe Datei | eine Produktposition einer Bestellung | item_id | 74 | Beträge als Text; Einkaufspreis (`cogs_value`) bei älteren Bestellungen leer |
+| woocommerce_order_meta | dieselbe Datei | ein Meta-Eintrag einer Bestellung (Schlüssel + Wert) | order_id, meta_key | 281 | Nur ausgewählte Schlüssel: Bestellherkunft und Zahlungsgebühren; Staging macht daraus eine Zeile pro Bestellung. Bestellungen ohne Herkunft haben keine Zeilen (→ Unassigned) |
+| woocommerce_products | `woocommerce/products_<Datum>.json` | ein Produkt, auch Entwürfe | product_id | 67 | Namen mit HTML-Codes (`&amp;`); Preise als Text; Einkaufspreis 0 = nicht eingetragen |
+| woocommerce_product_categories | dieselbe Datei | eine Zuordnung Produkt → Kategorie | product_id, category_id | 175 | Ein Produkt kann in mehreren Kategorien sein |
+| woocommerce_variations | `woocommerce/variations_<Datum>.json` | eine Variante eines variablen Produkts | variation_id | 26 | Eigener Preis und Einkaufspreis pro Variante |
+| woocommerce_categories | `woocommerce/categories_<Datum>.json` | eine Kategorie (Haupt- und Unterkategorie) | category_id | 30 | Namen mit HTML-Codes; enthält die Labels Geschenke, Neuheiten, Uncategorized |
+| **GA4** (Data API, Function App) | | | | | |
+| ga4_daily_traffic | `ga4/daily_traffic_<Datum>.json` | ein Tag pro Kanal, Quelle, Medium, Kampagne | report_date + 4 Spalten | 503 | Datum als Text (`20261211`); GA4 ist immer etwa 2 Tage im Rückstand |
+| ga4_daily_events | `ga4/daily_events_<Datum>.json` | ein Tag pro Ereignis | report_date, event_name | 1.761 | wie oben |
+| ga4_landing_pages | `ga4/landing_pages_<Datum>.json` | ein Tag pro Einstiegsseite | report_date, landing_page | 1.062 | wie oben |
+| ga4_page_events | `ga4/page_events_<Datum>.json` | ein Tag pro Seite und Ereignis | report_date, page_path, event_name | 6.941 | Pfade mit und ohne Schrägstrich am Ende; Staging führt sie zusammen |
+| ga4_audience | `ga4/audience_<Datum>.json` | ein Tag pro Gerät und Land | report_date, device_category, country | 592 | wie oben |
+| ga4_google_ads_daily | `ga4/google_ads_daily_<Datum>.json` | ein Tag pro Google-Ads-Kampagne | report_date, campaign_id | 15 | Aus Google Ads in GA4 importiert (Verknüpfung); Kosten mit 6 Nachkommastellen; Kampagnen-ID als Text |
+| **Search Console** (API, Function App) | | | | | |
+| gsc_search_performance | `gsc/search_performance_<Datum>.json` | ein Tag pro Suchanfrage, Seite, Land, Gerät, Suchtyp | keiner | 23.226 | Manche Suchanfragen kommen doppelt in verschiedenen Unicode-Formen → kein Schlüssel möglich, Staging führt sie zusammen. Volle URLs, Staging macht Pfade daraus. Einige Tage Verzögerung |
+| **DHL** (Rechnungs-PDFs, von Hand) | | | | | |
+| dhl_parcels | PDFs auf dem Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (immer dieselbe Datei, monatlich) | ein Paket, eine Monatspauschale oder eine Nachbelastung | keiner | 41 | Vom Skript schon bereinigt; keine personenbezogenen Daten; `is_parcel` 0 = Pauschale oder Nachbelastung |
 
 ---
 
@@ -119,7 +152,7 @@ in `fact_order_items`). Die Hauptkategorie ist eine Spalte (Sternschema), keine 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
 | product_key | BIGINT | WooCommerce-Produkt-ID; -1 = gelöschtes Produkt | 987658 | BR-PRD-01, BR-PRD-04 |
-| product_name | NVARCHAR(255) | Produktname | Duftwachs 10 Su – Bergamotte und Mandarine | – |
+| product_name | NVARCHAR(255) | Kurzname für Berichte: Shop-Name bis zum ersten „ – “ (ohne Duftbeschreibung und Marke); würden zwei Produkte gleich heißen, behalten beide den vollen Namen ohne Marke | Duftwachs 10 Su | BR-PRD-05 |
 | brand | NVARCHAR(100) | Marke; leer nur beim gelöschten Produkt | Eleven People | – |
 | main_category | NVARCHAR(255) | Hauptkategorie: die mit den meisten Zuordnungen, Labels übersprungen, bei Gleichstand die kleinste ID; Ohne Kategorie = keine | Raumdüfte | BR-CAT-03 |
 | is_in_shop | BIT | 1 = veröffentlicht, Kunden können es sehen und kaufen; 0 = Entwurf oder gelöscht. Stand heute, als Filter (z. B. „Produkte im Shop ohne Verkauf“) | 1 | BR-PRD-02 |

@@ -133,17 +133,37 @@ BEGIN
             ROW_NUMBER() OVER (PARTITION BY product_id
                                ORDER BY assignments DESC, main_category_key) AS rn
         FROM main_counts
+    ),
+    names AS (                                          -- short name for reports (BR-PRD-05)
+        SELECT
+            product_id,
+            CASE WHEN CHARINDEX(N' – ', name) > 0                     -- text before the first " – "
+                 THEN LEFT(name, CHARINDEX(N' – ', name) - 1)
+                 ELSE name END AS short_name,
+            CASE WHEN brand IS NOT NULL AND name LIKE N'% – ' + brand -- full name without the brand at the end
+                 THEN LEFT(name, LEN(name) - LEN(N' – ' + brand))
+                 ELSE name END AS name_without_brand
+        FROM staging.woocommerce_products
+    ),
+    names_unique AS (                                   -- two products with the same short name keep the longer one
+        SELECT
+            product_id,
+            CASE WHEN COUNT(*) OVER (PARTITION BY short_name) > 1
+                 THEN name_without_brand ELSE short_name END AS product_name
+        FROM names
     )
     INSERT INTO mart.dim_product
         (product_key, product_name, brand, main_category, is_in_shop, created_date)
     SELECT
         p.product_id,
-        p.name,
+        n.product_name,
         p.brand,
         COALESCE(mp.main_category, N'Ohne Kategorie'),
         CASE WHEN p.status = 'publish' THEN 1 ELSE 0 END,
         CAST(p.date_created AS DATE)
     FROM staging.woocommerce_products AS p
+    JOIN names_unique AS n
+        ON n.product_id = p.product_id
     LEFT JOIN main_pick AS mp
         ON mp.product_id = p.product_id
        AND mp.rn = 1;

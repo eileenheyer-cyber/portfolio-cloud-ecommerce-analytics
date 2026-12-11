@@ -1,9 +1,10 @@
-# Data Dictionary – Mart and Data Quality
+# Data Dictionary – Raw, Mart and Data Quality
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
 Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, channels, web traffic, ad cost; shipping cost) and in the `dq`
-schema (results of the data quality checks, [below](#schema-dq--data-quality)).
+schema (results of the data quality checks, [below](#schema-dq--data-quality)). First, a short overview of the raw
+tables ([source overview](#raw-layer--source-overview)).
 
 - **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views.
 - **Key -1:** "unknown" (e.g. a deleted product, an order without an e-mail). This way every fact row finds a partner
@@ -12,6 +13,37 @@ schema (results of the data quality checks, [below](#schema-dq--data-quality)).
 - **Rule:** points to the business rule (`BR-…`) the column follows.
 - **No personal data:** no e-mail addresses, names or addresses in the mart.
 - **German values:** month and day names, `Ohne Kategorie`, `Gelöschtes Produkt` and `unbekannt` are stored in German.
+
+---
+
+## Raw layer – source overview
+
+The raw tables hold the data as the sources deliver it (columns commented in `sql/02_create_raw_tables.sql`). Every
+night each table is emptied and reloaded from the latest file (full refresh); the staging views
+(`sql/03_create_staging_views.sql`) clean them. This overview says where each table comes from and what to know about
+it – the columns themselves are described for the mart only. Rows: as of 2026-12-11.
+
+| Raw table | Source → file in the lake (`raw/…`) | One row = | Key | Rows | Things to know |
+|---|---|---|---|---|---|
+| **WooCommerce** (REST API, Function App) | | | | | |
+| woocommerce_orders | `woocommerce/orders_<date>.json` | one order, any status | order_id | 42 | **Personal data** (billing name, e-mail, city, postcode) – only in raw and staging, not in the mart (BR-PRV-01). Amounts as text, `''` instead of empty |
+| woocommerce_order_items | same file | one product line of an order | item_id | 74 | Amounts as text; purchase price (`cogs_value`) empty on older orders |
+| woocommerce_order_meta | same file | one meta entry of an order (key + value) | order_id, meta_key | 281 | Selected keys only: order attribution and payment fees; staging turns them into one row per order. Orders without attribution have no rows (→ Unassigned) |
+| woocommerce_products | `woocommerce/products_<date>.json` | one product, drafts included | product_id | 67 | Names with HTML codes (`&amp;`); prices as text; purchase price 0 = not filled in |
+| woocommerce_product_categories | same file | one assignment product → category | product_id, category_id | 175 | A product can be in several categories |
+| woocommerce_variations | `woocommerce/variations_<date>.json` | one variation of a variable product | variation_id | 26 | Own price and purchase price per variation |
+| woocommerce_categories | `woocommerce/categories_<date>.json` | one category (main and sub) | category_id | 30 | Names with HTML codes; includes the labels Geschenke, Neuheiten, Uncategorized |
+| **GA4** (Data API, Function App) | | | | | |
+| ga4_daily_traffic | `ga4/daily_traffic_<date>.json` | one day per channel, source, medium, campaign | report_date + 4 columns | 503 | Date as text (`20261211`); GA4 is always about 2 days behind |
+| ga4_daily_events | `ga4/daily_events_<date>.json` | one day per event | report_date, event_name | 1,761 | as above |
+| ga4_landing_pages | `ga4/landing_pages_<date>.json` | one day per landing page | report_date, landing_page | 1,062 | as above |
+| ga4_page_events | `ga4/page_events_<date>.json` | one day per page and event | report_date, page_path, event_name | 6,941 | Paths with and without a trailing slash; staging merges them |
+| ga4_audience | `ga4/audience_<date>.json` | one day per device and country | report_date, device_category, country | 592 | as above |
+| ga4_google_ads_daily | `ga4/google_ads_daily_<date>.json` | one day per Google Ads campaign | report_date, campaign_id | 15 | Imported from Google Ads into GA4 (link); cost with 6 decimals; campaign ID as text |
+| **Search Console** (API, Function App) | | | | | |
+| gsc_search_performance | `gsc/search_performance_<date>.json` | one day per query, page, country, device, search type | none | 23,226 | Some queries come twice in different Unicode forms → no key possible, staging merges them. Full URLs, staging turns them into paths. A few days delay |
+| **DHL** (invoice PDFs, by hand) | | | | | |
+| dhl_parcels | PDFs on the Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (always the same file, monthly) | one parcel, monthly flat fee or late charge | none | 41 | Already cleaned by the script; no personal data; `is_parcel` 0 = flat fee or late charge |
 
 ---
 
@@ -116,7 +148,7 @@ analysis: prices and stock are not here because they only show today's state (th
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
 | product_key | BIGINT | WooCommerce product ID; -1 = deleted product | 987658 | BR-PRD-01, BR-PRD-04 |
-| product_name | NVARCHAR(255) | Product name | Duftwachs 10 Su – Bergamotte und Mandarine | – |
+| product_name | NVARCHAR(255) | Short name for reports: shop name up to the first " – " (without scent description and brand); if two products would get the same name, both keep the full name without the brand | Duftwachs 10 Su | BR-PRD-05 |
 | brand | NVARCHAR(100) | Brand; empty only on the deleted product | Eleven People | – |
 | main_category | NVARCHAR(255) | Main category: the one with the most assignments, labels skipped, lowest ID on a tie; Ohne Kategorie = none | Raumdüfte | BR-CAT-03 |
 | is_in_shop | BIT | 1 = published, customers can see and buy it; 0 = draft or deleted. Today's state, used as a filter (e.g. "products in the shop without sales") | 1 | BR-PRD-02 |
