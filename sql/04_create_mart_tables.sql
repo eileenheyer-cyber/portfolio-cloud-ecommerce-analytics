@@ -171,18 +171,13 @@ BEGIN
     CREATE TABLE mart.dim_customer (
 
         customer_key INT PRIMARY KEY,      -- 1, 2, 3 ... by first order (BR-CUS-02)
-        customer_number NVARCHAR(10) NOT NULL,  -- display: K00001
 
         has_account BIT NOT NULL,          -- BR-CUS-03
         country CHAR(2) NULL,              -- billing country of the latest order
 
-        -- First and latest completed order (NULL = never bought)
-        first_order_date_key INT NULL,
-        last_order_date_key INT NULL,
-
-        -- Purchase behaviour (completed orders only)
-        order_count INT NOT NULL,                  -- number of sales
-        is_repeat_customer BIT NOT NULL,           -- 1 = more than one sale
+        -- Purchase behaviour (completed orders only; counts and last purchase are measures in Power BI)
+        first_purchase_date DATE NULL,             -- first sale, basis for cohorts; NULL = never bought
+        is_repeat_customer BIT NOT NULL,           -- 1 = more than one sale (today's state)
         acquisition_channel NVARCHAR(50) NULL,     -- channel of the first sale
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()

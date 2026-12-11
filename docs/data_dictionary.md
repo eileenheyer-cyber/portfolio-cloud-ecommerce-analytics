@@ -160,18 +160,16 @@ analysis: prices and stock are not here because they only show today's state (th
 ## mart.dim_customer
 
 One row = one customer. A customer is one billing e-mail address; the e-mail itself is not in the mart.
-Source: `staging.woocommerce_orders`.
+Source: `staging.woocommerce_orders`. Only attributes for filtering and grouping: number of purchases and last purchase
+are measures in Power BI (from `fact_orders`), because they depend on the period looked at.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
 | customer_key | INT | Customer number as a number, assigned by first order (1 = oldest customer); -1 = unknown. Used for joins. | 4 | BR-CUS-01, BR-CUS-02 |
-| customer_number | NVARCHAR(10) | Customer number for display; "unbekannt" for -1 | K00004 | BR-CUS-02 |
 | has_account | BIT | 1 = has a shop account, 0 = guest orders only | 0 | BR-CUS-03 |
 | country | CHAR(2) | Billing country of the latest order (ISO code) | DE | BR-PRV-01 |
-| first_order_date_key | INT | Date of the first sale (completed order); empty = never bought | 20251219 | BR-ORD-02 |
-| last_order_date_key | INT | Date of the latest sale; empty = never bought | 20261104 | BR-ORD-02 |
-| order_count | INT | Number of sales (completed orders) | 2 | BR-ORD-02 |
-| is_repeat_customer | BIT | 1 = more than one sale | 1 | – |
+| first_purchase_date | DATE | Day of the first purchase (completed order), basis for cohorts; empty = never bought | 2025-12-19 | BR-ORD-02 |
+| is_repeat_customer | BIT | 1 = more than one purchase (today's state) | 1 | – |
 | acquisition_channel | NVARCHAR(50) | Channel of the first sale (name from `dim_channel`); empty = never bought | Unassigned | BR-MKT-07 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 

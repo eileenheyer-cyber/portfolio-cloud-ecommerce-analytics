@@ -252,17 +252,12 @@ BEGIN
         WHERE is_sale = 1
     )
     INSERT INTO mart.dim_customer
-        (customer_key, customer_number, has_account, country, first_order_date_key, last_order_date_key,
-         order_count, is_repeat_customer, acquisition_channel)
+        (customer_key, has_account, country, first_purchase_date, is_repeat_customer, acquisition_channel)
     SELECT
         o.customer_key,
-        CASE WHEN o.customer_key = -1 THEN N'unbekannt'
-             ELSE 'K' + FORMAT(o.customer_key, '00000') END,  -- K00001
         MAX(CASE WHEN o.customer_id IS NOT NULL THEN 1 ELSE 0 END),
         MAX(l.billing_country),
-        MIN(CASE WHEN o.is_sale = 1 THEN o.order_date_key END),
-        MAX(CASE WHEN o.is_sale = 1 THEN o.order_date_key END),
-        SUM(o.is_sale),
+        MIN(CASE WHEN o.is_sale = 1 THEN CAST(o.date_created AS DATE) END),
         CASE WHEN SUM(o.is_sale) > 1 THEN 1 ELSE 0 END,
         MAX(ch.channel)
     FROM #orders AS o
@@ -277,8 +272,8 @@ BEGIN
     GROUP BY o.customer_key;
 
     IF NOT EXISTS (SELECT 1 FROM mart.dim_customer WHERE customer_key = -1)
-        INSERT INTO mart.dim_customer (customer_key, customer_number, has_account, order_count, is_repeat_customer)
-        VALUES (-1, N'unbekannt', 0, 0, 0);                    -- unknown member
+        INSERT INTO mart.dim_customer (customer_key, has_account, is_repeat_customer)
+        VALUES (-1, 0, 0);                                     -- unknown member
 
 
     -- ========================================================

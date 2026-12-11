@@ -164,18 +164,16 @@ in `fact_order_items`). Die Hauptkategorie ist eine Spalte (Sternschema), keine 
 ## mart.dim_customer
 
 Eine Zeile = ein Kunde. Ein Kunde ist eine Rechnungs-E-Mail-Adresse; die E-Mail selbst steht nicht im Mart.
-Quelle: `staging.woocommerce_orders`.
+Quelle: `staging.woocommerce_orders`. Nur Merkmale zum Filtern und Gruppieren: Anzahl Käufe und letzter Kauf sind
+Measures in Power BI (aus `fact_orders`), weil sie vom betrachteten Zeitraum abhängen.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
 | customer_key | INT | Kundennummer als Zahl, vergeben nach der ersten Bestellung (1 = ältester Kunde); -1 = unbekannt. Für Verknüpfungen. | 4 | BR-CUS-01, BR-CUS-02 |
-| customer_number | NVARCHAR(10) | Kundennummer zur Anzeige; „unbekannt“ bei -1 | K00004 | BR-CUS-02 |
 | has_account | BIT | 1 = hat ein Kundenkonto im Shop, 0 = nur Gastbestellungen | 0 | BR-CUS-03 |
 | country | CHAR(2) | Rechnungsland der letzten Bestellung (ISO-Code) | DE | BR-PRV-01 |
-| first_order_date_key | INT | Datum des ersten Verkaufs (abgeschlossene Bestellung); leer = noch nie gekauft | 20251219 | BR-ORD-02 |
-| last_order_date_key | INT | Datum des letzten Verkaufs; leer = noch nie gekauft | 20261104 | BR-ORD-02 |
-| order_count | INT | Anzahl Verkäufe (abgeschlossene Bestellungen) | 2 | BR-ORD-02 |
-| is_repeat_customer | BIT | 1 = mehr als ein Verkauf | 1 | – |
+| first_purchase_date | DATE | Tag des ersten Kaufs (abgeschlossene Bestellung), Grundlage für Kohorten; leer = noch nie gekauft | 2025-12-19 | BR-ORD-02 |
+| is_repeat_customer | BIT | 1 = mehr als ein Kauf (Stand heute) | 1 | – |
 | acquisition_channel | NVARCHAR(50) | Kanal des ersten Verkaufs (Name aus `dim_channel`); leer = noch nie gekauft | Unassigned | BR-MKT-07 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
