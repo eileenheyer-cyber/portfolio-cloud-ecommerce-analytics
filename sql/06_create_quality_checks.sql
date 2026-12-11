@@ -342,6 +342,15 @@ BEGIN
         FROM mart.fact_orders
         WHERE status IN ('completed', 'refunded') AND order_total > 0 AND payment_fee IS NULL;
 
+        -- Shipping: fewer DHL parcels than orders in the latest invoiced month (BR-CST-11)
+        INSERT INTO #results
+        SELECT 'parcels_vs_orders', 'mart.fact_shipping_monthly', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'latest invoiced month with fewer DHL parcels than orders (order missing on the invoice?)'
+        FROM mart.fact_shipping_monthly
+        WHERE month_key = (SELECT MAX(month_key) FROM mart.fact_shipping_monthly WHERE dhl_cost_net IS NOT NULL)
+          AND parcels < shipped_orders;
+
         INSERT INTO #results
         SELECT 'unknown_member', 'mart.fact_orders.customer_key', 'warning',
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'orders with customer_key -1'

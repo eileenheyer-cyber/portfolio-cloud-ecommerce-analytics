@@ -349,7 +349,37 @@ BEGIN
 END;
 
 
--- Check: ten mart tables should be listed
+-- ============================================================
+-- MART.FACT_SHIPPING_MONTHLY
+-- One row represents one month: DHL cost vs. shipping paid by
+-- customers (BR-CST-08); orders by order month
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_shipping_monthly', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_shipping_monthly (
+
+        month_key INT NOT NULL,                     -- first day of the month, e.g. 20261101 (refers to dim_date)
+
+        parcels INT NOT NULL,                       -- DHL parcels by drop-off month
+        dhl_cost_net DECIMAL(10,2) NULL,            -- all DHL costs incl. flat fee; NULL = no invoice yet (BR-CST-10)
+        dhl_vat DECIMAL(10,2) NULL,                 -- sum rounded to cents (BR-CST-15)
+
+        shipped_orders INT NOT NULL,                -- sales by order month
+        shipping_revenue_net DECIMAL(10,2) NOT NULL,-- shipping paid by customers, net
+        shipping_result DECIMAL(10,2) NULL,         -- revenue - DHL cost; NULL = no invoice yet
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_shipping_monthly PRIMARY KEY (month_key)
+
+    );
+
+END;
+
+
+-- Check: eleven mart tables should be listed
 SELECT name
 FROM sys.tables
 WHERE schema_id = SCHEMA_ID('mart')

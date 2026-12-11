@@ -419,6 +419,44 @@ BEGIN
     GROUP BY CAST(CONVERT(CHAR(8), report_date, 112) AS INT), COALESCE(campaign_id, -1);
 
 
+    -- ========================================================
+    -- FACT_SHIPPING_MONTHLY: DHL cost by drop-off month vs.
+    -- shipping revenue by order month (BR-CST-08/09/10)
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_shipping_monthly;
+
+    WITH dhl AS (                                       -- DHL per drop-off month
+        SELECT YEAR(dropoff_date) * 10000 + MONTH(dropoff_date) * 100 + 1 AS month_key,
+               SUM(CAST(is_parcel AS INT)) AS parcels,
+               SUM(net_amount) AS dhl_cost_net,
+               ROUND(SUM(vat_amount), 2) AS dhl_vat
+        FROM staging.dhl_parcels
+        GROUP BY YEAR(dropoff_date) * 10000 + MONTH(dropoff_date) * 100 + 1
+    ),
+    orders AS (                                         -- sales per order month
+        SELECT order_date_key / 100 * 100 + 1 AS month_key,
+               COUNT(*) AS shipped_orders,
+               SUM(shipping_charged) AS shipping_revenue_net
+        FROM mart.fact_orders
+        WHERE is_sale = 1
+        GROUP BY order_date_key / 100 * 100 + 1
+    )
+    INSERT INTO mart.fact_shipping_monthly
+        (month_key, parcels, dhl_cost_net, dhl_vat, shipped_orders, shipping_revenue_net, shipping_result)
+    SELECT
+        COALESCE(d.month_key, o.month_key),
+        COALESCE(d.parcels, 0),
+        d.dhl_cost_net,                                 -- NULL when no invoice yet
+        d.dhl_vat,
+        COALESCE(o.shipped_orders, 0),
+        COALESCE(o.shipping_revenue_net, 0),
+        COALESCE(o.shipping_revenue_net, 0) - d.dhl_cost_net   -- NULL when no invoice yet
+    FROM dhl AS d
+    FULL JOIN orders AS o
+        ON o.month_key = d.month_key;
+
+
     COMMIT TRANSACTION;
 
 END;
@@ -440,7 +478,8 @@ UNION ALL SELECT 'dim_customer', COUNT(*) FROM mart.dim_customer
 UNION ALL SELECT 'fact_orders', COUNT(*) FROM mart.fact_orders
 UNION ALL SELECT 'fact_order_items', COUNT(*) FROM mart.fact_order_items
 UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
-UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily;
+UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily
+UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly;
 
 -- Check: net revenue of completed orders
 SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue
