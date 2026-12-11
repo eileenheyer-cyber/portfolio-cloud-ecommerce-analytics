@@ -25,6 +25,22 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-11 – Night run checked
+
+**Done**
+- **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 5¾ min (WooCommerce, GA4, GSC copies all green);
+  63 checks (42 raw, 21 mart), no errors, 2 warnings: `missing_payment_fee` = 2 (Mollie order, Klarna order) and
+  `missing_cost` = 29 sold lines without purchase price; `unknown_member` counts the 3 deleted-product lines.
+
+**Problems & solutions**
+- `sqlcmd` gone again (scratchpad cleared) → downloaded again; this Mac needs the Intel build (`darwin-amd64`),
+  the ARM build fails with *bad CPU type*.
+- First query after the pause failed with error 40613 → retry worked.
+
+**Open / next steps**
+- [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
+- [ ] DHL step 2, DHL step 3, missing purchase prices (see tasks for 2026-12-11 below)
+
 ## 2026-12-10 – DHL invoice parser with VAT; payment fee per order
 
 **Done**
@@ -73,7 +89,7 @@ and why, what went wrong and how it was solved.
 - [ ] Check the night run – moved to 2026-12-11
 
 **Tasks for 2026-12-11**
-1. [ ] **Check the night run:** all steps green, 63 results in `dq.check_results`, `missing_payment_fee` = 2 (Mollie
+1. [x] **Check the night run:** all steps green, 63 results in `dq.check_results`, `missing_payment_fee` = 2 (Mollie
    order, one Klarna order – look up the fees at the providers).
 2. [ ] **DHL step 2:** upload the CSV with VAT, `raw.dhl_invoice_lines`, ADF CSV dataset, `pl_copy_dhl_to_raw`, step in
    `pl_daily_load` (Claude writes SQL + JSON in Git; refresh from Git, Debug and Publish in ADF Studio).
