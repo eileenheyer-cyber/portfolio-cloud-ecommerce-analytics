@@ -2,7 +2,7 @@
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
-Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, channels, web traffic, ad cost) and in the `dq`
+Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, channels, web traffic, ad cost; shipping cost) and in the `dq`
 schema (results of the data quality checks, [below](#schema-dq--data-quality)).
 
 - **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views.
@@ -232,6 +232,27 @@ orders via *Cross-network* without a campaign ID are missing.
 
 ---
 
+## mart.fact_shipping_monthly
+
+One row = one month: DHL cost compared with the shipping paid by customers. Sources: `staging.dhl_parcels` (DHL
+invoices, one row per parcel, flat fee or late charge) and `mart.fact_orders`. Nothing is estimated; there is no cost
+per order yet (BR-CST-08).
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| month_key | INT | First day of the month (refers to `dim_date`) | 20261101 | – |
+| parcels | INT | DHL parcels by drop-off month, return labels included | 9 | BR-CST-09, BR-CST-12 |
+| dhl_cost_net | DECIMAL(10,2) | All DHL costs of the month, net: parcels with surcharges, monthly flat fee, late charges; empty = no invoice yet | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
+| dhl_vat | DECIMAL(10,2) | VAT on the DHL costs, sum rounded to cents | 11.67 | BR-CST-15 |
+| shipped_orders | INT | Sales (`is_sale = 1`) by order month | 8 | BR-CST-08 |
+| shipping_revenue_net | DECIMAL(10,2) | Shipping paid by customers, net (sum of `shipping_charged`) | 34.72 | BR-CST-08 |
+| shipping_result | DECIMAL(10,2) | Shipping result = shipping_revenue_net − dhl_cost_net; empty = no invoice yet | -26.68 | BR-CST-08 |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, because every month is rounded on its own.
+
+---
+
 ## Relationships (for Power BI)
 
 | From (many) | To (one) |
@@ -248,6 +269,7 @@ orders via *Cross-network* without a campaign ID are missing.
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
+| fact_shipping_monthly.month_key | dim_date.date_key |
 
 ---
 
@@ -310,7 +332,8 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
 | missing_payment_fee | mart | Paid orders (completed or refunded) without a payment fee – look it up at the provider | warning | 0 |
+| parcels_vs_orders | mart | Latest month with a DHL invoice: fewer parcels than orders (order missing on the invoice?); older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
-Not checked because primary keys already prevent it: duplicate or empty keys in 12 of 13 raw tables and in all mart
+Not checked because primary keys already prevent it: duplicate or empty keys in 13 of 15 raw tables and in all mart
 tables.

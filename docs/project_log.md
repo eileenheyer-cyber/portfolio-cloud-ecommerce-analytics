@@ -25,7 +25,7 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
-## 2026-12-11 – Night run checked; DHL parcels in raw, loaded by Data Factory
+## 2026-12-11 – Night run checked; DHL parcels in raw; monthly shipping summary in the mart
 
 **Done**
 - **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 5¾ min (WooCommerce, GA4, GSC copies all green);
@@ -39,7 +39,13 @@ and why, what went wrong and how it was solved.
 - **Raw:** `raw.dhl_parcels` (no primary key, full refresh). **Data Factory:** `ds_csv_lake` (generic CSV dataset),
   `pl_copy_dhl_to_raw` (DELETE, then copy), step `run_dhl` in `pl_daily_load` after GSC; debug run green (41 rows),
   published.
-- Business rules: BR-CST-05 (private repo).
+- **Staging:** `staging.dhl_parcels` (1:1, only `TRIM` – the parser already cleans the PDF text).
+- **Mart:** `mart.fact_shipping_monthly`, one row per month: DHL parcels, cost and VAT by drop-off month, sales and
+  shipping paid by customers by order month, shipping result; 14 months. New check `parcels_vs_orders` → 64 checks
+  (42 raw, 22 mart), all ok.
+- **First result:** 12.2025–11.2026 customers paid 91.80 EUR shipping, DHL cost 280.96 EUR → −189.16 EUR; every
+  invoiced month is negative, the flat fee (7.95 EUR/month) is about a third of the DHL cost.
+- Docs: both data dictionaries; business rules BR-CST-05/08/10/11 (private repo).
 
 **Decisions**
 - **One row per parcel instead of one row per invoice line** (BR-CST-05) – one invoice line per row made no sense
@@ -49,6 +55,10 @@ and why, what went wrong and how it was solved.
 - **Late charge = own row** (e.g. *Sperrgut* 21.00 EUR, billed on the next invoice) – adding it to its parcel would
   mix two invoices; the monthly sum is right either way (month = drop-off date, BR-CST-09).
 - **One table for parcels, flat fees and late charges** – one CSV, one copy step; `is_parcel` tells them apart.
+- **Orders by order month, not completed month** (BR-CST-08) – the completion date was set by hand until 2026-12-08
+  (on average 22 days later); by order month parcels and orders line up.
+- **`parcels_vs_orders` checks only the latest invoiced month** (BR-CST-11) – 12.2025, 05.2026 and 06.2026 have fewer
+  parcels than orders for a known reason.
 
 **Problems & solutions**
 - `sqlcmd` gone again (scratchpad cleared) → downloaded again; this Mac needs the Intel build (`darwin-amd64`),
@@ -61,7 +71,9 @@ and why, what went wrong and how it was solved.
 **Open / next steps**
 - [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
 - [ ] Check tonight's run: `run_dhl` green, 41 rows in `raw.dhl_parcels`
-- [ ] DHL step 3: staging view, monthly shipping summary in the mart, check BR-CST-11; data dictionaries
+- [ ] Power BI: `fact_shipping_monthly.month_key` → `dim_date.date_key`
+- [ ] Raw checks (empty table, freshness, row count drop) do not cover `raw.dhl_parcels` and
+  `raw.woocommerce_variations` yet
 - [ ] Missing purchase prices (see tasks for 2026-12-11 below)
 
 ## 2026-12-10 – DHL invoice parser with VAT; payment fee per order
@@ -116,7 +128,7 @@ and why, what went wrong and how it was solved.
    order, one Klarna order – look up the fees at the providers).
 2. [x] **DHL step 2:** upload the CSV with VAT, `raw.dhl_invoice_lines`, ADF CSV dataset, `pl_copy_dhl_to_raw`, step in
    `pl_daily_load` (Claude writes SQL + JSON in Git; refresh from Git, Debug and Publish in ADF Studio).
-3. [ ] **DHL step 3:** staging view, monthly shipping summary in the mart, check BR-CST-11.
+3. [x] **DHL step 3:** staging view, monthly shipping summary in the mart, check BR-CST-11.
 4. [ ] Still open from 2026-12-09: enter missing purchase prices in WooCommerce; `cogs_value` per unit or per line.
 
 ## 2026-12-09 – Night run checked; deleted products; mart stage 2: purchase cost and gross margin

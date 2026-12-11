@@ -2,7 +2,7 @@
 
 🇬🇧 [English version](data_dictionary.md)
 
-Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1c: Verkäufe, Kanäle, Web-Traffic, Werbekosten) und im Schema `dq`
+Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1c: Verkäufe, Kanäle, Web-Traffic, Werbekosten; Versandkosten) und im Schema `dq`
 (Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)).
 
 - **Befüllung:** alle Tabellen werden jede Nacht von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
@@ -232,6 +232,27 @@ Bestellungen über *Cross-network* ohne Kampagnen-ID fehlen.
 
 ---
 
+## mart.fact_shipping_monthly
+
+Eine Zeile = ein Monat: DHL-Kosten gegenüber dem Versand, den die Kunden bezahlt haben. Quellen: `staging.dhl_parcels`
+(DHL-Rechnungen, eine Zeile pro Paket, Pauschale oder Nachbelastung) und `mart.fact_orders`. Es wird nichts geschätzt;
+Kosten pro Bestellung gibt es noch nicht (BR-CST-08).
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| month_key | INT | Erster Tag des Monats (Verweis auf `dim_date`) | 20261101 | – |
+| parcels | INT | DHL-Pakete nach Einlieferungsmonat, Retourenlabels eingeschlossen | 9 | BR-CST-09, BR-CST-12 |
+| dhl_cost_net | DECIMAL(10,2) | Alle DHL-Kosten des Monats, netto: Pakete mit Zuschlägen, Monatspauschale, Nachbelastungen; leer = noch keine Rechnung | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
+| dhl_vat | DECIMAL(10,2) | MwSt. auf die DHL-Kosten, Summe auf Cent gerundet | 11.67 | BR-CST-15 |
+| shipped_orders | INT | Verkäufe (`is_sale = 1`) nach Bestellmonat | 8 | BR-CST-08 |
+| shipping_revenue_net | DECIMAL(10,2) | Versand, den die Kunden bezahlt haben, netto (Summe `shipping_charged`) | 34.72 | BR-CST-08 |
+| shipping_result | DECIMAL(10,2) | Versandergebnis = shipping_revenue_net − dhl_cost_net; leer = noch keine Rechnung | -26.68 | BR-CST-08 |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweichen, weil jeder Monat für sich gerundet wird.
+
+---
+
 ## Beziehungen (für Power BI)
 
 | Von (viele) | Nach (eins) |
@@ -248,6 +269,7 @@ Bestellungen über *Cross-network* ohne Kampagnen-ID fehlen.
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
+| fact_shipping_monthly.month_key | dim_date.date_key |
 
 ---
 
@@ -310,7 +332,8 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
 | missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |
 | missing_payment_fee | mart | Bezahlte Bestellungen (abgeschlossen oder erstattet) ohne Zahlungsgebühr – beim Anbieter nachsehen | warning | 0 |
+| parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: weniger Pakete als Bestellungen (Bestellung fehlt auf der Rechnung?); ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
-Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 12 von 13 Raw-Tabellen
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 13 von 15 Raw-Tabellen
 und in allen Mart-Tabellen.
