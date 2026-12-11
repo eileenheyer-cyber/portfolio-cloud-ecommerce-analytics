@@ -170,13 +170,13 @@ def to_parcels(rows):
     parcels, group, group_key = [], [], None
     for r in rows:
         if r[4].startswith("Monatspauschale"):              # flat fee: own row, not a parcel
-            parcels.append([r[0], r[2], r[4], 0, r[7], r[11]])
+            parcels.append([r[0], r[2], r[4], False, r[7], r[11]])
         elif r[8]:                                          # parcel line: quantity 2 -> 2 rows
-            group = [[r[0], r[2], r[4], 1, r[6], round(r[6] * r[10], 4)] for _ in range(r[5])]
+            group = [[r[0], r[2], r[4], True, r[6], round(r[6] * r[10], 4)] for _ in range(r[5])]
             group_key = (r[2], r[3])                        # drop-off date + ICR of these parcels
             parcels += group
         elif (r[2], r[3]) != group_key:                     # late charge, parcel on an earlier invoice: own row
-            parcels.append([r[0], r[2], r[4], 0, r[7], r[11]])
+            parcels.append([r[0], r[2], r[4], False, r[7], r[11]])
         else:                                               # surcharge: add to each parcel above
             if r[5] != len(group):
                 raise ValueError(f"{r[0]}: '{r[4]}' quantity {r[5]} != {len(group)} parcels")
