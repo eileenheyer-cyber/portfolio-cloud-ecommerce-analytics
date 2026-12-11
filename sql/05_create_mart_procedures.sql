@@ -359,7 +359,7 @@ BEGIN
         o.device_type,
         CASE                                                        -- readable payment method (BR-ORD-08)
             WHEN o.payment_method IN ('ppcp', 'wpg_paypal_checkout', 'mollie_wc_gateway_paypal') THEN N'PayPal'
-            WHEN o.payment_method = 'woocommerce_payments'        THEN N'Card'
+            WHEN o.payment_method = 'woocommerce_payments'        THEN N'Karte'
             WHEN o.payment_method = 'woocommerce_payments_klarna' THEN N'Klarna'
             WHEN o.payment_method = 'stripe_applepay'             THEN N'Apple Pay'
             ELSE o.payment_method                                   -- new code: kept, check warns

@@ -15,6 +15,10 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
 - **Namen und Werte:** Spaltennamen klein und mit Unterstrich auf Englisch (`net_revenue`). Kürzel bleiben wie von der
   Quelle geliefert (`completed`, `organic`); Bezeichnungen für Leser werden normal geschrieben (PayPal, Organic Search);
   Namen aus dem Shop (Produkte, Marken, Kategorien) werden nie verändert.
+- **Sprache der Bezeichnungen:** Deutsch, wie der Shop – Produkt- und Kategorienamen, Monats- und Tagesnamen, die
+  Unbekannt-Zeilen (`Ohne Kategorie`, `Gelöschtes Produkt`, `Keine Kampagne`) und die Zahlungsart `Karte`. Ausnahme:
+  GA4-Kanalnamen bleiben Englisch (Organic Search, Unassigned), der Branchenstandard, den auch GA4 selbst zeigt.
+  Markennamen (PayPal, Klarna, Apple Pay) werden nicht übersetzt.
 - **Keine personenbezogenen Daten:** keine E-Mail-Adressen, Namen oder Adressen im Mart.
 
 ---
@@ -202,7 +206,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | utm_source | NVARCHAR(255) | UTM-Quelle | mailpoet | – |
 | utm_campaign | NVARCHAR(255) | UTM-Kampagne | | – |
 | device_type | NVARCHAR(50) | Gerät: Desktop, Mobile, Tablet | Mobile | – |
-| payment_method | NVARCHAR(100) | Zahlungsart, lesbar: PayPal, Card, Klarna, Apple Pay; ein neues Plugin-Kürzel bleibt stehen und die Prüfung `unmapped_payment_method` warnt | PayPal | BR-ORD-08 |
+| payment_method | NVARCHAR(100) | Zahlungsart, lesbar: PayPal, Karte, Klarna, Apple Pay; ein neues Plugin-Kürzel bleibt stehen und die Prüfung `unmapped_payment_method` warnt | PayPal | BR-ORD-08 |
 | item_count | INT | Anzahl Positionen (Zeilen) der Bestellung | 2 | – |
 | quantity | INT | Anzahl Artikel (Stück) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto**: ohne MwSt., ohne Versand, nach Rabatt (Summe der Positionen) | 53.78 | BR-ORD-03 |

@@ -271,7 +271,7 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
                'orders with a payment method code that has no readable name'
         FROM mart.fact_orders
-        WHERE payment_method NOT IN (N'PayPal', N'Card', N'Klarna', N'Apple Pay');
+        WHERE payment_method NOT IN (N'PayPal', N'Karte', N'Klarna', N'Apple Pay');
 
         -- Orders without VAT that the correction rule did not cover (BR-ORD-07)
         INSERT INTO #results

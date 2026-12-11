@@ -15,7 +15,10 @@ tables ([source overview](#raw-layer--source-overview)).
   delivers them (`completed`, `organic`); labels for readers are written normally (PayPal, Organic Search); names from
   the shop (products, brands, categories) are never changed.
 - **No personal data:** no e-mail addresses, names or addresses in the mart.
-- **German values:** month and day names, `Ohne Kategorie`, `Gelöschtes Produkt` and `unbekannt` are stored in German.
+- **Language of labels:** German, like the shop – product and category names, month and day names, the unknown
+  members (`Ohne Kategorie`, `Gelöschtes Produkt`, `Keine Kampagne`) and the payment method `Karte`. Exception: GA4
+  channel names stay English (Organic Search, Unassigned), the industry standard used in GA4 itself. Brand names
+  (PayPal, Klarna, Apple Pay) are not translated.
 
 ---
 
@@ -198,7 +201,7 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | utm_source | NVARCHAR(255) | UTM source | mailpoet | – |
 | utm_campaign | NVARCHAR(255) | UTM campaign | | – |
 | device_type | NVARCHAR(50) | Device: Desktop, Mobile, Tablet | Mobile | – |
-| payment_method | NVARCHAR(100) | Payment method, readable: PayPal, Card, Klarna, Apple Pay; a new plugin code stays as it is and the check `unmapped_payment_method` warns | PayPal | BR-ORD-08 |
+| payment_method | NVARCHAR(100) | Payment method, readable: PayPal, Karte, Klarna, Apple Pay; a new plugin code stays as it is and the check `unmapped_payment_method` warns | PayPal | BR-ORD-08 |
 | item_count | INT | Number of lines in the order | 2 | – |
 | quantity | INT | Number of items (pieces) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Net revenue**: without VAT, without shipping, after discount (sum of the lines) | 53.78 | BR-ORD-03 |
