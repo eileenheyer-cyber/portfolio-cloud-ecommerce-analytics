@@ -17,6 +17,7 @@
 -- DROP (children first)
 -- ============================================================
 
+DROP TABLE IF EXISTS mart.fact_shipping_monthly;
 DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
 DROP TABLE IF EXISTS mart.fact_web_daily;
 DROP TABLE IF EXISTS mart.fact_order_items;
@@ -120,8 +121,7 @@ BEGIN
         main_category_key BIGINT NOT NULL,
         main_category NVARCHAR(255) NOT NULL,
         subcategory NVARCHAR(255) NULL,    -- NULL for a main category
-
-        is_label BIT NOT NULL,             -- Geschenke, Neuheiten, Uncategorized (BR-CAT-02)
+                                           -- labels (Geschenke, Neuheiten, Uncategorized) are not loaded (BR-CAT-02)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 

@@ -90,7 +90,8 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 ## mart.dim_category
 
 One row = one product category. The two-level category tree is flattened (main category and subcategory in one row).
-Source: `staging.woocommerce_categories`.
+Product types only: the labels Geschenke (with its 7 subcategories), Neuheiten and Uncategorized are not loaded
+(BR-CAT-02). 21 rows: 7 main and 13 subcategories plus -1. Source: `staging.woocommerce_categories`.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
@@ -100,7 +101,6 @@ Source: `staging.woocommerce_categories`.
 | main_category_key | BIGINT | ID of the main category (its own ID for a main category) | 74 | BR-CAT-01 |
 | main_category | NVARCHAR(255) | Name of the main category | Leuchten | BR-CAT-01 |
 | subcategory | NVARCHAR(255) | Name of the subcategory; empty for a main category | Tischelampen | BR-CAT-01 |
-| is_label | BIT | 1 = label (Geschenke, Neuheiten, Uncategorized), 0 = product type. Labels are skipped when choosing a product's main category. | 0 | BR-CAT-02 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
