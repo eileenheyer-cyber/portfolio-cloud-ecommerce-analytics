@@ -92,6 +92,8 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 One row = one product category. The two-level category tree is flattened (main category and subcategory in one row).
 Product types only: the labels Geschenke (with its 7 subcategories), Neuheiten and Uncategorized are not loaded
 (BR-CAT-02). 21 rows: 7 main and 13 subcategories plus -1. Source: `staging.woocommerce_categories`.
+**Not linked in Power BI:** products carry their main category as a column (`dim_product.main_category`); this table
+is kept for future facts at category level (e.g. targets or category page views per category).
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
@@ -107,25 +109,18 @@ Product types only: the labels Geschenke (with its 7 subcategories), Neuheiten a
 
 ## mart.dim_product
 
-One row = one WooCommerce product, drafts included. Source: `staging.woocommerce_products`.
+One row = one WooCommerce product, drafts included. Source: `staging.woocommerce_products`. Only attributes for
+analysis: prices and stock are not here because they only show today's state (the prices paid are in
+`fact_order_items`). The main category is a column (star schema), not a link to `dim_category`.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
 | product_key | BIGINT | WooCommerce product ID; -1 = deleted product | 987658 | BR-PRD-01, BR-PRD-04 |
 | product_name | NVARCHAR(255) | Product name | Duftwachs 10 Su – Bergamotte und Mandarine | – |
-| slug | NVARCHAR(255) | Part of the product URL; links to GA4 and Search Console | lufterfrischer-su-eleven-people | – |
-| product_type | NVARCHAR(50) | `simple` = simple product, `variable` = product with variations (e.g. sizes) | simple | – |
-| status | NVARCHAR(50) | WooCommerce status: `publish`, `draft`, … | publish | – |
-| is_published | BIT | 1 = visible in the shop, 0 = draft or unknown | 1 | BR-PRD-02 |
-| sku | NVARCHAR(100) | Article number; not every product has one | EP-WB-10 | BR-PRD-01 |
-| brand | NVARCHAR(100) | Brand | | – |
-| main_category_key | BIGINT | ID of the main category (refers to `dim_category.category_key`); -1 = no category | 156 | BR-CAT-03 |
-| main_category | NVARCHAR(255) | Main category: the one with the most assignments, labels skipped, lowest ID on a tie | Raumdüfte | BR-CAT-03 |
-| price | DECIMAL(10,2) | Current price, gross; for variable products the "from" price | 12.00 | BR-PRD-03 |
-| regular_price | DECIMAL(10,2) | Regular price, gross; empty for variable products | 12.00 | BR-PRD-03 |
-| sale_price | DECIMAL(10,2) | Sale price, gross; empty = not on sale | | BR-PRD-03 |
-| stock_quantity | INT | Stock; empty for variable products | 1 | – |
-| date_created | DATETIME2 | When the product was created (shop time) | | – |
+| brand | NVARCHAR(100) | Brand; empty only on the deleted product | Eleven People | – |
+| main_category | NVARCHAR(255) | Main category: the one with the most assignments, labels skipped, lowest ID on a tie; Ohne Kategorie = none | Raumdüfte | BR-CAT-03 |
+| is_in_shop | BIT | 1 = published, customers can see and buy it; 0 = draft or deleted. Today's state, used as a filter (e.g. "products in the shop without sales") | 1 | BR-PRD-02 |
+| created_date | DATE | Day the product was created in WooCommerce (can be before it went live) | 2025-11-25 | – |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -286,7 +281,6 @@ The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, becaus
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
-| dim_product.main_category_key | dim_category.category_key |
 | fact_web_daily.date_key | dim_date.date_key |
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |

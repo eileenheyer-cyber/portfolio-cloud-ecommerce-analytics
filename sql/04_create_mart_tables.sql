@@ -144,24 +144,13 @@ BEGIN
 
         -- Product information
         product_name NVARCHAR(255) NOT NULL,
-        slug NVARCHAR(255) NULL,           -- links to GA4 and Search Console
-        product_type NVARCHAR(50) NULL,    -- simple, variable, ...
-        status NVARCHAR(50) NULL,
-        is_published BIT NOT NULL,         -- BR-PRD-02
-        sku NVARCHAR(100) NULL,
         brand NVARCHAR(100) NULL,
+        main_category NVARCHAR(255) NOT NULL,  -- star schema: category as a column, no link to dim_category (BR-CAT-03)
 
-        -- Main category (BR-CAT-03)
-        main_category_key BIGINT NOT NULL,
-        main_category NVARCHAR(255) NOT NULL,
+        -- Status today, as a filter (BR-PRD-02)
+        is_in_shop BIT NOT NULL,           -- 1 = published, customers can see and buy it
 
-        -- Current prices, gross (variable products: "from" price, BR-PRD-03)
-        price DECIMAL(10,2) NULL,
-        regular_price DECIMAL(10,2) NULL,
-        sale_price DECIMAL(10,2) NULL,
-
-        stock_quantity INT NULL,
-        date_created DATETIME2 NULL,
+        created_date DATE NULL,            -- created in WooCommerce (can be before it went live)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 

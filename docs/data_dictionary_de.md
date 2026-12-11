@@ -95,6 +95,8 @@ Eine Zeile = eine Produktkategorie. Der zweistufige Kategoriebaum ist flach gema
 einer Zeile). Nur Produktarten: die Labels Geschenke (mit ihren 7 Unterkategorien), Neuheiten und Uncategorized
 werden nicht geladen (BR-CAT-02). 21 Zeilen: 7 Haupt- und 13 Unterkategorien plus -1. Quelle:
 `staging.woocommerce_categories`.
+**In Power BI nicht verbunden:** Produkte tragen ihre Hauptkategorie als Spalte (`dim_product.main_category`); die
+Tabelle bleibt für künftige Fakten auf Kategorieebene (z. B. Ziele oder Aufrufe von Kategorieseiten pro Kategorie).
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
@@ -110,25 +112,18 @@ werden nicht geladen (BR-CAT-02). 21 Zeilen: 7 Haupt- und 13 Unterkategorien plu
 
 ## mart.dim_product
 
-Eine Zeile = ein WooCommerce-Produkt, auch Entwürfe. Quelle: `staging.woocommerce_products`.
+Eine Zeile = ein WooCommerce-Produkt, auch Entwürfe. Quelle: `staging.woocommerce_products`. Nur Merkmale für die
+Analyse: Preise und Lagerbestand stehen nicht hier, weil sie nur den heutigen Stand zeigen (die bezahlten Preise stehen
+in `fact_order_items`). Die Hauptkategorie ist eine Spalte (Sternschema), keine Verbindung zu `dim_category`.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
 | product_key | BIGINT | WooCommerce-Produkt-ID; -1 = gelöschtes Produkt | 987658 | BR-PRD-01, BR-PRD-04 |
 | product_name | NVARCHAR(255) | Produktname | Duftwachs 10 Su – Bergamotte und Mandarine | – |
-| slug | NVARCHAR(255) | Teil der Produkt-URL; verbindet mit GA4 und Search Console | lufterfrischer-su-eleven-people | – |
-| product_type | NVARCHAR(50) | `simple` = einfaches Produkt, `variable` = Produkt mit Varianten (z. B. Größen) | simple | – |
-| status | NVARCHAR(50) | WooCommerce-Status: `publish`, `draft`, … | publish | – |
-| is_published | BIT | 1 = im Shop sichtbar, 0 = Entwurf oder unbekannt | 1 | BR-PRD-02 |
-| sku | NVARCHAR(100) | Artikelnummer; nicht bei jedem Produkt vorhanden | EP-WB-10 | BR-PRD-01 |
-| brand | NVARCHAR(100) | Marke | | – |
-| main_category_key | BIGINT | ID der Hauptkategorie (Verweis auf `dim_category.category_key`); -1 = ohne Kategorie | 156 | BR-CAT-03 |
-| main_category | NVARCHAR(255) | Hauptkategorie: die mit den meisten Zuordnungen, Labels übersprungen, bei Gleichstand die kleinste ID | Raumdüfte | BR-CAT-03 |
-| price | DECIMAL(10,2) | Aktueller Preis, brutto; bei variablen Produkten der „ab“-Preis | 12.00 | BR-PRD-03 |
-| regular_price | DECIMAL(10,2) | Normalpreis, brutto; leer bei variablen Produkten | 12.00 | BR-PRD-03 |
-| sale_price | DECIMAL(10,2) | Angebotspreis, brutto; leer = kein Angebot | | BR-PRD-03 |
-| stock_quantity | INT | Lagerbestand; leer bei variablen Produkten | 1 | – |
-| date_created | DATETIME2 | Anlagedatum des Produkts (Shop-Zeit) | | – |
+| brand | NVARCHAR(100) | Marke; leer nur beim gelöschten Produkt | Eleven People | – |
+| main_category | NVARCHAR(255) | Hauptkategorie: die mit den meisten Zuordnungen, Labels übersprungen, bei Gleichstand die kleinste ID; Ohne Kategorie = keine | Raumdüfte | BR-CAT-03 |
+| is_in_shop | BIT | 1 = veröffentlicht, Kunden können es sehen und kaufen; 0 = Entwurf oder gelöscht. Stand heute, als Filter (z. B. „Produkte im Shop ohne Verkauf“) | 1 | BR-PRD-02 |
+| created_date | DATE | Tag, an dem das Produkt in WooCommerce angelegt wurde (kann vor der Veröffentlichung liegen) | 2025-11-25 | – |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -289,7 +284,6 @@ Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweiche
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
-| dim_product.main_category_key | dim_category.category_key |
 | fact_web_daily.date_key | dim_date.date_key |
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |

@@ -73,7 +73,7 @@ SELECT
     product_id,
 
     -- Product information
-    name,
+    TRIM(REPLACE(name, '&amp;', '&')) AS name,   -- HTML unescaped, like the category names
     slug,                          -- part of the product URL, links to GA4 and Search Console
     type,
     status,

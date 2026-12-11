@@ -135,33 +135,22 @@ BEGIN
         FROM main_counts
     )
     INSERT INTO mart.dim_product
-        (product_key, product_name, slug, product_type, status, is_published, sku, brand,
-         main_category_key, main_category, price, regular_price, sale_price,
-         stock_quantity, date_created)
+        (product_key, product_name, brand, main_category, is_in_shop, created_date)
     SELECT
         p.product_id,
         p.name,
-        p.slug,
-        p.type,
-        p.status,
-        CASE WHEN p.status = 'publish' THEN 1 ELSE 0 END,
-        p.sku,
         p.brand,
-        COALESCE(mp.main_category_key, -1),
         COALESCE(mp.main_category, N'Ohne Kategorie'),
-        p.price,
-        p.regular_price,
-        p.sale_price,
-        p.stock_quantity,
-        p.date_created
+        CASE WHEN p.status = 'publish' THEN 1 ELSE 0 END,
+        CAST(p.date_created AS DATE)
     FROM staging.woocommerce_products AS p
     LEFT JOIN main_pick AS mp
         ON mp.product_id = p.product_id
        AND mp.rn = 1;
 
     INSERT INTO mart.dim_product                               -- unknown member (BR-PRD-04)
-        (product_key, product_name, is_published, main_category_key, main_category)
-    VALUES (-1, N'Gelöschtes Produkt', 0, -1, N'Ohne Kategorie');
+        (product_key, product_name, main_category, is_in_shop)
+    VALUES (-1, N'Gelöschtes Produkt', N'Ohne Kategorie', 0);
 
 
     -- ========================================================
