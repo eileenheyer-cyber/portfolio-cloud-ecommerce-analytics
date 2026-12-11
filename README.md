@@ -146,7 +146,7 @@ Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten)
 | `dim_campaign` | eine Google-Ads-Kampagne | Kampagnen-ID |
 | `dim_category` | eine Kategorie (Haupt- und Unterkategorie flach) | WooCommerce-ID |
 | `dim_product` | ein Produkt, mit Hauptkategorie | WooCommerce-ID |
-| `dim_customer` | ein Kunde (= eine Rechnungs-E-Mail), angezeigt als K00001 … | fortlaufende Nummer |
+| `dim_customer` | ein Kunde (= eine Rechnungs-E-Mail), nummeriert 1, 2, 3 … nach der ersten Bestellung | fortlaufende Nummer |
 | `fact_orders` | eine Bestellung (alle Status, `is_sale` markiert Verkäufe) | Bestellnummer |
 | `fact_order_items` | eine Bestellposition | Positions-ID |
 | `fact_web_daily` | ein Tag pro Kanal (GA4-Besuche) | Tag + Kanal |

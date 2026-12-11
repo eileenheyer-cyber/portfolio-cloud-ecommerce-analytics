@@ -145,7 +145,7 @@ Star schema in Azure SQL, stage 1 (sales, channels, web traffic, ad cost):
 | `dim_campaign` | one Google Ads campaign | campaign ID |
 | `dim_category` | one category (main and subcategory flattened) | WooCommerce ID |
 | `dim_product` | one product, with its main category | WooCommerce ID |
-| `dim_customer` | one customer (= one billing e-mail), shown as K00001 … | sequential number |
+| `dim_customer` | one customer (= one billing e-mail), numbered 1, 2, 3 … by first order | sequential number |
 | `fact_orders` | one order (all statuses, `is_sale` marks sales) | order number |
 | `fact_order_items` | one order line | line item ID |
 | `fact_web_daily` | one day per channel (GA4 sessions) | day + channel |
