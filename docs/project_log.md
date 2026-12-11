@@ -25,7 +25,7 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
-## 2026-12-11 – Night run checked; DHL parcels in raw; monthly shipping summary in the mart
+## 2026-12-11 – Night run checked; DHL parcels in raw; monthly shipping summary; mart review
 
 **Done**
 - **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 5¾ min (WooCommerce, GA4, GSC copies all green);
@@ -46,6 +46,22 @@ and why, what went wrong and how it was solved.
 - **First result:** 12.2025–11.2026 customers paid 91.80 EUR shipping, DHL cost 280.96 EUR → −189.16 EUR; every
   invoiced month is negative, the flat fee (7.95 EUR/month) is about a third of the DHL cost.
 - Docs: both data dictionaries; business rules BR-CST-05/08/10/11 (private repo).
+- **Mart review, one table at a time** (afternoon):
+  - `dim_channel`: meaning and examples of every GA4 channel and how orders get their channel, in both data
+    dictionaries.
+  - `dim_category`: labels (*Geschenke*, *Neuheiten*, *Uncategorized*) not loaded, `is_label` dropped → 21 rows
+    (7 main categories + unknown member, 13 subcategories).
+  - `dim_product`: down to 7 columns (key, `product_name`, `brand`, `main_category`, `is_in_shop`, `created_date`,
+    `loaded_at`); short product names for reports without brand and description (BR-PRD-05, 68 unique names);
+    `&amp;` in names fixed in staging.
+  - `dim_customer`: down to 7 columns; `first_purchase_date` as DATE; `customer_number` dropped.
+  - `fact_orders`: `source_type` and `utm_medium` dropped; `payment_method` readable (PayPal, Karte, Klarna,
+    Apple Pay; BR-ORD-08) with new check `unmapped_payment_method`; `utm_campaign` renamed to `email_campaign`
+    (newsletter name, Email channel only).
+  - Data dictionaries: raw layer source overview (15 raw tables), naming rule and language rule for labels.
+  - `docs/daily_run_guide.md` updated (DHL step, checks, e-mail alert, monthly DHL routine).
+  - All changes run in Azure; every review step compared before/after: same rows and values, 40 sales,
+    2,244.56 EUR net; 65 checks: 63 ok + the 2 known warnings.
 
 **Decisions**
 - **One row per parcel instead of one row per invoice line** (BR-CST-05) – one invoice line per row made no sense
@@ -59,6 +75,16 @@ and why, what went wrong and how it was solved.
   (on average 22 days later); by order month parcels and orders line up.
 - **`parcels_vs_orders` checks only the latest invoiced month** (BR-CST-11) – 12.2025, 05.2026 and 06.2026 have fewer
   parcels than orders for a known reason.
+- **Dimensions hold filter attributes only** – prices, stock, order counts and last purchase change over time and
+  are measures from the facts, not columns in a dimension.
+- **`main_category` stays a column in `dim_product`; `dim_category` is not linked in Power BI** – a second
+  relationship from product to category would be a snowflake; one product has one main category, so a column is
+  simpler and faster in the model.
+- **Naming:** column names lower snake_case English; codes as the source delivers them; shop names never changed;
+  labels in German like the shop (`Ohne Kategorie`, `Gelöschtes Produkt`, `Keine Kampagne`, `Karte`), GA4 channel
+  names in English (industry standard), brand names not translated.
+- **`email_campaign` instead of `utm_campaign`** – for Paid Search the column only repeated `campaign_key`
+  (`google_cpc` or the campaign ID); the newsletter name is the only new information.
 
 **Problems & solutions**
 - `sqlcmd` gone again (scratchpad cleared) → downloaded again; this Mac needs the Intel build (`darwin-amd64`),
@@ -67,6 +93,8 @@ and why, what went wrong and how it was solved.
 - Parser stopped on invoice 1297041079: *Sperrgut* without a parcel above it (late charge) → own row.
 - Debug run failed: *'1' of type String cannot be converted to type bit* → parser writes `True`/`False`.
 - New pipeline not shown on the ADF home page (only recently opened items) → Author view, Refresh.
+- Tables shown in the review without their keys, and with calculated columns that are not in the table → always
+  show the key and mark calculated columns.
 
 **Open / next steps**
 - [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
@@ -75,6 +103,9 @@ and why, what went wrong and how it was solved.
 - [ ] Raw checks (empty table, freshness, row count drop) do not cover `raw.dhl_parcels` and
   `raw.woocommerce_variations` yet
 - [ ] Missing purchase prices (see tasks for 2026-12-11 below)
+- [ ] `TRIM` for UTM values in staging (newsletter name ends with a space: *…LUANDLA ! *)
+- [ ] Continue the mart review: `fact_order_items`, `fact_web_daily`, `fact_ad_spend_daily`, `fact_shipping_monthly`
+- [ ] WooCommerce clean-up: spelling *Tischelampen*, empty categories, SKUs, vague product names
 
 ## 2026-12-10 – DHL invoice parser with VAT; payment fee per order
 
