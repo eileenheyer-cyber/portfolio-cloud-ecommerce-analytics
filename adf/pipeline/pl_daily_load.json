@@ -87,12 +87,36 @@
 				}
 			},
 			{
+				"name": "run_dhl",
+				"description": "Loads the DHL parcels (CSV written on the Mac by scripts/dhl_invoices.py) from the lake into the raw table. Runs only if GSC succeeded.",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "run_gsc",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_copy_dhl_to_raw",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
 				"name": "check_raw",
 				"description": "Data quality checks on raw and staging (empty tables, freshness, row count drop, duplicates). Fails on an error-level check, so the mart is not reloaded and keeps the previous state. Results in dq.check_results.",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "run_gsc",
+						"activity": "run_dhl",
 						"dependencyConditions": [
 							"Succeeded"
 						]

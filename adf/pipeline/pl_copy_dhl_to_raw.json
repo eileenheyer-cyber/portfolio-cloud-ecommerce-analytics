@@ -1,0 +1,118 @@
+{
+	"name": "pl_copy_dhl_to_raw",
+	"properties": {
+		"description": "Loads DHL parcels from the Data Lake (raw/dhl/dhl_parcels.csv) into raw.dhl_parcels. Full refresh: deletes all rows, then copies the CSV written on the Mac by scripts/dhl_invoices.py. One row per parcel, flat fee or late charge.",
+		"activities": [
+			{
+				"name": "copy_dhl_parcels_csv_to_sql",
+				"description": "CSV from the lake → raw.dhl_parcels (full refresh via pre-copy DELETE)",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:30:00",
+					"retry": 2,
+					"retryIntervalInSeconds": 60,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.dhl_parcels",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "invoice_number"
+								},
+								"sink": {
+									"name": "invoice_number"
+								}
+							},
+							{
+								"source": {
+									"name": "dropoff_date"
+								},
+								"sink": {
+									"name": "dropoff_date"
+								}
+							},
+							{
+								"source": {
+									"name": "product"
+								},
+								"sink": {
+									"name": "product"
+								}
+							},
+							{
+								"source": {
+									"name": "is_parcel"
+								},
+								"sink": {
+									"name": "is_parcel"
+								}
+							},
+							{
+								"source": {
+									"name": "net_amount"
+								},
+								"sink": {
+									"name": "net_amount"
+								}
+							},
+							{
+								"source": {
+									"name": "vat_amount"
+								},
+								"sink": {
+									"name": "vat_amount"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_csv_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "dhl",
+							"file_name": "dhl_parcels.csv"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "dhl_parcels"
+						}
+					}
+				]
+			}
+		],
+		"annotations": []
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

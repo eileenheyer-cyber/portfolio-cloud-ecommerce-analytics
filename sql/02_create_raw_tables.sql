@@ -617,7 +617,7 @@ BEGIN
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
         -- No primary key: two identical parcels on one day give identical rows;
-        -- the CSV is reloaded in full on every run (TRUNCATE before copy)
+        -- the CSV is reloaded in full on every run (DELETE before copy)
 
     );
 
