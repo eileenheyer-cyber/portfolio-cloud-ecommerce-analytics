@@ -38,18 +38,42 @@ Eine Zeile = ein Kalendertag, vom 01.01.2025 bis zum Ende des nächsten Jahres.
 
 ## mart.dim_channel
 
-Eine Zeile = ein Marketingkanal. Namen wie die Standard-Kanalgruppen von GA4, damit Bestellungen und GA4-Besuche pro
-Kanal verglichen werden können. Feste Liste, im Ladeprozess angelegt.
+Eine Zeile = ein Marketingkanal. Namen wie die Standard-Kanalgruppen von GA4, damit Bestellungen (WooCommerce) und
+Besuche (GA4) pro Kanal verglichen werden können. Feste Liste mit 10 Zeilen, im Ladeprozess angelegt.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
-| channel_key | INT | Feste Nummer; -1 = Unassigned (keine Zuordnung, z. B. Cookies abgelehnt) | 2 | BR-MKT-07 |
-| channel | NVARCHAR(50) | Kanalname wie in GA4: Direct, Organic Search, Paid Search, Email, Referral, Organic Social, Cross-network, Organic Shopping, AI Assistant, Unassigned | Organic Search | BR-MKT-07 |
-| is_paid | BIT | 1 = bezahlte Werbung (Paid Search, Cross-network) | 0 | – |
+| channel_key | INT | Feste Nummer; -1 = Unassigned | 2 | BR-MKT-07 |
+| channel | NVARCHAR(50) | Kanalname wie in GA4 (siehe unten) | Organic Search | BR-MKT-07 |
+| is_paid | BIT | 1 = bezahlte Werbung | 0 | – |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
-**Zuordnung einer Bestellung:** `typein` → Direct · `organic` → Organic Search · utm_medium `cpc`/`ppc` → Paid Search ·
-utm_medium `email` → Email · `referral` → Referral · alles andere → Unassigned.
+**Die Kanäle**
+
+| Key | Kanal | Bedeutung | Beispiel | Bestellungen | Besuche |
+|---|---|---|---|---|---|
+| -1 | Unassigned | **Herkunft unbekannt**: WooCommerce oder GA4 hat nicht gespeichert, woher der Kunde kam (z. B. Cookies abgelehnt). Kein echter Kanal. | – | ✓ | ✓ |
+| 1 | Direct | Adresse eingetippt, Lesezeichen oder Link ohne Herkunft | luandla.de eingetippt | ✓ | ✓ |
+| 2 | Organic Search | Unbezahltes Ergebnis in einer Suchmaschine | Google-Suche | ✓ | ✓ |
+| 3 | Paid Search | Bezahlte Suchanzeige | Google-Ads-Suchkampagne | ✓ | ✓ |
+| 4 | Email | Link in einer E-Mail | MailPoet-Newsletter | ✓ | ✓ |
+| 5 | Referral | Link auf einer anderen Website (nicht Suche, Social, Anzeige oder E-Mail) | Blogbeitrag, Geschenkeführer, Partnershop | ✓ | ✓ |
+| 6 | Organic Social | Unbezahlter Beitrag in einem sozialen Netzwerk | Instagram, Pinterest | – | ✓ |
+| 7 | Cross-network | Google-Ads-Kampagne über mehrere Netzwerke (Performance Max) | PMax-Kampagne | – | ✓ |
+| 8 | Organic Shopping | Kostenloser Produkteintrag in Google Shopping | Google-Shopping-Tab | – | ✓ |
+| 9 | AI Assistant | Link aus einem KI-Chat | ChatGPT, Perplexity | – | ✓ |
+
+**Zuordnung einer Bestellung** (aus der WooCommerce-Bestellherkunft): `typein` → Direct · `organic` → Organic Search ·
+utm_medium `cpc`/`ppc` → Paid Search · utm_medium `email` → Email · `referral` → Referral · keine Herkunft oder alles
+andere → Unassigned.
+
+**Grenzen**
+- **Bestellungen erreichen nur 6 der 10 Kanäle.** Eine Bestellung über Instagram, Google Shopping oder einen KI-Chat
+  landet auf Unassigned, während GA4 den Besuch richtig zählt. Bisher betrifft das 0 Verkäufe.
+- **Cross-network-Bestellungen** haben keine Kampagnen-ID und landen auf einem anderen Kanal (siehe ROAS unter
+  `fact_ad_spend_daily`).
+- **Unassigned-Bestellungen** (13 von 40 Verkäufen, Stand 2026-12-11) haben gar keine Herkunft und lassen sich
+  nachträglich nicht korrigieren.
 
 ---
 

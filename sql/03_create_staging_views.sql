@@ -513,3 +513,38 @@ GROUP BY
     g.device,
     g.search_type;
 GO
+
+
+-- ############################################################
+-- DHL
+-- ############################################################
+
+
+-- ============================================================
+-- STAGING.DHL_PARCELS
+-- One row represents one parcel, one monthly flat fee
+-- or one late charge from the DHL invoices
+-- (already cleaned by scripts/dhl_invoices.py on the Mac)
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.dhl_parcels AS
+SELECT
+
+    -- Invoice the parcel was billed on
+    invoice_number,
+
+    -- Day the parcel was handed to DHL; flat fee: invoice date
+    dropoff_date,
+
+    -- DHL product
+    TRIM(product) AS product,
+
+    -- 1 = parcel, 0 = flat fee or late charge
+    is_parcel,
+
+    -- Cost in EUR, net and VAT (4 decimals, rounded only in sums)
+    net_amount,
+    vat_amount
+
+FROM raw.dhl_parcels;
+GO

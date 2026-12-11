@@ -38,18 +38,40 @@ One row = one calendar day, from 2025-01-01 to the end of next year.
 
 ## mart.dim_channel
 
-One row = one marketing channel. Named like GA4's default channel groups, so orders and GA4 visits can be compared
-per channel. A fixed list, created by the load procedure.
+One row = one marketing channel. Named like GA4's default channel groups, so orders (WooCommerce) and visits (GA4)
+can be compared per channel. A fixed list of 10 rows, created by the load procedure.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
-| channel_key | INT | Fixed number; -1 = Unassigned (no attribution, e.g. cookies declined) | 2 | BR-MKT-07 |
-| channel | NVARCHAR(50) | Channel name as in GA4: Direct, Organic Search, Paid Search, Email, Referral, Organic Social, Cross-network, Organic Shopping, AI Assistant, Unassigned | Organic Search | BR-MKT-07 |
-| is_paid | BIT | 1 = paid advertising (Paid Search, Cross-network) | 0 | – |
+| channel_key | INT | Fixed number; -1 = Unassigned | 2 | BR-MKT-07 |
+| channel | NVARCHAR(50) | Channel name as in GA4 (see below) | Organic Search | BR-MKT-07 |
+| is_paid | BIT | 1 = paid advertising | 0 | – |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
-**How an order gets its channel:** `typein` → Direct · `organic` → Organic Search · utm_medium `cpc`/`ppc` → Paid
-Search · utm_medium `email` → Email · `referral` → Referral · everything else → Unassigned.
+**The channels**
+
+| Key | Channel | Meaning | Example | Orders | Visits |
+|---|---|---|---|---|---|
+| -1 | Unassigned | **Source unknown**: WooCommerce or GA4 did not record where the customer came from (e.g. cookies declined). Not a real channel. | – | ✓ | ✓ |
+| 1 | Direct | Typed the address, bookmark, or link without a source | luandla.de typed in | ✓ | ✓ |
+| 2 | Organic Search | Unpaid result in a search engine | Google search | ✓ | ✓ |
+| 3 | Paid Search | Paid search ad | Google Ads search campaign | ✓ | ✓ |
+| 4 | Email | Link in an email | MailPoet newsletter | ✓ | ✓ |
+| 5 | Referral | Link on another website (not search, social, ad or email) | Blog post, gift guide, partner shop | ✓ | ✓ |
+| 6 | Organic Social | Unpaid post on a social network | Instagram, Pinterest | – | ✓ |
+| 7 | Cross-network | Google Ads campaign across several networks (Performance Max) | PMax campaign | – | ✓ |
+| 8 | Organic Shopping | Free product listing in Google Shopping | Google Shopping tab | – | ✓ |
+| 9 | AI Assistant | Link from an AI chat | ChatGPT, Perplexity | – | ✓ |
+
+**How an order gets its channel** (from WooCommerce order attribution): `typein` → Direct · `organic` → Organic
+Search · utm_medium `cpc`/`ppc` → Paid Search · utm_medium `email` → Email · `referral` → Referral · no attribution
+or anything else → Unassigned.
+
+**Limits**
+- **Orders reach only 6 of the 10 channels.** An order from Instagram, Google Shopping or an AI chat lands in
+  Unassigned, while GA4 counts the visit correctly. So far that applies to 0 sales.
+- **Cross-network orders** carry no campaign ID and land in another channel (see ROAS under `fact_ad_spend_daily`).
+- **Unassigned orders** (13 of 40 sales as of 2026-12-11) have no attribution at all and cannot be fixed afterwards.
 
 ---
 
