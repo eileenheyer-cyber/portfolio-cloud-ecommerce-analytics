@@ -25,6 +25,132 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/pl_copy_dhl_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Loads DHL parcels from the Data Lake (raw/dhl/dhl_parcels.csv) into raw.dhl_parcels. Full refresh: deletes all rows, then copies the CSV written on the Mac by scripts/dhl_invoices.py. One row per parcel, flat fee or late charge.",
+				"activities": [
+					{
+						"name": "copy_dhl_parcels_csv_to_sql",
+						"description": "CSV from the lake → raw.dhl_parcels (full refresh via pre-copy DELETE)",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:30:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 60,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.dhl_parcels",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "invoice_number"
+										},
+										"sink": {
+											"name": "invoice_number"
+										}
+									},
+									{
+										"source": {
+											"name": "dropoff_date"
+										},
+										"sink": {
+											"name": "dropoff_date"
+										}
+									},
+									{
+										"source": {
+											"name": "product"
+										},
+										"sink": {
+											"name": "product"
+										}
+									},
+									{
+										"source": {
+											"name": "is_parcel"
+										},
+										"sink": {
+											"name": "is_parcel"
+										}
+									},
+									{
+										"source": {
+											"name": "net_amount"
+										},
+										"sink": {
+											"name": "net_amount"
+										}
+									},
+									{
+										"source": {
+											"name": "vat_amount"
+										},
+										"sink": {
+											"name": "vat_amount"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_csv_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "dhl",
+									"file_name": "dhl_parcels.csv"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "dhl_parcels"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_csv_lake')]",
+				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/pl_copy_ga4_to_raw')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1818,12 +1944,37 @@
 						}
 					},
 					{
+						"name": "run_dhl",
+						"description": "Loads the DHL parcels (CSV written on the Mac by scripts/dhl_invoices.py) from the lake into the raw table. Runs only if GSC succeeded.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "run_gsc",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_copy_dhl_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
 						"name": "check_raw",
 						"description": "Data quality checks on raw and staging (empty tables, freshness, row count drop, duplicates). Fails on an error-level check, so the mart is not reloaded and keeps the previous state. Results in dq.check_results.",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "run_gsc",
+								"activity": "run_dhl",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -1942,7 +2093,53 @@
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_woocommerce_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_ga4_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_gsc_to_raw')]",
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_dhl_to_raw')]",
 				"[concat(variables('factoryId'), '/linkedServices/ls_azure_sql')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ds_csv_lake')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Generic CSV dataset for files in the raw container (comma, header row, UTF-8); folder and file name are passed as parameters.",
+				"linkedServiceName": {
+					"referenceName": "ls_adls_datalake",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"folder_path": {
+						"type": "String"
+					},
+					"file_name": {
+						"type": "String"
+					}
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().file_name",
+							"type": "Expression"
+						},
+						"folderPath": {
+							"value": "@dataset().folder_path",
+							"type": "Expression"
+						},
+						"fileSystem": "raw"
+					},
+					"columnDelimiter": ",",
+					"encodingName": "UTF-8",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_adls_datalake')]"
 			]
 		},
 		{
