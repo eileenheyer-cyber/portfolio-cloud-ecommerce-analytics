@@ -1,4 +1,4 @@
-"""DHL invoices (PDF) -> one CSV of invoice lines -> Data Lake raw/dhl/.
+"""DHL invoices (PDF) -> one CSV, one row per parcel or flat fee -> Data Lake raw/dhl/.
 
 Runs on the Mac: the PDFs (address, IBAN) never leave it, only the lines below.
 Usage:  scripts/.venv/bin/python scripts/dhl_invoices.py [--no-upload]
@@ -17,12 +17,10 @@ import pypdf
 # ---------- Settings ----------
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-OUT_FILE = REPO / "data" / "dhl" / "dhl_invoice_lines.csv"   # local copy, gitignored
+OUT_FILE = REPO / "data" / "dhl" / "dhl_parcels.csv"         # local copy, gitignored
 STORAGE_ACCOUNT = "stluandlalake"
-LAKE_PATH = "dhl/dhl_invoice_lines.csv"                      # in container raw
-COLUMNS = ["invoice_number", "invoice_date", "dropoff_date", "icr_number",
-           "line_item", "quantity", "unit_price", "net_amount", "is_parcel",
-           "vat_code", "vat_rate", "vat_amount", "gross_amount"]
+LAKE_PATH = "dhl/dhl_parcels.csv"                            # in container raw
+COLUMNS = ["invoice_number", "dropoff_date", "product", "is_parcel", "net_amount", "vat_amount"]
 VAT_RATES = {"C1": 0.19}                                    # "C1 - voller Steuersatz 19 %"; unknown code -> stop
 
 AMOUNT = r"\d{1,3}(?:\.\d{3})*,\d{2}"                        # German format, e.g. 1.234,56
@@ -166,6 +164,28 @@ def parse_invoice(path):
     return rows
 
 
+# ---------- Invoice lines -> one row per parcel ----------
+
+def to_parcels(rows):
+    parcels, group, group_key = [], [], None
+    for r in rows:
+        if r[4].startswith("Monatspauschale"):              # flat fee: own row, not a parcel
+            parcels.append([r[0], r[2], r[4], 0, r[7], r[11]])
+        elif r[8]:                                          # parcel line: quantity 2 -> 2 rows
+            group = [[r[0], r[2], r[4], 1, r[6], round(r[6] * r[10], 4)] for _ in range(r[5])]
+            group_key = (r[2], r[3])                        # drop-off date + ICR of these parcels
+            parcels += group
+        elif (r[2], r[3]) != group_key:                     # late charge, parcel on an earlier invoice: own row
+            parcels.append([r[0], r[2], r[4], 0, r[7], r[11]])
+        else:                                               # surcharge: add to each parcel above
+            if r[5] != len(group):
+                raise ValueError(f"{r[0]}: '{r[4]}' quantity {r[5]} != {len(group)} parcels")
+            for p in group:
+                p[4] = round(p[4] + r[6], 2)
+                p[5] = round(p[5] + r[6] * r[10], 4)
+    return parcels
+
+
 # ---------- Main ----------
 
 def main():
@@ -177,15 +197,15 @@ def main():
             print(f"skipped duplicate {pdf.name}")
             continue
         seen.add(invoice_rows[0][0])
-        rows += invoice_rows
+        rows += to_parcels(invoice_rows)
 
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     with OUT_FILE.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(COLUMNS)
         writer.writerows(rows)
-    net, vat = sum(r[7] for r in rows), sum(r[11] for r in rows)
-    print(f"{len(seen)} invoices, {len(rows)} lines, net {net:.2f} + VAT {vat:.2f} = {net + vat:.2f} EUR -> {OUT_FILE}")
+    net, vat = sum(r[4] for r in rows), sum(r[5] for r in rows)
+    print(f"{len(seen)} invoices, {len(rows)} rows, net {net:.2f} + VAT {vat:.2f} = {net + vat:.2f} EUR -> {OUT_FILE}")
 
     if "--no-upload" in sys.argv:
         return

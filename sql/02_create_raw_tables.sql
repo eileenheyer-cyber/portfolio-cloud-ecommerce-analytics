@@ -578,6 +578,52 @@ BEGIN
 END;
 
 
+-- ############################################################
+-- DHL
+-- ############################################################
+
+
+-- ============================================================
+-- RAW.DHL_PARCELS
+-- One row represents one parcel (base price + all surcharges),
+-- one monthly flat fee or one late charge, from the CSV written on the Mac by
+-- scripts/dhl_invoices.py; no address, IBAN, customer number
+-- or tracking number (BR-PRV-01)
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.dhl_parcels', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.dhl_parcels (
+
+        -- Invoice the parcel was billed on
+        invoice_number NVARCHAR(20) NOT NULL,
+
+        -- Day the parcel was handed to DHL; flat fee: invoice date (BR-CST-07/09)
+        dropoff_date DATE NOT NULL,
+
+        -- DHL product, e.g. DHL PAKET (GK) 1 kg, DHL RETOURE Online, Monatspauschale Tarif S
+        product NVARCHAR(100) NOT NULL,
+
+        -- 1 = parcel, 0 = flat fee or late charge (e.g. Sperrgut billed on a later invoice)
+        is_parcel BIT NOT NULL,
+
+        -- Cost in EUR: net incl. all surcharges, VAT exact to 4 decimals (BR-CST-15)
+        net_amount DECIMAL(18, 2) NOT NULL,
+        vat_amount DECIMAL(18, 4) NOT NULL,
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+        -- No primary key: two identical parcels on one day give identical rows;
+        -- the CSV is reloaded in full on every run (TRUNCATE before copy)
+
+    );
+
+END;
+
+
 -- ============================================================
 -- CHECK
 -- All raw tables with their number of columns
