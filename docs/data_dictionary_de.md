@@ -12,6 +12,9 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
   einen Partner in der Dimension.
 - **Beträge:** in EUR. „Netto“ = ohne Mehrwertsteuer.
 - **Regel:** verweist auf die Geschäftsregel (`BR-…`), aus der die Spalte folgt.
+- **Namen und Werte:** Spaltennamen klein und mit Unterstrich auf Englisch (`net_revenue`). Kürzel bleiben wie von der
+  Quelle geliefert (`completed`, `organic`); Bezeichnungen für Leser werden normal geschrieben (PayPal, Organic Search);
+  Namen aus dem Shop (Produkte, Marken, Kategorien) werden nie verändert.
 - **Keine personenbezogenen Daten:** keine E-Mail-Adressen, Namen oder Adressen im Mart.
 
 ---
@@ -196,12 +199,10 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | status | NVARCHAR(50) | WooCommerce-Status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = Verkauf (nur Status `completed`) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Wievielter Kauf des Kunden (1 = Erstkauf); leer, wenn kein Verkauf | 1 | – |
-| source_type | NVARCHAR(50) | Herkunft des Besuchs: `typein` (direkt), `organic`, `utm`, `referral`, …; leer = keine Zuordnung (z. B. Cookies abgelehnt) | utm | – |
 | utm_source | NVARCHAR(255) | UTM-Quelle | mailpoet | – |
-| utm_medium | NVARCHAR(255) | UTM-Medium | email | – |
 | utm_campaign | NVARCHAR(255) | UTM-Kampagne | | – |
 | device_type | NVARCHAR(50) | Gerät: Desktop, Mobile, Tablet | Mobile | – |
-| payment_method | NVARCHAR(100) | Zahlungsart (WooCommerce-Kürzel, z. B. `ppcp` = PayPal) | ppcp | – |
+| payment_method | NVARCHAR(100) | Zahlungsart, lesbar: PayPal, Card, Klarna, Apple Pay; ein neues Plugin-Kürzel bleibt stehen und die Prüfung `unmapped_payment_method` warnt | PayPal | BR-ORD-08 |
 | item_count | INT | Anzahl Positionen (Zeilen) der Bestellung | 2 | – |
 | quantity | INT | Anzahl Artikel (Stück) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto**: ohne MwSt., ohne Versand, nach Rabatt (Summe der Positionen) | 53.78 | BR-ORD-03 |
@@ -378,6 +379,7 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | ad_cost | mart | Werbekosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | paid_order_without_campaign | mart | Paid-Search-Bestellungen ohne bekannte Kampagne (fehlen im ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
+| unmapped_payment_method | mart | Bestellungen mit einem Zahlungsart-Kürzel ohne lesbaren Namen (neues Zahlungs-Plugin) | warning | 0 |
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
 | missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |

@@ -265,6 +265,14 @@ BEGIN
         FROM (SELECT DISTINCT session_default_channel_group FROM staging.ga4_daily_traffic) AS t
         WHERE NOT EXISTS (SELECT 1 FROM mart.dim_channel AS d WHERE d.channel = t.session_default_channel_group);
 
+        -- Payment methods without a readable name (new plugin code, BR-ORD-08)
+        INSERT INTO #results
+        SELECT 'unmapped_payment_method', 'mart.fact_orders.payment_method', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'orders with a payment method code that has no readable name'
+        FROM mart.fact_orders
+        WHERE payment_method NOT IN (N'PayPal', N'Card', N'Klarna', N'Apple Pay');
+
         -- Orders without VAT that the correction rule did not cover (BR-ORD-07)
         INSERT INTO #results
         SELECT 'vat_free_order', 'mart.fact_orders', 'warning',

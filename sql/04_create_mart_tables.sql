@@ -211,13 +211,11 @@ BEGIN
         is_sale BIT NOT NULL,              -- completed only (BR-ORD-02)
         customer_order_number INT NULL,    -- 1 = first sale of this customer
 
-        -- Attribution
-        source_type NVARCHAR(50) NULL,
-        utm_source NVARCHAR(255) NULL,
-        utm_medium NVARCHAR(255) NULL,
-        utm_campaign NVARCHAR(255) NULL,
+        -- Attribution (the channel is in channel_key)
+        utm_source NVARCHAR(255) NULL,     -- e.g. google, mailpoet
+        utm_campaign NVARCHAR(255) NULL,   -- newsletter or ad campaign
         device_type NVARCHAR(50) NULL,
-        payment_method NVARCHAR(100) NULL,
+        payment_method NVARCHAR(100) NULL, -- readable name: PayPal, Card, Klarna, Apple Pay (BR-ORD-08)
 
         -- Amounts in EUR
         item_count INT NOT NULL,

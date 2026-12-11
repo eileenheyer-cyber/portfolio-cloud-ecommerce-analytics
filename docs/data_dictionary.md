@@ -11,6 +11,9 @@ tables ([source overview](#raw-layer--source-overview)).
   in the dimension.
 - **Amounts:** in EUR. "Net" = without VAT.
 - **Rule:** points to the business rule (`BR-…`) the column follows.
+- **Names and values:** column names in lower case English `snake_case` (`net_revenue`). Codes stay as the source
+  delivers them (`completed`, `organic`); labels for readers are written normally (PayPal, Organic Search); names from
+  the shop (products, brands, categories) are never changed.
 - **No personal data:** no e-mail addresses, names or addresses in the mart.
 - **German values:** month and day names, `Ohne Kategorie`, `Gelöschtes Produkt` and `unbekannt` are stored in German.
 
@@ -192,12 +195,10 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | status | NVARCHAR(50) | WooCommerce status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = sale (status `completed` only) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Which purchase of the customer this is (1 = first purchase); empty if not a sale | 1 | – |
-| source_type | NVARCHAR(50) | Where the visit came from: `typein` (direct), `organic`, `utm`, `referral`, …; empty = no attribution (e.g. cookies declined) | utm | – |
 | utm_source | NVARCHAR(255) | UTM source | mailpoet | – |
-| utm_medium | NVARCHAR(255) | UTM medium | email | – |
 | utm_campaign | NVARCHAR(255) | UTM campaign | | – |
 | device_type | NVARCHAR(50) | Device: Desktop, Mobile, Tablet | Mobile | – |
-| payment_method | NVARCHAR(100) | Payment method (WooCommerce code, e.g. `ppcp` = PayPal) | ppcp | – |
+| payment_method | NVARCHAR(100) | Payment method, readable: PayPal, Card, Klarna, Apple Pay; a new plugin code stays as it is and the check `unmapped_payment_method` warns | PayPal | BR-ORD-08 |
 | item_count | INT | Number of lines in the order | 2 | – |
 | quantity | INT | Number of items (pieces) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Net revenue**: without VAT, without shipping, after discount (sum of the lines) | 53.78 | BR-ORD-03 |
@@ -374,6 +375,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | ad_cost | mart | Total ad cost: staging = mart | error | ≤ 0.01 EUR |
 | paid_order_without_campaign | mart | Paid Search orders without a known campaign (missing from ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
+| unmapped_payment_method | mart | Orders with a payment method code that has no readable name (new payment plugin) | warning | 0 |
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |

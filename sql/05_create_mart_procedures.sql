@@ -338,7 +338,7 @@ BEGIN
     )
     INSERT INTO mart.fact_orders
         (order_id, order_date_key, completed_date_key, customer_key, channel_key, campaign_key, status, is_sale,
-         customer_order_number, source_type, utm_source, utm_medium, utm_campaign, device_type,
+         customer_order_number, utm_source, utm_campaign, device_type,
          payment_method, item_count, quantity, net_revenue, discount_net, shipping_charged,
          tax_total, order_total, is_vat_corrected, payment_fee)
     SELECT
@@ -354,12 +354,16 @@ BEGIN
             ROW_NUMBER() OVER (PARTITION BY o.customer_key, o.is_sale
                                ORDER BY o.date_created, o.order_id)
         END,
-        o.source_type,
         o.utm_source,
-        o.utm_medium,
         o.utm_campaign,
         o.device_type,
-        o.payment_method,
+        CASE                                                        -- readable payment method (BR-ORD-08)
+            WHEN o.payment_method IN ('ppcp', 'wpg_paypal_checkout', 'mollie_wc_gateway_paypal') THEN N'PayPal'
+            WHEN o.payment_method = 'woocommerce_payments'        THEN N'Card'
+            WHEN o.payment_method = 'woocommerce_payments_klarna' THEN N'Klarna'
+            WHEN o.payment_method = 'stripe_applepay'             THEN N'Apple Pay'
+            ELSE o.payment_method                                   -- new code: kept, check warns
+        END,
         COALESCE(l.item_count, 0),
         COALESCE(l.quantity, 0),
         COALESCE(l.net_revenue, 0),
