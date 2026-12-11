@@ -25,21 +25,44 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
-## 2026-12-11 – Night run checked
+## 2026-12-11 – Night run checked; DHL parcels in raw, loaded by Data Factory
 
 **Done**
 - **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 5¾ min (WooCommerce, GA4, GSC copies all green);
   63 checks (42 raw, 21 mart), no errors, 2 warnings: `missing_payment_fee` = 2 (Mollie order, Klarna order) and
   `missing_cost` = 29 sold lines without purchase price; `unknown_member` counts the 3 deleted-product lines.
+- **DHL return label invoice** (1823334601, 7.51 EUR net) checked: already in the data.
+- **DHL one row per parcel:** `scripts/dhl_invoices.py` now writes `raw/dhl/dhl_parcels.csv` (invoice number, drop-off
+  date, product, is_parcel, net, VAT); surcharges are added to their parcel, quantity 2 → 2 rows, flat fee and late
+  charges are own rows (`is_parcel` = 0). 41 rows: 28 parcels, 12 flat fees, 1 late charge; 280.96 EUR net +
+  53.38 EUR VAT, same as the 108 invoice lines. Old `dhl_invoice_lines.csv` deleted (lake and Mac).
+- **Raw:** `raw.dhl_parcels` (no primary key, full refresh). **Data Factory:** `ds_csv_lake` (generic CSV dataset),
+  `pl_copy_dhl_to_raw` (DELETE, then copy), step `run_dhl` in `pl_daily_load` after GSC; debug run green (41 rows),
+  published.
+- Business rules: BR-CST-05 (private repo).
+
+**Decisions**
+- **One row per parcel instead of one row per invoice line** (BR-CST-05) – one invoice line per row made no sense
+  for the analysis; prices on the invoice are per parcel, so splitting quantity 2 is exact, not an estimate.
+- **Only 6 columns** – ICR number, unit price, VAT code and rate, gross amount and invoice date dropped (derivable
+  or not needed); ICR is used only inside the parser to find a surcharge's parcel.
+- **Late charge = own row** (e.g. *Sperrgut* 21.00 EUR, billed on the next invoice) – adding it to its parcel would
+  mix two invoices; the monthly sum is right either way (month = drop-off date, BR-CST-09).
+- **One table for parcels, flat fees and late charges** – one CSV, one copy step; `is_parcel` tells them apart.
 
 **Problems & solutions**
 - `sqlcmd` gone again (scratchpad cleared) → downloaded again; this Mac needs the Intel build (`darwin-amd64`),
   the ARM build fails with *bad CPU type*.
 - First query after the pause failed with error 40613 → retry worked.
+- Parser stopped on invoice 1297041079: *Sperrgut* without a parcel above it (late charge) → own row.
+- Debug run failed: *'1' of type String cannot be converted to type bit* → parser writes `True`/`False`.
+- New pipeline not shown on the ADF home page (only recently opened items) → Author view, Refresh.
 
 **Open / next steps**
 - [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
-- [ ] DHL step 2, DHL step 3, missing purchase prices (see tasks for 2026-12-11 below)
+- [ ] Check tonight's run: `run_dhl` green, 41 rows in `raw.dhl_parcels`
+- [ ] DHL step 3: staging view, monthly shipping summary in the mart, check BR-CST-11; data dictionaries
+- [ ] Missing purchase prices (see tasks for 2026-12-11 below)
 
 ## 2026-12-10 – DHL invoice parser with VAT; payment fee per order
 
@@ -91,7 +114,7 @@ and why, what went wrong and how it was solved.
 **Tasks for 2026-12-11**
 1. [x] **Check the night run:** all steps green, 63 results in `dq.check_results`, `missing_payment_fee` = 2 (Mollie
    order, one Klarna order – look up the fees at the providers).
-2. [ ] **DHL step 2:** upload the CSV with VAT, `raw.dhl_invoice_lines`, ADF CSV dataset, `pl_copy_dhl_to_raw`, step in
+2. [x] **DHL step 2:** upload the CSV with VAT, `raw.dhl_invoice_lines`, ADF CSV dataset, `pl_copy_dhl_to_raw`, step in
    `pl_daily_load` (Claude writes SQL + JSON in Git; refresh from Git, Debug and Publish in ADF Studio).
 3. [ ] **DHL step 3:** staging view, monthly shipping summary in the mart, check BR-CST-11.
 4. [ ] Still open from 2026-12-09: enter missing purchase prices in WooCommerce; `cogs_value` per unit or per line.
