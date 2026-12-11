@@ -213,7 +213,7 @@ BEGIN
 
         -- Attribution (the channel is in channel_key)
         utm_source NVARCHAR(255) NULL,     -- e.g. google, mailpoet
-        utm_campaign NVARCHAR(255) NULL,   -- newsletter or ad campaign
+        email_campaign NVARCHAR(255) NULL, -- newsletter name, Email channel only
         device_type NVARCHAR(50) NULL,
         payment_method NVARCHAR(100) NULL, -- readable name: PayPal, Karte, Klarna, Apple Pay (BR-ORD-08)
 

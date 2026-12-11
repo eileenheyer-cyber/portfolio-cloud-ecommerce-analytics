@@ -338,7 +338,7 @@ BEGIN
     )
     INSERT INTO mart.fact_orders
         (order_id, order_date_key, completed_date_key, customer_key, channel_key, campaign_key, status, is_sale,
-         customer_order_number, utm_source, utm_campaign, device_type,
+         customer_order_number, utm_source, email_campaign, device_type,
          payment_method, item_count, quantity, net_revenue, discount_net, shipping_charged,
          tax_total, order_total, is_vat_corrected, payment_fee)
     SELECT
@@ -355,7 +355,7 @@ BEGIN
                                ORDER BY o.date_created, o.order_id)
         END,
         o.utm_source,
-        o.utm_campaign,
+        CASE WHEN o.channel_key = 4 THEN o.utm_campaign END,     -- newsletter name; ad campaign is in campaign_key
         o.device_type,
         CASE                                                        -- readable payment method (BR-ORD-08)
             WHEN o.payment_method IN ('ppcp', 'wpg_paypal_checkout', 'mollie_wc_gateway_paypal') THEN N'PayPal'

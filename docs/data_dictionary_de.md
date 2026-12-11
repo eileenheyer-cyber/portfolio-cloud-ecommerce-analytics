@@ -204,7 +204,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | is_sale | BIT | 1 = Verkauf (nur Status `completed`) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Wievielter Kauf des Kunden (1 = Erstkauf); leer, wenn kein Verkauf | 1 | – |
 | utm_source | NVARCHAR(255) | UTM-Quelle | mailpoet | – |
-| utm_campaign | NVARCHAR(255) | UTM-Kampagne | | – |
+| email_campaign | NVARCHAR(255) | Newsletter-Name aus `utm_campaign`, nur für den Kanal Email; andere Kanäle NULL (die Google-Ads-Kampagne steht in `campaign_key`) | Willkommen bei Luandla – hier ist dein Geschenk | – |
 | device_type | NVARCHAR(50) | Gerät: Desktop, Mobile, Tablet | Mobile | – |
 | payment_method | NVARCHAR(100) | Zahlungsart, lesbar: PayPal, Karte, Klarna, Apple Pay; ein neues Plugin-Kürzel bleibt stehen und die Prüfung `unmapped_payment_method` warnt | PayPal | BR-ORD-08 |
 | item_count | INT | Anzahl Positionen (Zeilen) der Bestellung | 2 | – |

@@ -199,7 +199,7 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | is_sale | BIT | 1 = sale (status `completed` only) | 1 | BR-ORD-02 |
 | customer_order_number | INT | Which purchase of the customer this is (1 = first purchase); empty if not a sale | 1 | – |
 | utm_source | NVARCHAR(255) | UTM source | mailpoet | – |
-| utm_campaign | NVARCHAR(255) | UTM campaign | | – |
+| email_campaign | NVARCHAR(255) | Newsletter name from `utm_campaign`, only for the Email channel; other channels NULL (the Google Ads campaign is in `campaign_key`) | Willkommen bei Luandla – hier ist dein Geschenk | – |
 | device_type | NVARCHAR(50) | Device: Desktop, Mobile, Tablet | Mobile | – |
 | payment_method | NVARCHAR(100) | Payment method, readable: PayPal, Karte, Klarna, Apple Pay; a new plugin code stays as it is and the check `unmapped_payment_method` warns | PayPal | BR-ORD-08 |
 | item_count | INT | Number of lines in the order | 2 | – |
