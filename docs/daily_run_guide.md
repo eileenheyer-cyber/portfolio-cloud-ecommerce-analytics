@@ -3,8 +3,9 @@
 How the data load runs every day without anyone starting it: what triggers what, in which order, what happens when
 something fails, and how to start, watch and check a run by hand.
 
-**Status (2026-12-06):** runs in Azure. The first runs (started by hand) succeeded: function 29–31 seconds,
-`pl_daily_load` about 5 minutes. From the night of 2026-12-07 the timer starts it at 03:00 UTC.
+**Status (2026-12-11):** runs in Azure every night since 2026-12-07 (timer at 03:00 UTC). Since 2026-12-08 the
+pipeline also runs the data quality checks and loads the mart; since 2026-12-11 it loads the DHL costs. Night run of
+2026-12-11: `pl_daily_load` 5 min 41 s, 63 checks, no errors.
 
 How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Factory), [function_app_guide.md](function_app_guide.md)
 (Function App), [terraform_guide.md](terraform_guide.md) (Key Vault, roles).
@@ -14,17 +15,26 @@ How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Fac
 ```
 03:00 UTC   Timer trigger (Function App fn-luandla-analytics)
               └─ daily_extract(load_date = today)                         ≈ 30 s
-                   ├─ categories, products, orders   (WooCommerce API)
+                   ├─ categories, products,          (WooCommerce API)
+                   │  variations, orders
                    ├─ ga4                            (GA4 Data API, 6 reports)
                    ├─ gsc                            (Search Console API)
-                   │     └─► 10 JSON files in the lake (stluandlalake / raw)
+                   │     └─► 11 JSON files in the lake (stluandlalake / raw)
                    └─ start pl_daily_load(load_date)  (Data Factory API)
             Data Factory adf-luandla-analytics
-              └─ pl_daily_load(load_date)                                  ≈ 5 min
-                   ├─ pl_copy_woocommerce_to_raw   6 tables
+              └─ pl_daily_load(load_date)                                  ≈ 6 min
+                   ├─ pl_copy_woocommerce_to_raw   7 tables
                    ├─ pl_copy_ga4_to_raw           6 tables   (only if WooCommerce succeeded)
-                   └─ pl_copy_gsc_to_raw           1 table    (only if GA4 succeeded)
-                        └─► 13 raw tables in Azure SQL (ecommerce-analytics-db)
+                   ├─ pl_copy_gsc_to_raw           1 table    (only if GA4 succeeded)
+                   ├─ pl_copy_dhl_to_raw           1 table    (only if GSC succeeded)
+                   │     └─► 15 raw tables in Azure SQL (ecommerce-analytics-db)
+                   ├─ check_raw    dq.usp_run_checks 'raw'     (stops the run on an error)
+                   ├─ load_mart    mart.usp_load_mart          (full refresh, one transaction)
+                   └─ check_mart   dq.usp_run_checks 'mart'
+                         └─► results in dq.check_results
+
+Once a month, on the Mac (by hand, see Part 6)
+              └─ scripts/dhl_invoices.py: DHL invoice PDFs → raw/dhl/dhl_parcels.csv in the lake
 ```
 
 **One trigger starts everything.** The timer in the Function App is the only trigger. The function extracts, then
@@ -41,6 +51,8 @@ starts Data Factory. Data Factory has no trigger of its own.
 | `pl_copy_woocommerce_to_raw` | `pl_daily_load` (Execute Pipeline activity) | First | Data Factory monitor: the run ID of `pl_daily_load` |
 | `pl_copy_ga4_to_raw` | `pl_daily_load` | After WooCommerce succeeded | Same |
 | `pl_copy_gsc_to_raw` | `pl_daily_load` | After GA4 succeeded | Same |
+| `pl_copy_dhl_to_raw` | `pl_daily_load` | After GSC succeeded | Same |
+| `check_raw`, `load_mart`, `check_mart` | `pl_daily_load` (stored procedure activities) | One after another, each only if the step before succeeded | Same |
 
 **Why "Manueller Trigger":** Data Factory only knows its own triggers (schedule, tumbling window, event). Every run
 started from outside, by the API or the *Trigger now* button, is shown as manual. It is still started automatically, by
@@ -78,7 +90,7 @@ The timer uses six fields (with seconds), in UTC:
 
    | Source | Files (`raw/…/<name>_<load_date>.json`) |
    |---|---|
-   | WooCommerce | `woocommerce/categories`, `woocommerce/products`, `woocommerce/orders` |
+   | WooCommerce | `woocommerce/categories`, `woocommerce/products`, `woocommerce/variations`, `woocommerce/orders` |
    | GA4 | `ga4/daily_traffic`, `ga4/daily_events`, `ga4/landing_pages`, `ga4/page_events`, `ga4/audience`, `ga4/google_ads_daily` |
    | Search Console | `gsc/search_performance` |
 
@@ -87,19 +99,25 @@ The timer uses six fields (with seconds), in UTC:
 
 ### Data Factory (`pl_daily_load`)
 
-4. Runs the three copy pipelines **one after another** (Execute Pipeline, *wait on completion* on, connected
+4. Runs the four copy pipelines **one after another** (Execute Pipeline, *wait on completion* on, connected
    *on success*). Each passes `load_date` on, so each copy reads the files of that day.
 5. Each copy activity first **empties its raw table** (`DELETE FROM raw.<table>`), then inserts the file's rows
    (full refresh). Every file holds the full history, so the table always matches the latest file.
+6. **`check_raw`** runs the raw checks (empty table, freshness, row count drop, duplicates). An error-level check
+   stops the run, so the mart is not reloaded and keeps yesterday's state.
+7. **`load_mart`** rebuilds all mart tables from staging in one transaction (`mart.usp_load_mart`).
+8. **`check_mart`** compares staging and mart (orders, revenue, sessions, ad cost) and checks the keys. Results of
+   both checks go to `dq.check_results`.
 
 | Copy pipeline | Raw tables |
 |---|---|
-| `pl_copy_woocommerce_to_raw` | `woocommerce_categories`, `woocommerce_products`, `woocommerce_product_categories`, `woocommerce_orders`, `woocommerce_order_items`, `woocommerce_order_meta` |
+| `pl_copy_woocommerce_to_raw` | `woocommerce_categories`, `woocommerce_products`, `woocommerce_product_categories`, `woocommerce_variations`, `woocommerce_orders`, `woocommerce_order_items`, `woocommerce_order_meta` |
 | `pl_copy_ga4_to_raw` | `ga4_daily_traffic`, `ga4_daily_events`, `ga4_landing_pages`, `ga4_page_events`, `ga4_audience`, `ga4_google_ads_daily` |
 | `pl_copy_gsc_to_raw` | `gsc_search_performance` |
+| `pl_copy_dhl_to_raw` | `dhl_parcels` (from `raw/dhl/dhl_parcels.csv`, always the same file, no `load_date`) |
 
-**Typical durations (2026-12-06):** function 29–31 s; WooCommerce 2 min 10 s, GA4 2 min, GSC 20 s;
-`pl_daily_load` 4 min 45 s – 5 min.
+**Typical durations (2026-12-11, before DHL):** WooCommerce 3 min, GA4 1 min 45 s, GSC 20 s, checks and mart about
+40 s; `pl_daily_load` 5 min 41 s.
 
 ---
 
@@ -112,6 +130,8 @@ The timer uses six fields (with seconds), in UTC:
 | An extract script (API down, wrong key) | The function stops with an error; Data Factory is **not** started | Unchanged (yesterday's data) |
 | Starting Data Factory (role, setting) | The function ends with an error after the files are saved | Unchanged; the files are in the lake and can be loaded by hand (Part 4) |
 | A copy pipeline | `pl_daily_load` stops; the following copy pipelines do not start | Tables of earlier pipelines are new, the rest unchanged |
+| `check_raw` finds an error | `pl_daily_load` stops; the mart is **not** reloaded | Raw tables are new; the mart keeps yesterday's state |
+| `check_mart` finds an error | `pl_daily_load` is marked as failed | The mart is already reloaded; check the details in `dq.check_results` |
 | SQL database paused (first connection at night) | The first copy activity of each copy pipeline retries **2×, 60 s apart**; the database wakes up in about a minute | Loaded normally |
 
 **Why the retry is safe:** each copy empties its table before loading, so a second attempt cannot create duplicates.
@@ -120,6 +140,9 @@ The timer uses six fields (with seconds), in UTC:
 - Function: Application Insights → *Failures*, or the query in Part 5; the alert rule *Failure Anomalies* sends an
   e-mail on unusually many errors.
 - Data Factory: *Monitor* → *Pipeline runs* → status *Failed*; click the run for the activity and its error.
+- **E-mail:** the alert rule `alert-adf-pipeline-failed` (action group `ag-luandla-alerts`) sends an e-mail when a
+  pipeline run fails; it is checked every hour.
+- Check warnings do not stop the run and send no e-mail: they only show up in `dq.check_results` (Part 5).
 
 ---
 
@@ -171,6 +194,40 @@ Look for: `Daily extraction finished`, `Data Factory started: pl_daily_load, run
 **3. Raw tables:** the row counts match the counts in the function log (for example
 `Number of products extracted: 67` → `raw.woocommerce_products` has 67 rows).
 
+**4. Check results** of the night (errors and warnings only):
+
+```sql
+SELECT stage, check_name, object_name, status, actual_value, details
+FROM dq.check_results
+WHERE checked_at >= CAST(CAST(SYSUTCDATETIME() AS DATE) AS DATETIME2)
+  AND status <> 'ok'
+ORDER BY stage, check_name;
+```
+
+---
+
+## Part 6: Monthly – DHL invoices
+
+DHL sends its invoices as PDF (several per month). They contain the address and IBAN, so they stay on the Mac; only a
+CSV without personal data goes to the lake. The night run loads whatever CSV is in the lake.
+
+1. Save the new invoice PDF in the invoice folder (`DHL_INVOICE_DIR` in `.env`).
+2. On the Mac, in the project folder (`az login` must be valid):
+
+   ```bash
+   scripts/.venv/bin/python scripts/dhl_invoices.py
+   ```
+
+   It reads **all** PDFs in the folder, checks each invoice (lines = invoice total, VAT, number of parcels) and
+   uploads `raw/dhl/dhl_parcels.csv`. Expected output: `… invoices, … rows, net … + VAT … EUR` and
+   `uploaded to raw/dhl/dhl_parcels.csv`. With `--no-upload` it only writes the local CSV.
+3. The next night run loads it into `raw.dhl_parcels` and `mart.fact_shipping_monthly`.
+
+**If the script stops** with an error (e.g. `lines … != invoice total …` or `unexpected line …`), nothing is uploaded
+and the lake keeps the previous CSV: a new invoice layout the parser does not know yet.
+
+**If you forget it:** the month shows no DHL cost (`dhl_cost_net` empty) until the CSV is uploaded; nothing breaks.
+
 ---
 
 ## Logins (no passwords or keys in the run)
@@ -186,5 +243,6 @@ Look for: `Daily extraction finished`, `Data Factory started: pl_daily_load, run
 ## Still open
 
 - [ ] Switch the timer to weekly (`0 0 3 * * 1`) when the free trial ends
-- [ ] Mart procedures after the raw load (a fourth step in `pl_daily_load`)
-- [ ] E-mail alert when `pl_daily_load` fails (Data Factory alert rule)
+- [x] Mart procedures after the raw load (`check_raw`, `load_mart`, `check_mart`, since 2026-12-08)
+- [x] E-mail alert when `pl_daily_load` fails (since 2026-12-08)
+- [ ] Raw checks do not cover `raw.dhl_parcels` and `raw.woocommerce_variations` yet
