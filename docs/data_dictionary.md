@@ -291,8 +291,8 @@ per order yet (BR-CST-08).
 | dhl_cost_net | DECIMAL(10,2) | All DHL costs of the month, net: parcels with surcharges, monthly flat fee, late charges; empty = no invoice yet | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
 | dhl_vat | DECIMAL(10,2) | VAT on the DHL costs, sum rounded to cents | 11.67 | BR-CST-15 |
 | shipped_orders | INT | Sales (`is_sale = 1`) by order month | 8 | BR-CST-08 |
-| shipping_revenue_net | DECIMAL(10,2) | Shipping paid by customers, net (sum of `shipping_charged`) | 34.72 | BR-CST-08 |
-| shipping_result | DECIMAL(10,2) | Shipping result = shipping_revenue_net − dhl_cost_net; empty = no invoice yet | -26.68 | BR-CST-08 |
+| customer_paid_shipping_net | DECIMAL(10,2) | Shipping paid by customers, net (sum of `shipping_charged`) | 34.72 | BR-CST-08 |
+| shop_paid_shipping_net | DECIMAL(10,2) | Part of the DHL cost paid by the shop (free shipping, flat fee, return labels) = dhl_cost_net − customer_paid_shipping_net; empty = no invoice yet | 26.68 | BR-CST-08 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, because every month is rounded on its own.

@@ -296,8 +296,8 @@ Kosten pro Bestellung gibt es noch nicht (BR-CST-08).
 | dhl_cost_net | DECIMAL(10,2) | Alle DHL-Kosten des Monats, netto: Pakete mit Zuschlägen, Monatspauschale, Nachbelastungen; leer = noch keine Rechnung | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
 | dhl_vat | DECIMAL(10,2) | MwSt. auf die DHL-Kosten, Summe auf Cent gerundet | 11.67 | BR-CST-15 |
 | shipped_orders | INT | Verkäufe (`is_sale = 1`) nach Bestellmonat | 8 | BR-CST-08 |
-| shipping_revenue_net | DECIMAL(10,2) | Versand, den die Kunden bezahlt haben, netto (Summe `shipping_charged`) | 34.72 | BR-CST-08 |
-| shipping_result | DECIMAL(10,2) | Versandergebnis = shipping_revenue_net − dhl_cost_net; leer = noch keine Rechnung | -26.68 | BR-CST-08 |
+| customer_paid_shipping_net | DECIMAL(10,2) | Versand, den die Kunden bezahlt haben, netto (Summe `shipping_charged`) | 34.72 | BR-CST-08 |
+| shop_paid_shipping_net | DECIMAL(10,2) | Teil der DHL-Kosten, den der Shop bezahlt (kostenloser Versand, Pauschale, Retourenlabels) = dhl_cost_net − customer_paid_shipping_net; leer = noch keine Rechnung | 26.68 | BR-CST-08 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweichen, weil jeder Monat für sich gerundet wird.

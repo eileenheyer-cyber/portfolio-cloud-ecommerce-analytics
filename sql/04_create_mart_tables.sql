@@ -344,8 +344,8 @@ BEGIN
         dhl_vat DECIMAL(10,2) NULL,                 -- sum rounded to cents (BR-CST-15)
 
         shipped_orders INT NOT NULL,                -- sales by order month
-        shipping_revenue_net DECIMAL(10,2) NOT NULL,-- shipping paid by customers, net
-        shipping_result DECIMAL(10,2) NULL,         -- revenue - DHL cost; NULL = no invoice yet
+        customer_paid_shipping_net DECIMAL(10,2) NOT NULL, -- part of the shipping paid by customers
+        shop_paid_shipping_net DECIMAL(10,2) NULL,  -- DHL cost - customer part; NULL = no invoice yet
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
 

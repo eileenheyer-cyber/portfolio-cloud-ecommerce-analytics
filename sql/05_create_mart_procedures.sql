@@ -421,7 +421,7 @@ BEGIN
 
     -- ========================================================
     -- FACT_SHIPPING_MONTHLY: DHL cost by drop-off month vs.
-    -- shipping revenue by order month (BR-CST-08/09/10)
+    -- shipping paid by customers by order month (BR-CST-08/09/10)
     -- ========================================================
 
     TRUNCATE TABLE mart.fact_shipping_monthly;
@@ -437,21 +437,21 @@ BEGIN
     orders AS (                                         -- sales per order month
         SELECT order_date_key / 100 * 100 + 1 AS month_key,
                COUNT(*) AS shipped_orders,
-               SUM(shipping_charged) AS shipping_revenue_net
+               SUM(shipping_charged) AS customer_paid_shipping_net
         FROM mart.fact_orders
         WHERE is_sale = 1
         GROUP BY order_date_key / 100 * 100 + 1
     )
     INSERT INTO mart.fact_shipping_monthly
-        (month_key, parcels, dhl_cost_net, dhl_vat, shipped_orders, shipping_revenue_net, shipping_result)
+        (month_key, parcels, dhl_cost_net, dhl_vat, shipped_orders, customer_paid_shipping_net, shop_paid_shipping_net)
     SELECT
         COALESCE(d.month_key, o.month_key),
         COALESCE(d.parcels, 0),
         d.dhl_cost_net,                                 -- NULL when no invoice yet
         d.dhl_vat,
         COALESCE(o.shipped_orders, 0),
-        COALESCE(o.shipping_revenue_net, 0),
-        COALESCE(o.shipping_revenue_net, 0) - d.dhl_cost_net   -- NULL when no invoice yet
+        COALESCE(o.customer_paid_shipping_net, 0),
+        d.dhl_cost_net - COALESCE(o.customer_paid_shipping_net, 0)   -- NULL when no invoice yet
     FROM dhl AS d
     FULL JOIN orders AS o
         ON o.month_key = d.month_key;
