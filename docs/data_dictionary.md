@@ -227,13 +227,9 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | order_date_key | INT | Order date (refers to `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Customer (refers to `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = product was deleted, the line still counts towards revenue | 987666 | BR-PRD-04 |
-| variation_id | BIGINT | Variation (e.g. size); empty = no variation | | BR-PRD-03 |
-| item_name | NVARCHAR(255) | Product name at the time of purchase – kept when the product is deleted later | Geschenkset X’mas | BR-PRD-04 |
 | is_sale | BIT | 1 = belongs to a sale (status `completed`) | 1 | BR-ORD-02 |
 | quantity | INT | Number of pieces | 1 | – |
-| unit_price_net | DECIMAL(18,8) | Price per piece, net, after discount, full precision | 9.07563000 | – |
-| revenue_before_discount | DECIMAL(10,2) | Net revenue before discount | 10.08 | – |
-| discount_net | DECIMAL(10,2) | Discount, net = revenue_before_discount − net_revenue | 1.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | VAT of the line | 1.72 | – |
 | is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |

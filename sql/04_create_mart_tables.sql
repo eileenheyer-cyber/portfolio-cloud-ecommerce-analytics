@@ -252,15 +252,11 @@ BEGIN
         order_date_key INT NOT NULL,
         customer_key INT NOT NULL,
         product_key BIGINT NOT NULL,       -- -1 = deleted product (BR-PRD-04)
-        variation_id BIGINT NULL,
-        item_name NVARCHAR(255) NULL,      -- product name at the time of purchase
 
         is_sale BIT NOT NULL,
 
         -- Amounts in EUR, net
         quantity INT NOT NULL,
-        unit_price_net DECIMAL(18,8) NULL,
-        revenue_before_discount DECIMAL(10,2) NOT NULL,
         discount_net DECIMAL(10,2) NOT NULL,
         net_revenue DECIMAL(10,2) NOT NULL,
         tax DECIMAL(10,2) NOT NULL,

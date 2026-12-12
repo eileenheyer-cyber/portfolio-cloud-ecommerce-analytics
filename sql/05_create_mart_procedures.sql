@@ -285,21 +285,16 @@ BEGIN
     TRUNCATE TABLE mart.fact_order_items;
 
     INSERT INTO mart.fact_order_items
-        (item_id, order_id, order_date_key, customer_key, product_key, variation_id, item_name,
-         is_sale, quantity, unit_price_net, revenue_before_discount, discount_net,
-         net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
+        (item_id, order_id, order_date_key, customer_key, product_key,
+         is_sale, quantity, discount_net, net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
     SELECT
         i.item_id,
         i.order_id,
         o.order_date_key,
         o.customer_key,
         COALESCE(i.product_id, -1),
-        i.variation_id,
-        i.name,
         o.is_sale,
         i.quantity,
-        i.price / v.factor,
-        a.before_discount,
         a.before_discount - a.net,
         a.net,
         CASE WHEN o.is_vat_corrected = 1 THEN COALESCE(i.total, 0) - a.net

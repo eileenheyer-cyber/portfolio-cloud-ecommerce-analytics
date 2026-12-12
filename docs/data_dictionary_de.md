@@ -232,13 +232,9 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = Produkt wurde gelöscht, die Position zählt trotzdem zum Umsatz | 987666 | BR-PRD-04 |
-| variation_id | BIGINT | Variante (z. B. Größe); leer = keine Variante | | BR-PRD-03 |
-| item_name | NVARCHAR(255) | Produktname zum Zeitpunkt des Kaufs – bleibt erhalten, wenn das Produkt später gelöscht wird | Geschenkset X’mas | BR-PRD-04 |
 | is_sale | BIT | 1 = gehört zu einem Verkauf (Status `completed`) | 1 | BR-ORD-02 |
 | quantity | INT | Anzahl Stück | 1 | – |
-| unit_price_net | DECIMAL(18,8) | Preis pro Stück, netto, nach Rabatt, volle Genauigkeit | 9.07563000 | – |
-| revenue_before_discount | DECIMAL(10,2) | Umsatz netto vor Rabatt | 10.08 | – |
-| discount_net | DECIMAL(10,2) | Rabatt netto = revenue_before_discount − net_revenue | 1.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | MwSt. der Position | 1.72 | – |
 | is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
