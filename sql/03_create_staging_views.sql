@@ -244,11 +244,11 @@ SELECT
     -- Source of the visit: organic, typein (direct), utm, referral, ...
     MAX(CASE WHEN meta_key = '_wc_order_attribution_source_type'         THEN NULLIF(meta_value, '') END) AS source_type,
 
-    -- UTM parameters ('' → NULL)
-    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_source'          THEN NULLIF(meta_value, '') END) AS utm_source,
-    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_medium'          THEN NULLIF(meta_value, '') END) AS utm_medium,
-    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_campaign'        THEN NULLIF(meta_value, '') END) AS utm_campaign,
-    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_source_platform' THEN NULLIF(meta_value, '') END) AS utm_source_platform,
+    -- UTM parameters (non-breaking space → space, trimmed, '' → NULL)
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_source'          THEN NULLIF(TRIM(REPLACE(meta_value, NCHAR(160), ' ')), '') END) AS utm_source,
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_medium'          THEN NULLIF(TRIM(REPLACE(meta_value, NCHAR(160), ' ')), '') END) AS utm_medium,
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_campaign'        THEN NULLIF(TRIM(REPLACE(meta_value, NCHAR(160), ' ')), '') END) AS utm_campaign,
+    MAX(CASE WHEN meta_key = '_wc_order_attribution_utm_source_platform' THEN NULLIF(TRIM(REPLACE(meta_value, NCHAR(160), ' ')), '') END) AS utm_source_platform,
 
     -- Page the visitor came from (full URL as delivered)
     MAX(CASE WHEN meta_key = '_wc_order_attribution_referrer'            THEN NULLIF(meta_value, '') END) AS referrer,
