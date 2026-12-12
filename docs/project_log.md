@@ -61,7 +61,8 @@ and why, what went wrong and how it was solved.
 - Database paused in the middle of the work (error 40613) → retry after the wake-up.
 
 **Open / next steps**
-- [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
+- [x] Payment fees of the Mollie and the Klarna order: left empty on purpose, the warning `missing_payment_fee` = 2 is
+  expected
 - [ ] Check tonight's run: 71 checks, first real `row_count_drop` comparison for the 2 new tables, GA4 data for
   2026-12-11
 - [ ] Power BI: `fact_shipping_monthly.month_key` → `dim_date.date_key`
