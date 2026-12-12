@@ -332,7 +332,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (63 pro Nacht: 42 raw, 21 mart).
+Eine Zeile = eine Prüfung in einem Lauf (71 pro Nacht: 48 raw, 23 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|

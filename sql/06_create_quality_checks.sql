@@ -9,7 +9,7 @@
 --   @stage = 'mart' : after the mart load
 --
 -- Not checked here because constraints already enforce it:
---   duplicate / NULL keys in raw (12 of 13 tables have a primary key)
+--   duplicate / NULL keys in raw (13 of 15 tables have a primary key)
 --   duplicate / NULL keys in the mart (primary keys in 04)
 -- ============================================================
 
@@ -117,6 +117,7 @@ BEGIN
         UNION ALL SELECT 'raw.woocommerce_order_items',        COUNT(*), MAX(loaded_at) FROM raw.woocommerce_order_items
         UNION ALL SELECT 'raw.woocommerce_order_meta',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_order_meta
         UNION ALL SELECT 'raw.woocommerce_products',           COUNT(*), MAX(loaded_at) FROM raw.woocommerce_products
+        UNION ALL SELECT 'raw.woocommerce_variations',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_variations
         UNION ALL SELECT 'raw.woocommerce_categories',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_categories
         UNION ALL SELECT 'raw.woocommerce_product_categories', COUNT(*), MAX(loaded_at) FROM raw.woocommerce_product_categories
         UNION ALL SELECT 'raw.ga4_daily_traffic',              COUNT(*), MAX(loaded_at) FROM raw.ga4_daily_traffic
@@ -125,7 +126,8 @@ BEGIN
         UNION ALL SELECT 'raw.ga4_page_events',                COUNT(*), MAX(loaded_at) FROM raw.ga4_page_events
         UNION ALL SELECT 'raw.ga4_audience',                   COUNT(*), MAX(loaded_at) FROM raw.ga4_audience
         UNION ALL SELECT 'raw.ga4_google_ads_daily',           COUNT(*), MAX(loaded_at) FROM raw.ga4_google_ads_daily
-        UNION ALL SELECT 'raw.gsc_search_performance',         COUNT(*), MAX(loaded_at) FROM raw.gsc_search_performance;
+        UNION ALL SELECT 'raw.gsc_search_performance',         COUNT(*), MAX(loaded_at) FROM raw.gsc_search_performance
+        UNION ALL SELECT 'raw.dhl_parcels',                    COUNT(*), MAX(loaded_at) FROM raw.dhl_parcels;
 
         -- Empty table (e.g. a copy step failed after emptying it)
         INSERT INTO #results

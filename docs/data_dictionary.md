@@ -327,7 +327,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (63 per night: 42 raw, 21 mart).
+One row = one check in one run (71 per night: 48 raw, 23 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
