@@ -251,7 +251,6 @@ sessions from here **separately** per day and channel, then divide – never joi
 | channel_key | INT | GA4 channel group (refers to `dim_channel`); unknown name → -1 | 7 | BR-MKT-07 |
 | sessions | INT | Sessions (visits) | 15 | – |
 | engaged_sessions | INT | Sessions with interaction (≥ 10 s, ≥ 2 pages or an event) | 14 | – |
-| total_users | INT | Users on that day – **not additive across days** (a user on two days counts twice) | 14 | – |
 | new_users | INT | First-time visitors | 13 | – |
 | page_views | INT | Page views | 35 | – |
 | loaded_at | DATETIME2 | Load time (UTC) | | – |

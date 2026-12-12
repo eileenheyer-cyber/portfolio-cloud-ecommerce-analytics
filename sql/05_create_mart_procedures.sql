@@ -387,13 +387,12 @@ BEGIN
     TRUNCATE TABLE mart.fact_web_daily;
 
     INSERT INTO mart.fact_web_daily
-        (date_key, channel_key, sessions, engaged_sessions, total_users, new_users, page_views)
+        (date_key, channel_key, sessions, engaged_sessions, new_users, page_views)
     SELECT
         CAST(CONVERT(CHAR(8), t.report_date, 112) AS INT),
         COALESCE(ch.channel_key, -1),                          -- unknown GA4 group → Unassigned
         SUM(t.sessions),
         SUM(t.engaged_sessions),
-        SUM(t.total_users),
         SUM(t.new_users),
         SUM(t.screen_page_views)
     FROM staging.ga4_daily_traffic AS t

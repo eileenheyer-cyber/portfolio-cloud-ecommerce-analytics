@@ -256,7 +256,6 @@ Besuche von hier **getrennt** pro Tag und Kanal summieren, dann teilen – nie d
 | channel_key | INT | GA4-Kanalgruppe (Verweis auf `dim_channel`); unbekannter Name → -1 | 7 | BR-MKT-07 |
 | sessions | INT | Besuche | 15 | – |
 | engaged_sessions | INT | Besuche mit Interaktion (≥ 10 s, ≥ 2 Seiten oder ein Ereignis) | 14 | – |
-| total_users | INT | Nutzer an diesem Tag – **nicht über Tage addierbar** (ein Nutzer an zwei Tagen zählt doppelt) | 14 | – |
 | new_users | INT | Erstbesucher | 13 | – |
 | page_views | INT | Seitenaufrufe | 35 | – |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |

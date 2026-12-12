@@ -288,7 +288,6 @@ BEGIN
 
         sessions INT NOT NULL,
         engaged_sessions INT NOT NULL,
-        total_users INT NOT NULL,          -- per day; not additive across days
         new_users INT NOT NULL,
         page_views INT NOT NULL,
 
