@@ -257,8 +257,8 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ Datenqualitätsprüfungen und Mart-Laden automatisch in `pl_daily_load` (2026-12-08)
 - ✅ E-Mail-Alarm bei fehlgeschlagener Pipeline, per Terraform (2026-12-08)
 - ✅ Web-Traffic und Werbekosten im Mart: Conversion-Rate und ROAS (2026-12-08)
+- ✅ Mart Stufe 2 (Kosten): Einkaufspreise aus WooCommerce, DHL-Versandkosten aus den Monatsrechnungen (2026-12-11)
 - ⏳ Retourentabelle aus den WooCommerce-Erstattungen
-- ⏳ Mart Stufe 2 (Kosten): Einkaufspreise aus WooCommerce, DHL-Versandkosten aus den Monatsrechnungen
 - ⏳ Power BI-Bericht mit semantischem Modell
 
 **Danach – Zuverlässigkeit und Betrieb**

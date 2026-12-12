@@ -253,8 +253,8 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ Data quality checks and mart load automated in `pl_daily_load` (2026-12-08)
 - ✅ E-mail alert when the pipeline fails, via Terraform (2026-12-08)
 - ✅ Web traffic and ad cost in the mart: conversion rate and ROAS (2026-12-08)
+- ✅ Mart stage 2 (costs): purchase prices from WooCommerce, DHL shipping costs from the monthly invoices (2026-12-11)
 - ⏳ Returns table from the WooCommerce refunds
-- ⏳ Mart stage 2 (costs): purchase prices from WooCommerce, DHL shipping costs from the monthly invoices
 - ⏳ Power BI report with a semantic model
 
 **After that – reliability and operations**
