@@ -25,6 +25,50 @@ and why, what went wrong and how it was solved.
 - [ ]
 -->
 
+## 2026-12-12 – Mart review finished; UTM values cleaned; raw checks for all 15 tables
+
+**Done**
+- **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 6 min, all 7 steps green; first scheduled `run_dhl`
+  loaded 41 rows; 65 checks (42 raw, 23 mart), no errors, 1 warning (`missing_payment_fee` = 2).
+- **Purchase prices complete:** `missing_cost` is ok; only the 3 lines of deleted products have no cost (BR-PRD-04).
+- **Staging:** UTM values trimmed, non-breaking spaces included (one newsletter name ended with one).
+- **Mart review finished:**
+  - `fact_order_items`: `variation_id`, `item_name`, `unit_price_net`, `revenue_before_discount` dropped → 14 columns.
+  - `fact_web_daily`: `total_users` dropped (still in raw and staging).
+  - `fact_ad_spend_daily`: no change.
+  - `fact_shipping_monthly`: `shipping_revenue_net` → `customer_paid_shipping_net`; `shipping_result` →
+    `shop_paid_shipping_net` (DHL cost − customer part, so now positive).
+- **Raw checks** (empty table, freshness, row count drop) now cover `raw.dhl_parcels` and
+  `raw.woocommerce_variations` → 71 checks (48 raw, 23 mart).
+- All changes run in Azure; totals compared before/after: 42 orders, 40 sales, 2,244.56 EUR net, unchanged.
+- Docs: both data dictionaries; business rules BR-CST-08 and BR-PRD-04 (private repo).
+
+**Decisions**
+- **No columns in a fact that other columns give exactly** – price per piece and revenue before discount are measures.
+  Exceptions: `gross_margin` and `shop_paid_shipping_net` stay, because they are NULL when the cost is missing; a
+  difference of two totals in Power BI would count those rows wrongly.
+- **`total_users` not in the mart** – cannot be added up across days (a user on two days counts twice).
+- **Shipping is a service, not a source of profit** (BR-CST-08) – orders above a limit ship free, so the table shows
+  who paid the DHL cost instead of a "result". 12.2025–11.2026: 280.96 EUR DHL cost = 91.80 EUR customers +
+  189.16 EUR shop.
+- **Purchase prices are always net; negative margins on old orders are correct** – caused by mistakes in
+  earlier selling prices.
+
+**Problems & solutions**
+- `TRIM` alone did not change the newsletter name: the last character was a non-breaking space (code 160) →
+  `TRIM(REPLACE(meta_value, NCHAR(160), ' '))`.
+- No Google Ads row for 2026-12-07 → correct: the campaign was paused for one day because of a website problem.
+- Database paused in the middle of the work (error 40613) → retry after the wake-up.
+
+**Open / next steps**
+- [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
+- [ ] Check tonight's run: 71 checks, first real `row_count_drop` comparison for the 2 new tables, GA4 data for
+  2026-12-11
+- [ ] Power BI: `fact_shipping_monthly.month_key` → `dim_date.date_key`
+- [ ] `cogs_value` per unit or per line – check on the first new order with a value (BR-CST-03)
+- [ ] WooCommerce clean-up: spelling *Tischelampen*, empty categories, SKUs, vague product names
+- [ ] Azure: upgrade to Pay-as-you-go before the free trial ends (about 2027-01-01)
+
 ## 2026-12-11 – Night run checked; DHL parcels in raw; monthly shipping summary; mart review
 
 **Done**
@@ -98,13 +142,13 @@ and why, what went wrong and how it was solved.
 
 **Open / next steps**
 - [ ] Look up the payment fees of the Mollie and the Klarna order at the providers
-- [ ] Check tonight's run: `run_dhl` green, 41 rows in `raw.dhl_parcels`
+- [x] Check tonight's run: `run_dhl` green, 41 rows in `raw.dhl_parcels`
 - [ ] Power BI: `fact_shipping_monthly.month_key` → `dim_date.date_key`
-- [ ] Raw checks (empty table, freshness, row count drop) do not cover `raw.dhl_parcels` and
+- [x] Raw checks (empty table, freshness, row count drop) do not cover `raw.dhl_parcels` and
   `raw.woocommerce_variations` yet
-- [ ] Missing purchase prices (see tasks for 2026-12-11 below)
-- [ ] `TRIM` for UTM values in staging (newsletter name ends with a space: *…LUANDLA ! *)
-- [ ] Continue the mart review: `fact_order_items`, `fact_web_daily`, `fact_ad_spend_daily`, `fact_shipping_monthly`
+- [x] Missing purchase prices (see tasks for 2026-12-11 below)
+- [x] `TRIM` for UTM values in staging (newsletter name ends with a space: *…LUANDLA ! *)
+- [x] Continue the mart review: `fact_order_items`, `fact_web_daily`, `fact_ad_spend_daily`, `fact_shipping_monthly`
 - [ ] WooCommerce clean-up: spelling *Tischelampen*, empty categories, SKUs, vague product names
 
 ## 2026-12-10 – DHL invoice parser with VAT; payment fee per order
