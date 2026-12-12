@@ -14,7 +14,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Betrieb** | Läuft seit 2026-12-06 täglich automatisch in Azure |
-| **Umfang pro Lauf** | 3 Quellen → 10 JSON-Dateien → 13 Raw-Tabellen → 10 Mart-Tabellen |
+| **Umfang pro Lauf** | 4 Quellen → 11 JSON-Dateien + 1 CSV (DHL) → 15 Raw-Tabellen → 11 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
 | **Datenqualität** | 61 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |

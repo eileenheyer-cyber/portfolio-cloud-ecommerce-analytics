@@ -13,7 +13,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Operation** | Running automatically in Azure every day since 2026-12-06 |
-| **Per run** | 3 sources → 10 JSON files → 13 raw tables → 10 mart tables |
+| **Per run** | 4 sources → 11 JSON files + 1 CSV (DHL) → 15 raw tables → 11 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
 | **Data quality** | 61 automated checks per run; broken raw data never reaches the mart |
