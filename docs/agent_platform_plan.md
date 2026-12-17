@@ -2,8 +2,8 @@
 
 Plan for the Luandla agent platform: one Streamlit app with a dashboard and AI agents on top of the mart.
 
-Status: **plan, not built yet** (2026-12-12). Decisions and their reasons are recorded in
-[`project_log.md`](project_log.md), the tables in [`data_dictionary.md`](data_dictionary.md).
+Status: **plan, not built yet** (2026-12-12). Decisions are listed in [`decisions.md`](decisions.md)
+(D108, D109), their reasons in [`project_log.md`](project_log.md), the tables in [`data_dictionary.md`](data_dictionary.md).
 
 ---
 

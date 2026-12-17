@@ -4,7 +4,7 @@ Database design of the Azure SQL Database `ecommerce-analytics-db`
 (server `sql-luandla-analytics.database.windows.net`).
 
 How the data gets into the `raw` schema is described in [`pipeline_guide.md`](pipeline_guide.md);
-decisions and their reasons are recorded in [`project_log.md`](project_log.md).
+all decisions are listed in [`decisions.md`](decisions.md), the day-by-day reasons in [`project_log.md`](project_log.md).
 
 ---
 
@@ -197,8 +197,10 @@ same number of rows as its raw table, except `gsc_search_performance` (merged du
 - **One rule for everyone: customer = normalized e-mail** (`billing_email`, lower case and trimmed in staging; never
   empty as of 2026-10-04). Using `customer_id` with an e-mail fallback would count a guest who later opens an account
   as two customers.
-- **Key = hash of the e-mail** (`HASHBYTES('SHA2_256', billing_email)`) – stable across full refreshes (unlike
-  `ROW_NUMBER()`/`IDENTITY`) and pseudonymized, so no e-mail address reaches Power BI or GitHub.
+- **Key = 1, 2, 3 … by first order** (`ROW_NUMBER()` over the first order date, then order ID; -1 = no e-mail;
+  BR-CUS-02, decisions D64 and R05) – easier to read than the e-mail hash used until 2026-12-07. Stable across full
+  refreshes because a new customer gets the next number; numbers shift only if an older order is deleted or an
+  e-mail changes. The e-mail is used only during the load, so no e-mail address reaches Power BI or GitHub.
 - `customer_id` stays as an attribute (has an account: yes/no).
 
 ---
