@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_woocommerce_to_raw",
 	"properties": {
-		"description": "Loads all WooCommerce files (categories, products, variations, orders) from the Data Lake into the raw schema: 7 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
+		"description": "Loads all WooCommerce files (categories, products, variations, orders, refunds) from the Data Lake into the raw schema: 9 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
 		"activities": [
 			{
 				"name": "copy_categories_json_to_sql",
@@ -1091,6 +1091,310 @@
 						"parameters": {
 							"schema_name": "raw",
 							"table_name": "woocommerce_variations"
+						}
+					}
+				]
+			},
+			{
+				"name": "copy_refunds_json_to_sql",
+				"description": "Loads the WooCommerce refunds (full and partial, from function_app/extract/refunds.py) from the lake (raw/woocommerce/refunds) into raw.woocommerce_refunds, one row per refund. Full refresh: the pre-copy script deletes all rows first. Refunds are deducted in the refund month (BR-ORD-05).",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "copy_variations_json_to_sql",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.woocommerce_refunds",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"path": "$['id']"
+								},
+								"sink": {
+									"name": "refund_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "$['parent_id']"
+								},
+								"sink": {
+									"name": "order_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "$['date_created']"
+								},
+								"sink": {
+									"name": "date_created",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['amount']"
+								},
+								"sink": {
+									"name": "amount",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['refunded_payment']"
+								},
+								"sink": {
+									"name": "refunded_payment",
+									"type": "Boolean"
+								}
+							},
+							{
+								"source": {
+									"path": "$['refund_type']"
+								},
+								"sink": {
+									"name": "refund_type",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['shipping_total']"
+								},
+								"sink": {
+									"name": "shipping_total",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['shipping_tax']"
+								},
+								"sink": {
+									"name": "shipping_tax",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['cogs_value']"
+								},
+								"sink": {
+									"name": "cogs_value",
+									"type": "String"
+								}
+							}
+						],
+						"collectionReference": ""
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_json_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "woocommerce/refunds",
+							"file_name": {
+								"value": "@concat('refunds_', pipeline().parameters.load_date, '.json')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "woocommerce_refunds"
+						}
+					}
+				]
+			},
+			{
+				"name": "copy_refund_items_json_to_sql",
+				"description": "Loads the refunded line items from the WooCommerce refunds JSON file into raw.woocommerce_refund_items, one row per refunded line (collection reference on line_items). Full refresh: the pre-copy script deletes all rows first.",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "copy_refunds_json_to_sql",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.woocommerce_refund_items",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"path": "$['id']"
+								},
+								"sink": {
+									"name": "refund_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "['id']"
+								},
+								"sink": {
+									"name": "refund_item_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "['order_item_id']"
+								},
+								"sink": {
+									"name": "order_item_id",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "['product_id']"
+								},
+								"sink": {
+									"name": "product_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "['variation_id']"
+								},
+								"sink": {
+									"name": "variation_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "['quantity']"
+								},
+								"sink": {
+									"name": "quantity",
+									"type": "Int32"
+								}
+							},
+							{
+								"source": {
+									"path": "['total']"
+								},
+								"sink": {
+									"name": "total",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "['total_tax']"
+								},
+								"sink": {
+									"name": "total_tax",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "['cogs_value']"
+								},
+								"sink": {
+									"name": "cogs_value",
+									"type": "String"
+								}
+							}
+						],
+						"collectionReference": "$['line_items']"
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_json_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "woocommerce/refunds",
+							"file_name": {
+								"value": "@concat('refunds_', pipeline().parameters.load_date, '.json')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "woocommerce_refund_items"
 						}
 					}
 				]

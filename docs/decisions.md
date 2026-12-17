@@ -135,8 +135,15 @@ Full wording in the business rules (`BR-…`, private repository).
 
 | ID | Date | Decision | Why | Status |
 |---|---|---|---|---|
+| D110 | 2026-12-17 | **Valid order = `completed`, `processing`, `on-hold`, `refunded` or `cancelled`**; the status is taken exactly as WooCommerce shows it. `failed` and `pending` are not orders | Base for the order count and for cancellation and return rates (BI proposal). | active |
+| D111 | 2026-12-17 | **GA4 for marketing and customer behaviour; orders, purchases and revenue from WooCommerce. GA4 data is only added, never reduced** | One source per number. GA4 sees only visitors who accept cookies and has no revenue. GA4 extract gets sessions per funnel step and users per period ([kpi_list.md](kpi_list.md), section 10). | active |
+| D112 | 2026-12-17 | **Product views left out for now** – no `view_item`, no product conversion rate | Not tracked in the shop; tracking would only give data from that day on. | active |
+| D113 | 2026-12-17 | **Refunds are extracted from WooCommerce and deducted in the period they are recorded** (amount, date, order; refunded items where WooCommerce has them) | Needed for net sales revenue, refund amount and refund rate (BI proposal); today a refunded order is only excluded by status, on its order date. | planned |
+| D114 | 2026-12-17 | **No delivery rate or delivery time** | DHL invoices have no delivery data; DHL tracking would need the tracking numbers, which are not stored (BR-PRV-01). With 1–8 parcels a month a lost parcel is noticed anyway. | active |
+| D115 | 2026-12-17 | **No "qualified visit rate"** | Not defined in the BI proposal; the engagement rate (GA4 engaged sessions) measures the same. | active |
+| D116 | 2026-12-17 | **A return is a WooCommerce refund on a shipped order** (BR-ORD-09) | WooCommerce has no return record; the refunds extract (D113) gives amounts, dates and refunded lines. | planned |
+| D117 | 2026-12-17 | **Revenue from `completed`, `processing`, `on-hold` and `refunded` orders, refunds deducted on their date** (BR-ORD-02, BR-ORD-05); status as WooCommerce shows it at the last load | Revenue less refunds in the period recorded (BI proposal). A cancellation changes the order month (no cancellation date in WooCommerce); a refund changes the refund month. | planned |
 | D75 | 2026-12-07 | **Revenue = net, without shipping, after discounts; order date = when placed** | The basis for margin and ROAS. | active |
-| D76 | 2026-12-08 | **Revenue counts completed orders only** (BR-ORD-02) | The shop sets `completed` on the shipping day. | active |
 | D77 | 2026-12-08 | **ROAS counts all paid, non-reversed orders** (BR-MKT-08) | Ad decisions need numbers within days. Downside: ROAS can drop later after a refund. | active |
 | D78 | 2026-12-01 | **ROAS from WooCommerce revenue, joined on the campaign ID** | GA4 purchases have no revenue; campaign names change, IDs do not. | active |
 | D79 | 2026-12-07 | **Refunds:** full refunds (`refunded`) excluded; partial refunds added when the first one occurs | No partial refund so far. | active |
@@ -188,7 +195,7 @@ Full wording in the business rules (`BR-…`, private repository).
 
 | ID | Date | Decision | Why | Status |
 |---|---|---|---|---|
-| D108 | 2026-12-12 | **Streamlit as the main frontend, Power BI optional later** ([agent_platform_plan.md](agent_platform_plan.md)) | Own AI chat next to the charts; runs on a Mac (Power BI Desktop needs Windows). | planned |
+| D108 | 2026-12-12 | **Streamlit as the main frontend, Power BI optional later** ([agent_platform_plan.md](agent_platform_plan.md)) | Own AI chat next to the charts; runs on a Mac (Power BI Desktop needs Windows). Confirmed 2026-12-17 against the BI proposal (which named Power BI). | planned |
 | D109 | 2026-12-12 | **Agents read only, see no personal data, and only suggest** ([agent_platform_plan.md](agent_platform_plan.md)) | Own read-only database user for the mart; a person decides. | planned |
 
 ---
@@ -209,3 +216,4 @@ Kept so the project log still makes sense.
 | R08 | 2026-12-07 | DHL cost = monthly average per parcel; flat fee as overhead | D87, D92 (2026-12-10/11) | Exact cost per parcel from the invoice lines; monthly summary. |
 | R09 | 2026-12-10 | Shipping table shows a "shipping result" | D88 (2026-12-12) | Shipping is a service: the table shows who paid. |
 | R10 | 2026-12-08 | Free returns cost shipping (open) | D89 (2026-12-10) | Decided: return labels are shipping cost. |
+| R11 | 2026-12-08 | Revenue counts `completed` orders only (D76, BR-ORD-02) | D117 (2026-12-17) | Revenue less refunds in the period recorded (BI proposal) needs refunded orders in the revenue and refunds as their own records. |
