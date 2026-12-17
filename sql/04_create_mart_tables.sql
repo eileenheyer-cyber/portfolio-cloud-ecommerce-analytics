@@ -1,6 +1,6 @@
 -- ============================================================
 -- MART TABLES
--- Star schema for Power BI (stage 1c: sales, channels, web traffic, ad cost).
+-- Star schema for Power BI (stage 1c: sales, refunds, channels, web traffic, ad cost).
 --
 -- Rules for the mart layer:
 --   * tables, filled by mart.usp_load_mart (05) as a full refresh
@@ -17,6 +17,8 @@
 -- DROP (children first)
 -- ============================================================
 
+DROP TABLE IF EXISTS mart.fact_refund_items;   -- replaced by fact_refunds (2026-12-17)
+DROP TABLE IF EXISTS mart.fact_refunds;
 DROP TABLE IF EXISTS mart.fact_shipping_monthly;
 DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
 DROP TABLE IF EXISTS mart.fact_web_daily;
@@ -189,7 +191,7 @@ END;
 
 -- ============================================================
 -- MART.FACT_ORDERS
--- One row represents one order (all statuses; is_sale marks sales)
+-- One row represents one order (all statuses; is_sale marks orders with revenue)
 -- ============================================================
 
 IF OBJECT_ID('mart.fact_orders', 'U') IS NULL
@@ -208,7 +210,9 @@ BEGIN
 
         -- Status
         status NVARCHAR(50) NOT NULL,
-        is_sale BIT NOT NULL,              -- completed only (BR-ORD-02)
+        is_sale BIT NOT NULL,              -- revenue: completed, processing, on-hold, refunded (BR-ORD-02)
+        is_valid_order BIT NOT NULL,       -- order counts: is_sale or cancelled (BR-ORD-02, D110)
+        is_shipped BIT NOT NULL,           -- completed or refunded (BR-ORD-09)
         customer_order_number INT NULL,    -- 1 = first sale of this customer
 
         -- Attribution (the channel is in channel_key)
@@ -253,7 +257,8 @@ BEGIN
         customer_key INT NOT NULL,
         product_key BIGINT NOT NULL,       -- -1 = deleted product (BR-PRD-04)
 
-        is_sale BIT NOT NULL,
+        is_sale BIT NOT NULL,              -- as in fact_orders (BR-ORD-02)
+        is_shipped BIT NOT NULL,           -- as in fact_orders (BR-ORD-09)
 
         -- Amounts in EUR, net
         quantity INT NOT NULL,
@@ -267,6 +272,60 @@ BEGIN
         gross_margin DECIMAL(10,2) NULL,   -- net_revenue − cogs_net
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_REFUNDS
+-- One row represents one part of a refund: a refunded product
+-- line, the refunded shipping, or an amount on no line ("other").
+-- Deducted from revenue in the refund month (BR-ORD-05);
+-- a refund on a shipped order is a return (BR-ORD-09).
+-- Revenue deduction = net of product and other rows (shipping is
+-- not revenue, BR-ORD-03). Number of refunds = COUNT(DISTINCT refund_id).
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_refunds', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_refunds (
+
+        refund_id BIGINT NOT NULL,
+        line_type NVARCHAR(10) NOT NULL,   -- product, shipping or other
+        refund_item_id BIGINT NOT NULL,    -- WooCommerce refund line; 0 = shipping or other
+        order_id BIGINT NOT NULL,
+        item_id BIGINT NULL,               -- refunded order line (fact_order_items); NULL = shipping or other
+
+        -- Keys
+        refund_date_key INT NOT NULL,      -- date of the refund: the month it is deducted (BR-ORD-05)
+        order_date_key INT NOT NULL,       -- date the order was placed
+        customer_key INT NOT NULL,
+        channel_key INT NOT NULL,          -- channel of the order
+        product_key BIGINT NOT NULL,       -- -1 = deleted product or no product (shipping, other)
+
+        -- Status
+        order_status NVARCHAR(50) NOT NULL,
+        refund_type NVARCHAR(20) NULL,     -- full or partial
+        is_revenue_deduction BIT NOT NULL, -- 1 = order has revenue (is_sale); 0 = e.g. cancelled, nothing to deduct
+        is_return BIT NOT NULL,            -- 1 = order was shipped (BR-ORD-09)
+        is_payment_refunded BIT NULL,      -- 1 = paid back through the payment provider, 0 = by hand
+        is_vat_corrected BIT NOT NULL,     -- order booked without VAT by mistake (BR-ORD-07)
+
+        -- Amounts in EUR, positive = refunded; net + tax = amount paid back
+        quantity INT NOT NULL,             -- returned units (0 for shipping and other)
+        net_refund DECIMAL(10,2) NOT NULL,
+        tax DECIMAL(10,2) NOT NULL,
+
+        -- Cost of returned goods (back to stock), net (accounting: reduces COGS):
+        -- refunded units × cost per unit of the order line (BR-CST-03); NULL = no cost known
+        cogs_net DECIMAL(10,2) NULL,
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_refunds PRIMARY KEY (refund_id, line_type, refund_item_id)
 
     );
 
@@ -343,7 +402,7 @@ BEGIN
         dhl_cost_net DECIMAL(10,2) NULL,            -- all DHL costs incl. flat fee; NULL = no invoice yet (BR-CST-10)
         dhl_vat DECIMAL(10,2) NULL,                 -- sum rounded to cents (BR-CST-15)
 
-        shipped_orders INT NOT NULL,                -- sales by order month
+        shipped_orders INT NOT NULL,                -- completed or refunded orders by order month (BR-ORD-09)
         customer_paid_shipping_net DECIMAL(10,2) NOT NULL, -- part of the shipping paid by customers
         shop_paid_shipping_net DECIMAL(10,2) NULL,  -- DHL cost - customer part; NULL = no invoice yet
 
@@ -356,7 +415,7 @@ BEGIN
 END;
 
 
--- Check: eleven mart tables should be listed
+-- Check: twelve mart tables should be listed
 SELECT name
 FROM sys.tables
 WHERE schema_id = SCHEMA_ID('mart')

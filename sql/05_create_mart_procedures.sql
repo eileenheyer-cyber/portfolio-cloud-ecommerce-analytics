@@ -195,7 +195,13 @@ BEGIN
         COALESCE(c.customer_key, -1) AS customer_key,         -- -1 = no e-mail
         CAST(CONVERT(CHAR(8), o.date_created, 112) AS INT) AS order_date_key,
         CAST(CONVERT(CHAR(8), o.date_completed, 112) AS INT) AS completed_date_key,
-        CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END AS is_sale,  -- BR-ORD-02
+        -- Status flags, status as WooCommerce shows it at this load (BR-ORD-02, BR-ORD-09)
+        CASE WHEN o.status IN ('completed', 'processing', 'on-hold', 'refunded')
+             THEN 1 ELSE 0 END AS is_sale,                          -- has revenue
+        CASE WHEN o.status IN ('completed', 'processing', 'on-hold', 'refunded', 'cancelled')
+             THEN 1 ELSE 0 END AS is_valid_order,                   -- counts as an order (D110)
+        CASE WHEN o.status IN ('completed', 'refunded')
+             THEN 1 ELSE 0 END AS is_shipped,                       -- refunded = shipped (no date kept)
 
         -- Order attribution → GA4 channel group (BR-MKT-07)
         CASE
@@ -286,7 +292,7 @@ BEGIN
 
     INSERT INTO mart.fact_order_items
         (item_id, order_id, order_date_key, customer_key, product_key,
-         is_sale, quantity, discount_net, net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
+         is_sale, is_shipped, quantity, discount_net, net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
     SELECT
         i.item_id,
         i.order_id,
@@ -294,6 +300,7 @@ BEGIN
         o.customer_key,
         COALESCE(i.product_id, -1),
         o.is_sale,
+        o.is_shipped,
         i.quantity,
         a.before_discount - a.net,
         a.net,
@@ -333,7 +340,7 @@ BEGIN
     )
     INSERT INTO mart.fact_orders
         (order_id, order_date_key, completed_date_key, customer_key, channel_key, campaign_key, status, is_sale,
-         customer_order_number, utm_source, email_campaign, device_type,
+         is_valid_order, is_shipped, customer_order_number, utm_source, email_campaign, device_type,
          payment_method, item_count, quantity, net_revenue, discount_net, shipping_charged,
          tax_total, order_total, is_vat_corrected, payment_fee)
     SELECT
@@ -345,6 +352,8 @@ BEGIN
         COALESCE(dc.campaign_key, -1),          -- campaign not in the ad data → -1
         o.status,
         o.is_sale,
+        o.is_valid_order,
+        o.is_shipped,
         CASE WHEN o.is_sale = 1 THEN
             ROW_NUMBER() OVER (PARTITION BY o.customer_key, o.is_sale
                                ORDER BY o.date_created, o.order_id)
@@ -377,6 +386,95 @@ BEGIN
         ON dc.campaign_key = o.campaign_key
     CROSS APPLY (SELECT ROUND(COALESCE(o.shipping_total, 0)
                               / CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END, 2) AS shipping_net) AS sh;
+
+
+    -- ========================================================
+    -- FACT_REFUNDS: one row per refund part (BR-ORD-05, BR-ORD-09)
+    --   product:  refunded line, net (sales returns); cost of returned goods = refunded
+    --             units × cost per unit of the order line, so a
+    --             return cancels the cost of its sale
+    --   shipping: refunded shipping (not revenue, BR-ORD-03)
+    --   other:    amount on no line or shipping, converted to net
+    --             with the order's net share (check unallocated_refund)
+    -- VAT-corrected orders: gross ÷ 1.19 as for sales (BR-ORD-07).
+    -- WooCommerce's own refund cost stays in staging only.
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_refunds;
+
+    IF OBJECT_ID('tempdb..#refunds') IS NOT NULL DROP TABLE #refunds;
+
+    SELECT
+        r.*,
+        CAST(CONVERT(CHAR(8), r.date_created, 112) AS INT) AS refund_date_key,
+        o.order_date_key, o.customer_key, o.channel_key, o.status AS order_status,
+        o.is_sale, o.is_shipped, o.is_vat_corrected,
+        CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END AS vat_factor,
+        COALESCE((f.net_revenue + f.shipping_charged) / NULLIF(f.order_total, 0), 1) AS net_share,
+        COALESCE(r.amount, 0)
+            - COALESCE((SELECT SUM(COALESCE(ri.total, 0) + COALESCE(ri.total_tax, 0))
+                        FROM staging.woocommerce_refund_items AS ri
+                        WHERE ri.refund_id = r.refund_id), 0)
+            - COALESCE(r.shipping_total, 0) - COALESCE(r.shipping_tax, 0) AS unallocated_gross
+    INTO #refunds
+    FROM staging.woocommerce_refunds AS r
+    JOIN #orders AS o                                           -- refund without order: check refund_count
+        ON o.order_id = r.order_id
+    LEFT JOIN mart.fact_orders AS f
+        ON f.order_id = r.order_id;
+
+    INSERT INTO mart.fact_refunds
+        (refund_id, line_type, refund_item_id, order_id, item_id, refund_date_key, order_date_key,
+         customer_key, channel_key, product_key, order_status, refund_type, is_revenue_deduction,
+         is_return, is_payment_refunded, is_vat_corrected, quantity, net_refund, tax, cogs_net)
+
+    -- Product lines
+    SELECT
+        r.refund_id, N'product', ri.refund_item_id, r.order_id, ri.order_item_id,
+        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key,
+        COALESCE(ri.product_id, -1),
+        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        COALESCE(ri.quantity, 0),
+        n.net,
+        CASE WHEN r.is_vat_corrected = 1 THEN COALESCE(ri.total, 0) - n.net
+             ELSE COALESCE(ri.total_tax, 0) END,
+        ROUND(oi.cogs_net * ri.quantity / NULLIF(oi.quantity, 0), 2)
+    FROM #refunds AS r
+    JOIN staging.woocommerce_refund_items AS ri
+        ON ri.refund_id = r.refund_id
+    LEFT JOIN mart.fact_order_items AS oi
+        ON oi.item_id = ri.order_item_id
+    CROSS APPLY (SELECT ROUND(COALESCE(ri.total, 0) / r.vat_factor, 2) AS net) AS n
+
+    UNION ALL
+
+    -- Refunded shipping
+    SELECT
+        r.refund_id, N'shipping', 0, r.order_id, NULL,
+        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
+        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        0,
+        n.net,
+        r.shipping_total + COALESCE(r.shipping_tax, 0) - n.net,
+        NULL
+    FROM #refunds AS r
+    CROSS APPLY (SELECT ROUND(r.shipping_total / r.vat_factor, 2) AS net) AS n
+    WHERE r.shipping_total <> 0
+
+    UNION ALL
+
+    -- Amount on no line or shipping
+    SELECT
+        r.refund_id, N'other', 0, r.order_id, NULL,
+        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
+        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        0,
+        n.net,
+        r.unallocated_gross - n.net,
+        NULL
+    FROM #refunds AS r
+    CROSS APPLY (SELECT ROUND(r.unallocated_gross * r.net_share, 2) AS net) AS n
+    WHERE ABS(r.unallocated_gross) >= 0.01;
 
 
     -- ========================================================
@@ -434,12 +532,12 @@ BEGIN
         FROM staging.dhl_parcels
         GROUP BY YEAR(dropoff_date) * 10000 + MONTH(dropoff_date) * 100 + 1
     ),
-    orders AS (                                         -- sales per order month
+    orders AS (                                         -- shipped orders per order month (BR-ORD-09)
         SELECT order_date_key / 100 * 100 + 1 AS month_key,
                COUNT(*) AS shipped_orders,
                SUM(shipping_charged) AS customer_paid_shipping_net
         FROM mart.fact_orders
-        WHERE is_sale = 1
+        WHERE is_shipped = 1
         GROUP BY order_date_key / 100 * 100 + 1
     )
     INSERT INTO mart.fact_shipping_monthly
@@ -477,11 +575,14 @@ UNION ALL SELECT 'dim_product', COUNT(*) FROM mart.dim_product
 UNION ALL SELECT 'dim_customer', COUNT(*) FROM mart.dim_customer
 UNION ALL SELECT 'fact_orders', COUNT(*) FROM mart.fact_orders
 UNION ALL SELECT 'fact_order_items', COUNT(*) FROM mart.fact_order_items
+UNION ALL SELECT 'fact_refunds', COUNT(*) FROM mart.fact_refunds
 UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
 UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily
 UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly;
 
--- Check: net revenue of completed orders
-SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue
+-- Check: net revenue of sales, refunds deducted (BR-ORD-02, BR-ORD-05)
+SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue,
+       (SELECT SUM(net_refund) FROM mart.fact_refunds
+        WHERE is_revenue_deduction = 1 AND line_type <> N'shipping') AS net_refunds
 FROM mart.fact_orders
 WHERE is_sale = 1;

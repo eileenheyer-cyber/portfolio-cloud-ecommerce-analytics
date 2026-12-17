@@ -39,13 +39,13 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 
 | ID | KPI | Definition (proposal) | Formula / source | Prio | Today |
 |---|---|---|---|---|---|
-| K01 | Net sales revenue | Net of VAT and discounts, less refunds in the period recorded | `SUM(net_revenue)` of `completed`, `processing`, `on-hold`, `refunded` orders − refunds by refund date (BR-ORD-02, BR-ORD-05) | P1 | 🟡 refunds need the extract (D113) |
-| K02 | Valid orders | Unique non-cancelled orders | `COUNT(order_id)` with the valid-order filter | P1 | 🟡 definition (O1) |
+| K01 | Net sales revenue | Net of VAT and discounts, less refunds in the period recorded | `SUM(net_revenue)` of `completed`, `processing`, `on-hold`, `refunded` orders − sales returns (`fact_refunds.net_refund`, product and other rows) by refund date (BR-ORD-02, BR-ORD-05) | P1 | ✅ since 2026-12-17 |
+| K02 | Valid orders | Unique orders incl. cancelled (D110) | `COUNT(order_id)` with `is_valid_order = 1` | P1 | ✅ since 2026-12-17 |
 | K03 | Average order value | K01 / K02 | `fact_orders` | P1 | ✅ |
 | K04 | Units sold | Quantity sold | `SUM(quantity)`, `fact_order_items` | P1 | ✅ |
 | K05 | Revenue growth | K01 vs. previous period | `dim_date` | P1 | ✅ history from 11.2025 |
 | K06 | Order growth | K02 vs. previous period | `dim_date` | P1 | ✅ |
-| K07 | Gross margin | Revenue − cost of goods sold | `SUM(gross_margin)`, `fact_order_items` | P1 | ✅ |
+| K07 | Gross margin | Net sales − net COGS | (gross sales − sales returns) − (COGS − cost of returned goods): `fact_order_items` − `fact_refunds` (BR-CST-16) | P1 | ✅ |
 | K08 | Gross margin % | K07 / revenue | revenue of lines **with** a cost (BR-CST-02) | P1 | ✅ |
 | K09 | Contribution margin | Revenue − product cost − direct variable costs | K07 − payment fees − shipping − ad cost | P3 | 🟡 per **month** only: shipping cost exists per month |
 
@@ -106,16 +106,16 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K45 | Category revenue contribution | Category revenue / total | `dim_product.main_category` | P1 | ✅ |
 | K46 | ABC, Pareto, performance matrix | – | ranks of K41 and K43 | P3 | ✅ |
 | K47 | Product sales trend | – | K41 over time | P1 | ✅ |
-| K48 | Product return rate | Returned units / sold units | refunded quantities ÷ units sold of shipped orders (BR-ORD-09) | P3 | ❌ needs the refunds extract (D113) |
+| K48 | Product return rate | Returned units / sold units | refunded quantities ÷ units sold of shipped orders (BR-ORD-09) | P3 | ✅ `fact_refunds.quantity` (`is_return = 1`) ÷ `fact_order_items.quantity` (`is_shipped = 1`) |
 
 ## 7. Returns and operations
 
 | ID | KPI | Definition (proposal) | Formula / source | Prio | Today |
 |---|---|---|---|---|---|
 | K49 | Cancellation rate | Cancelled / all orders | `fact_orders.status` | P1 | ✅ |
-| K50 | Refund amount | Total refunds recorded | – | P1 | 🟡 full refunds only, on order date (O2) |
-| K51 | Refund rate | Refunds / sales base | – | P1 | 🟡 as K50 |
-| K52 | Return rate | Returned orders / shipped orders (delivery not tracked) | orders with a refund ÷ `completed` + `refunded` orders (BR-ORD-09) | P3 | ❌ needs the refunds extract (D113) |
+| K50 | Refund amount | Sales returns recorded in the period | `SUM(net_refund)` of `fact_refunds` by refund date | P1 | ✅ |
+| K51 | Refund rate | Sales returns / gross sales | K50 ÷ gross sales of the same period | P1 | ✅ |
+| K52 | Return rate | Returned orders / shipped orders (delivery not tracked) | orders with a refund ÷ `completed` + `refunded` orders (BR-ORD-09) | P3 | ✅ `COUNT(DISTINCT order_id)` with `is_return = 1` ÷ orders with `is_shipped = 1` |
 | K53 | Shipping cost | Total shipping expenses | `fact_shipping_monthly.dhl_cost_net` | P3 | ✅ per month |
 | K54 | Shipping cost per order | Shipping expenses / shipped orders | `dhl_cost_net` ÷ `shipped_orders` | P3 | ✅ monthly average (exact per order impossible: parcels cannot be matched) |
 | K55 | Shipping profitability | Who pays the shipping | `customer_paid_shipping_net`, `shop_paid_shipping_net` | P3 | ✅ per month |
@@ -129,8 +129,8 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 
 | # | KPI | ID | Today |
 |---|---|---|---|
-| 1 | Net sales revenue | K01 | 🟡 O1, O2 |
-| 2 | Valid orders | K02 | 🟡 O1 |
+| 1 | Net sales revenue | K01 | ✅ |
+| 2 | Valid orders | K02 | ✅ |
 | 3 | Average order value | K03 | ✅ |
 | 4 | Gross margin % | K08 | ✅ |
 | 5 | New customers | K11 | ✅ |
@@ -140,10 +140,10 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | 9 | Search CTR | K21 | 🔶 |
 | 10 | Purchase conversion rate | K32 | ✅ WooCommerce orders ÷ GA4 sessions |
 | 11 | Repeat purchase rate | K13 | ✅ |
-| 12 | Refund rate | K51 | 🟡 O2 |
+| 12 | Refund rate | K51 | ✅ |
 
-**7 of 12 work today.** Search impressions and CTR only need the Search Console data moved into the mart. Valid
-orders follow D110 (mart change); net sales revenue and refund rate depend on O2 (refunds).
+**10 of 12 work today** (since 2026-12-17: net sales, valid orders and refund rate with the refunds fact). Search
+impressions and CTR only need the Search Console data moved into the mart.
 
 ---
 
@@ -152,8 +152,8 @@ orders follow D110 (mart change); net sales revenue and refund rate depend on O2
 | Change | KPIs | Effort | Depends on |
 |---|---|---|---|
 | **A. Move staging data into the mart** (no new extract): Search Console fact, landing page fact (GA4 sessions + WooCommerce orders by landing page), device × country fact | K19–K22, K29, K30, K38, K39 | low | – |
-| **A2. Valid-order flag** in `fact_orders` | K02, K49, K52 | low | D110 |
-| **B. Refunds fact** from the WooCommerce refunds API (amount, date, order, refunded lines) | K01, K48, K50–K52 | medium | D113, BR-ORD-09 |
+| ~~**A2. Valid-order flag** in `fact_orders`~~ ✅ done 2026-12-17 (`is_valid_order`, `is_shipped`) | K02, K49, K52 | low | D110 |
+| ~~**B. Refunds fact** from the WooCommerce refunds API~~ ✅ done 2026-12-17 (`mart.fact_refunds`, D118) | K01, K48, K50–K52 | medium | D113, BR-ORD-09 |
 | **C. Two new GA4 reports:** G1 funnel sessions, G6 users per period | K24, K34–K37 | medium | – |
 | **E. GA4 cohort extract** | K31 | medium | – |
 | **Not possible with current sources** | K56, exact K54 | – | – |

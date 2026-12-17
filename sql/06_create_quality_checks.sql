@@ -230,7 +230,30 @@ BEGIN
         CROSS JOIN (SELECT COALESCE(SUM(net_revenue + CASE WHEN is_vat_corrected = 1 THEN tax ELSE 0 END), 0) AS v
                     FROM mart.fact_order_items) AS m;
 
-        -- Per order: net revenue + shipping + tax = amount paid (fees would break it)
+        -- Reconciliation: refunds, staging = mart (a refund whose order is missing would drop out)
+        INSERT INTO #results
+        SELECT 'refund_count', 'mart.fact_refunds', 'error',
+               CASE WHEN s.n <> m.n THEN 1 ELSE 0 END, m.n - s.n, 0,
+               CONCAT('staging ', s.n, ', mart ', m.n)
+        FROM (SELECT COUNT(*) AS n FROM staging.woocommerce_refunds) AS s
+        CROSS JOIN (SELECT COUNT(DISTINCT refund_id) AS n FROM mart.fact_refunds) AS m;
+
+        INSERT INTO #results
+        SELECT 'refund_total', 'mart.fact_refunds', 'error',
+               CASE WHEN ABS(s.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - s.v, @tolerance,
+               CONCAT('staging ', s.v, ' EUR, mart ', m.v, ' EUR')
+        FROM (SELECT COALESCE(SUM(amount), 0) AS v FROM staging.woocommerce_refunds) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(net_refund + tax), 0) AS v FROM mart.fact_refunds) AS m;
+
+        -- Refund amount not covered by its lines and shipping (converted with the order's net share, BR-ORD-05)
+        INSERT INTO #results
+        SELECT 'unallocated_refund', 'mart.fact_refunds', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               'refund parts on no line or shipping (net estimated with the order''s net share)'
+        FROM mart.fact_refunds
+        WHERE line_type = N'other';
+
+                -- Per order: net revenue + shipping + tax = amount paid (fees would break it)
         INSERT INTO #results
         SELECT 'order_balance', 'mart.fact_orders', 'warning',
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
@@ -334,7 +357,13 @@ BEGIN
         FROM mart.fact_order_items AS f
         WHERE NOT EXISTS (SELECT 1 FROM mart.fact_orders AS o WHERE o.order_id = f.order_id);
 
-        -- Unknown members: lines on key -1 (deleted product, order without e-mail)
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_refunds.product_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'refund rows without a product in dim_product'
+        FROM mart.fact_refunds AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_product AS d WHERE d.product_key = f.product_key);
+
+                -- Unknown members: lines on key -1 (deleted product, order without e-mail)
         INSERT INTO #results
         SELECT 'unknown_member', 'mart.fact_order_items.product_key', 'warning',
                0, COUNT(*), 0, 'lines of deleted products (BR-PRD-04), counted only'   -- expected, never fails
