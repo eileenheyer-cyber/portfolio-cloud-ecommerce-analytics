@@ -128,6 +128,7 @@ guides. Business rules (`BR-…`) are in the private repository; this file only 
 | D72 | 2026-12-08 | **Channel names = GA4 names** (BR-MKT-07) | Orders and sessions comparable per channel without joining facts. | active |
 | D73 | 2026-12-11 | **`email_campaign` instead of `utm_campaign`** | For paid search the column only repeated `campaign_key`; the newsletter name is the only new information. | active |
 | D74 | 2026-12-11 | **Naming:** columns lower snake_case English; codes and shop names as the source sends them; labels in German like the shop; GA4 channels in English | Readable model; matches what users see in the shop. | active |
+| D118 | 2026-12-17 | **One refund fact `fact_refunds`, one row per refund part** (`product`, `shipping`, `other`); no refund header table, no stored margin column. Staging turns WooCommerce's negative refund values positive | A header table repeated the lines (most refunds have one line); shipping and amounts without a line become own rows, so nothing is lost. Gross margin is calculated (net sales − net COGS), not stored. Every row has refund date and order date, for the accounting view and the order view. | active |
 
 ## 8. Sales, marketing and costs
 
@@ -138,15 +139,17 @@ Full wording in the business rules (`BR-…`, private repository).
 | D110 | 2026-12-17 | **Valid order = `completed`, `processing`, `on-hold`, `refunded` or `cancelled`**; the status is taken exactly as WooCommerce shows it. `failed` and `pending` are not orders | Base for the order count and for cancellation and return rates (BI proposal). | active |
 | D111 | 2026-12-17 | **GA4 for marketing and customer behaviour; orders, purchases and revenue from WooCommerce. GA4 data is only added, never reduced** | One source per number. GA4 sees only visitors who accept cookies and has no revenue. GA4 extract gets sessions per funnel step and users per period ([kpi_list.md](kpi_list.md), section 10). | active |
 | D112 | 2026-12-17 | **Product views left out for now** – no `view_item`, no product conversion rate | Not tracked in the shop; tracking would only give data from that day on. | active |
-| D113 | 2026-12-17 | **Refunds are extracted from WooCommerce and deducted in the period they are recorded** (amount, date, order; refunded items where WooCommerce has them) | Needed for net sales revenue, refund amount and refund rate (BI proposal); today a refunded order is only excluded by status, on its order date. | planned |
+| D113 | 2026-12-17 | **Refunds are extracted from WooCommerce and deducted in the period they are recorded** (amount, date, order; refunded items where WooCommerce has them) | Needed for net sales revenue, refund amount and refund rate (BI proposal); today a refunded order is only excluded by status, on its order date. | active |
 | D114 | 2026-12-17 | **No delivery rate or delivery time** | DHL invoices have no delivery data; DHL tracking would need the tracking numbers, which are not stored (BR-PRV-01). With 1–8 parcels a month a lost parcel is noticed anyway. | active |
 | D115 | 2026-12-17 | **No "qualified visit rate"** | Not defined in the BI proposal; the engagement rate (GA4 engaged sessions) measures the same. | active |
-| D116 | 2026-12-17 | **A return is a WooCommerce refund on a shipped order** (BR-ORD-09) | WooCommerce has no return record; the refunds extract (D113) gives amounts, dates and refunded lines. | planned |
-| D117 | 2026-12-17 | **Revenue from `completed`, `processing`, `on-hold` and `refunded` orders, refunds deducted on their date** (BR-ORD-02, BR-ORD-05); status as WooCommerce shows it at the last load | Revenue less refunds in the period recorded (BI proposal). A cancellation changes the order month (no cancellation date in WooCommerce); a refund changes the refund month. | planned |
+| D116 | 2026-12-17 | **A return is a WooCommerce refund on a shipped order** (BR-ORD-09) | WooCommerce has no return record; the refunds extract (D113) gives amounts, dates and refunded lines. | active |
+| D117 | 2026-12-17 | **Revenue from `completed`, `processing`, `on-hold` and `refunded` orders, refunds deducted on their date** (BR-ORD-02, BR-ORD-05); status as WooCommerce shows it at the last load | Revenue less refunds in the period recorded (BI proposal). A cancellation changes the order month (no cancellation date in WooCommerce); a refund changes the refund month. | active |
+| D119 | 2026-12-17 | **A refund reverses the cost of the returned goods** (BR-CST-16): refunded units × cost per unit of the order line, deducted from COGS in the refund period | Standard retail accounting (sales returns reduce sales, returned goods back to stock reduce COGS); a full return then has no margin left. Limit: a goodwill refund or a damaged return also reverses the cost. | active |
+| D120 | 2026-12-17 | **Refunded orders count as shipped** (`is_shipped`, BR-ORD-09): their refunds are returns | WooCommerce keeps no shipping date on refunded orders. Limit: an order refunded before shipping would count as a return. | active |
+| D122 | 2026-12-17 | **Accounting terms** in docs, KPIs and reports: gross sales, sales returns, net sales, COGS, cost of returned goods, net COGS, gross margin (German: Umsatzerlöse, Erlösschmälerungen, Nettoumsatzerlöse, Wareneinsatz, Rohertrag); all amounts net of VAT | Readers recognise the profit-and-loss structure; no home-made terms. "Gross sales" means before returns, not incl. VAT. | active |
 | D75 | 2026-12-07 | **Revenue = net, without shipping, after discounts; order date = when placed** | The basis for margin and ROAS. | active |
 | D77 | 2026-12-08 | **ROAS counts all paid, non-reversed orders** (BR-MKT-08) | Ad decisions need numbers within days. Downside: ROAS can drop later after a refund. | active |
 | D78 | 2026-12-01 | **ROAS from WooCommerce revenue, joined on the campaign ID** | GA4 purchases have no revenue; campaign names change, IDs do not. | active |
-| D79 | 2026-12-07 | **Refunds:** full refunds (`refunded`) excluded; partial refunds added when the first one occurs | No partial refund so far. | active |
 | D80 | 2026-12-08 | **VAT-free orders were a system mistake**, corrected at 19 % (BR-ORD-07) | New cases show up as the warning `vat_free_order`. | active |
 | D81 | 2026-12-09 | **Purchase price = WooCommerce COGS, net** (BR-CST-01); variations and sets have their own cost | One source for costs. | active |
 | D82 | 2026-12-09 | **No estimated costs** (BR-CST-02/06): a line without a cost has no margin | All costs are entered in WooCommerce before the data is used. | active |
@@ -169,6 +172,7 @@ Full wording in the business rules (`BR-…`, private repository).
 | D94 | 2026-12-10 | **VAT with 4 decimals, rounded to cents only in sums** (BR-CST-15) | DHL rounds once per invoice; rounding each line gave 0.18 EUR too much. | active |
 | D95 | 2026-12-17 | **No check for one parcel billed on two invoice numbers**; a corrected invoice replaces the original PDF | Not seen in 27 invoices, about 6 EUR per parcel, every invoice filed by hand. Add a "more parcels than orders" warning only if volume grows a lot. | active |
 | D96 | 2026-12-10 | **Switch to e-invoices (XRechnung/ZUGFeRD) when DHL sends them** | Structured data instead of PDF text. | planned (2027) |
+| D121 | 2026-12-17 | **Shipped orders in the shipping summary = `completed` + `refunded`** (was: completed only) | Consistent with D120: a refunded order was shipped, so its DHL parcel has an order. | active |
 
 ## 10. Data quality
 
@@ -217,3 +221,4 @@ Kept so the project log still makes sense.
 | R09 | 2026-12-10 | Shipping table shows a "shipping result" | D88 (2026-12-12) | Shipping is a service: the table shows who paid. |
 | R10 | 2026-12-08 | Free returns cost shipping (open) | D89 (2026-12-10) | Decided: return labels are shipping cost. |
 | R11 | 2026-12-08 | Revenue counts `completed` orders only (D76, BR-ORD-02) | D117 (2026-12-17) | Revenue less refunds in the period recorded (BI proposal) needs refunded orders in the revenue and refunds as their own records. |
+| R12 | 2026-12-07 | Full refunds excluded by status; partial refunds added when the first one occurs (D79) | D113, D118 (2026-12-17) | Refunds are extracted and deducted in the refund period as their own records. |

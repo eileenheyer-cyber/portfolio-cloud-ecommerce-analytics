@@ -26,6 +26,51 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-17 – Refunds from WooCommerce to the mart; new revenue rule; KPI list
+
+**Done**
+- **KPI list** [kpi_list.md](kpi_list.md) from the two BI proposals: 58 KPIs in 6 domains, executive scorecard,
+  GA4 plan, model changes. Decisions D110–D117 (valid orders, GA4 scope, refunds, revenue base).
+- **Refunds extract** `function_app/extract/refunds.py`: global `/refunds` endpoint, `_fields` without reason text and
+  refunding user (data minimization); 3 refunds, 4 refunded lines; amounts reconcile. Wired into `function_app.py`
+  after the orders; **Function App deployed** (Core Tools 4.17.0 installed with Homebrew).
+- **Raw:** `raw.woocommerce_refunds` and `raw.woocommerce_refund_items`; two copy steps in
+  `pl_copy_woocommerce_to_raw` (full refresh, `line_items` collection reference). Debug run green, branch merged into
+  `main`, **Data Factory published**. Raw checks cover the two tables (54 raw checks).
+- **Staging:** `staging.woocommerce_refunds`, `staging.woocommerce_refund_items` – WooCommerce's negative values
+  turned positive.
+- **Mart:** `mart.fact_refunds`, one row per refund part (`product`, `shipping`, `other`); `fact_orders` gets
+  `is_valid_order` and `is_shipped`, `fact_order_items` `is_shipped`; `is_sale` = completed, processing, on-hold,
+  refunded. Shipping summary counts completed + refunded orders. 4 new mart checks (27 mart checks), all ok.
+- **Result** (net of VAT): gross sales 2,159.53 EUR (39 orders), sales returns 168.07 EUR. Gross margin after returns
+  10.2026 61.31, 11.2026 −4.46, 12.2026 77.04 EUR.
+- Docs: data dictionary (EN/DE), decisions D118–D122 and R12, business rules BR-ORD-02/05/09, BR-MKT-08, BR-CST-08,
+  new BR-CST-16, Function App guide (deploy without `local.settings.json`).
+
+**Decisions**
+- **One refund table instead of header + lines** (D118) – a header table repeated its lines; shipping and amounts
+  without a line become own rows. No stored margin column.
+- **Refunds reverse the cost of the returned goods** (D119, BR-CST-16) – standard retail accounting: sales returns
+  reduce sales, goods back in stock reduce COGS; net sales − net COGS = gross margin.
+- **Refunded orders count as shipped** (D120) – WooCommerce keeps no shipping date on them; their refunds are returns
+  and they count in the shipping summary (D121).
+- **Accounting terms** everywhere (D122).
+
+**Problems & solutions**
+- Data Factory Studio showed the old pipeline → it opens the collaboration branch `main`; switch the branch.
+  *Veröffentlichen* is grey on a feature branch → publish only from `main`.
+- Debug run `SqlFailedToConnect` (routing timeout) → database waking up from auto-pause took longer than the 2 retries;
+  ran again once it was online.
+- `func … publish`: "Can't determine project language" → no `local.settings.json` on the new Mac → `--python`.
+- Homebrew refused the `azure/functions` tap → trusted only the two Core Tools formulas.
+
+**Open / next steps**
+- [ ] Check tonight's run: refunds file written by the function, refund tables loaded, checks ok; December shipping
+  = 8 parcels
+- [ ] Frontend measures: net sales, sales returns, net COGS, gross margin (accounting view by refund date)
+- [ ] November gross margin is nearly zero (cost of sales 342.60 vs. sales 342.89) – check the product costs
+- [ ] Warning `unmapped_payment_method` = 2 since 2026-12-16 – find the two payment codes
+
 ## 2026-12-17 – New Mac set up for Azure; December DHL invoice uploaded; full refresh kept
 
 **Done**
@@ -64,8 +109,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Open / next steps**
 - [ ] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net
-- [ ] Commit `dhl_invoices.py` (`rglob`) and the doc changes
-- [ ] If needed: Terraform and Azure Functions Core Tools + Azurite on the new Mac
+- [x] Commit `dhl_invoices.py` (`rglob`) and the doc changes
+- [ ] If needed: Terraform and Azurite on the new Mac (Core Tools installed, see the entry above)
 
 ## 2026-12-12 – Mart review finished; UTM values cleaned; raw checks for all 15 tables
 

@@ -2,7 +2,7 @@
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
-Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, channels, web traffic, ad cost; shipping cost) and in the `dq`
+Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, refunds, channels, web traffic, ad cost; shipping cost) and in the `dq`
 schema (results of the data quality checks, [below](#schema-dq--data-quality)). First, a short overview of the raw
 tables ([source overview](#raw-layer--source-overview)).
 
@@ -38,6 +38,8 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | woocommerce_products | `woocommerce/products_<date>.json` | one product, drafts included | product_id | 67 | Names with HTML codes (`&amp;`); prices as text; purchase price 0 = not filled in |
 | woocommerce_product_categories | same file | one assignment product → category | product_id, category_id | 175 | A product can be in several categories |
 | woocommerce_variations | `woocommerce/variations_<date>.json` | one variation of a variable product | variation_id | 26 | Own price and purchase price per variation |
+| woocommerce_refunds | `woocommerce/refunds/refunds_<date>.json` | one refund (full or partial) | refund_id | 3 | Amount positive, shipping and cost negative (staging makes all positive); no reason text, no refunding user (data minimization) |
+| woocommerce_refund_items | same file | one refunded product line | refund_item_id | 4 | Quantities and amounts negative; `order_item_id` links to the refunded order line |
 | woocommerce_categories | `woocommerce/categories_<date>.json` | one category (main and sub) | category_id | 30 | Names with HTML codes; includes the labels Geschenke, Neuheiten, Uncategorized |
 | **GA4** (Data API, Function App) | | | | | |
 | ga4_daily_traffic | `ga4/daily_traffic_<date>.json` | one day per channel, source, medium, campaign | report_date + 4 columns | 503 | Date as text (`20261211`); GA4 is always about 2 days behind |
@@ -183,8 +185,9 @@ are measures in Power BI (from `fact_orders`), because they depend on the period
 
 ## mart.fact_orders
 
-One row = one order, **in any status**. Only rows with `is_sale = 1` are sales – measures for revenue and orders
-must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_order_meta`; the line amounts come from
+One row = one order, **in any status**. Three flags select the orders a measure needs: `is_sale` (revenue),
+`is_valid_order` (order counts, cancellation and return rates) and `is_shipped` (shipping, returns). Refunds are
+deducted separately ([fact_refunds](#martfact_refunds)); a refunded order keeps its revenue in its order month. Sources: `staging.woocommerce_orders`, `staging.woocommerce_order_meta`; the line amounts come from
 `mart.fact_order_items`.
 
 | Column | Type | Description | Example | Rule |
@@ -196,7 +199,9 @@ must filter on it. Sources: `staging.woocommerce_orders`, `staging.woocommerce_o
 | channel_key | INT | Channel (refers to `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
 | campaign_key | BIGINT | Google Ads campaign (refers to `dim_campaign`): campaign ID from `utm_campaign` (since 2026-12-01), one earlier order mapped by hand; -1 = no campaign | 24548357986 | BR-MKT-04 |
 | status | NVARCHAR(50) | WooCommerce status: `completed`, `processing`, `refunded`, … | completed | – |
-| is_sale | BIT | 1 = sale (status `completed` only) | 1 | BR-ORD-02 |
+| is_sale | BIT | 1 = order with revenue: status `completed`, `processing`, `on-hold` or `refunded` | 1 | BR-ORD-02 |
+| is_valid_order | BIT | 1 = counts as an order: `is_sale` or `cancelled` (not `failed`, `pending`) | 1 | BR-ORD-02, D110 |
+| is_shipped | BIT | 1 = shipped: `completed` or `refunded` (WooCommerce keeps no shipping date on refunded orders) | 1 | BR-ORD-09 |
 | customer_order_number | INT | Which purchase of the customer this is (1 = first purchase); empty if not a sale | 1 | – |
 | utm_source | NVARCHAR(255) | UTM source | mailpoet | – |
 | email_campaign | NVARCHAR(255) | Newsletter name from `utm_campaign`, only for the Email channel; other channels NULL (the Google Ads campaign is in `campaign_key`) | Willkommen bei Luandla – hier ist dein Geschenk | – |
@@ -227,7 +232,8 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | order_date_key | INT | Order date (refers to `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Customer (refers to `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = product was deleted, the line still counts towards revenue | 987666 | BR-PRD-04 |
-| is_sale | BIT | 1 = belongs to a sale (status `completed`) | 1 | BR-ORD-02 |
+| is_sale | BIT | as in `fact_orders` | 1 | BR-ORD-02 |
+| is_shipped | BIT | as in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Number of pieces | 1 | – |
 | discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
@@ -235,6 +241,55 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |
 | cogs_net | DECIMAL(10,2) | Purchase cost, net = cost per unit (variation, otherwise product, from WooCommerce) × quantity; empty = no cost entered or product deleted | 12.50 | BR-CST-01, BR-CST-02, BR-CST-03 |
 | gross_margin | DECIMAL(10,2) | Gross margin, net = net_revenue − cogs_net; empty when the cost is missing | 8.51 | BR-CST-06 |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+---
+
+## mart.fact_refunds
+
+One row = one **part of a refund**: a refunded product line (`product`), the refunded shipping (`shipping`) or an
+amount on no line (`other`). A refund with two products has two rows. Sources: `staging.woocommerce_refunds`,
+`staging.woocommerce_refund_items`; status and keys from the order, cost from `mart.fact_order_items`.
+
+All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
+
+| Accounting line | Calculation in the mart |
+|---|---|
+| Gross sales | `net_revenue` of `fact_order_items` with `is_sale = 1`, by order date |
+| − Sales returns and allowances | `net_refund` of `fact_refunds` with `is_revenue_deduction = 1` and `line_type <> 'shipping'`, by refund date (shipping is not revenue) |
+| **= Net sales** | |
+| Cost of goods sold (COGS) | `cogs_net` of `fact_order_items` with `is_sale = 1` |
+| − Cost of returned goods (back to stock) | `cogs_net` of the same `fact_refunds` rows |
+| **= Net COGS** | |
+| **Gross margin** | net sales − net COGS (no margin column is stored) |
+
+- **Returns:** rows with `is_return = 1`; number of refunds = `COUNT(DISTINCT refund_id)`, orders with a return =
+  `COUNT(DISTINCT order_id)`, returned units = `SUM(quantity)`.
+- **Two views:** by `refund_date_key` (period of the return, as in accounting) or by `order_date_key` (how good the
+  orders of a month were).
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| refund_id | BIGINT | WooCommerce refund ID | 994464 | – |
+| line_type | NVARCHAR(10) | `product`, `shipping` or `other` (amount on no line, net estimated with the order's net share; check `unallocated_refund`) | product | BR-ORD-05 |
+| refund_item_id | BIGINT | WooCommerce refund line ID; 0 = shipping or other | 917 | – |
+| order_id | BIGINT | Refunded order (refers to `fact_orders`) | 993913 | – |
+| item_id | BIGINT | Refunded order line (refers to `fact_order_items`); empty = shipping or other | 898 | – |
+| refund_date_key | INT | Date of the refund = the month it is deducted (refers to `dim_date`) | 20261124 | BR-ORD-05 |
+| order_date_key | INT | Date the order was placed (refers to `dim_date`) | 20261117 | BR-ORD-06 |
+| customer_key | INT | Customer of the order (refers to `dim_customer`) | 26 | BR-CUS-01 |
+| channel_key | INT | Channel of the order (refers to `dim_channel`) | 1 | BR-MKT-07 |
+| product_key | BIGINT | Product (refers to `dim_product`); -1 = deleted product, shipping or other | 987683 | BR-PRD-04 |
+| order_status | NVARCHAR(50) | Status of the order at the last load | refunded | BR-ORD-02 |
+| refund_type | NVARCHAR(20) | `full` or `partial` (as WooCommerce stores it) | full | – |
+| is_revenue_deduction | BIT | 1 = the order has revenue (`is_sale`), so the refund is deducted; 0 = e.g. cancelled order, nothing to deduct | 1 | BR-ORD-05 |
+| is_return | BIT | 1 = the order was shipped (`completed` or `refunded`), so the refund is a return | 1 | BR-ORD-09 |
+| is_payment_refunded | BIT | 1 = paid back through the payment provider, 0 = refunded by hand | 0 | – |
+| is_vat_corrected | BIT | as in `fact_orders`; amounts recalculated (gross ÷ 1.19) | 0 | BR-ORD-07 |
+| quantity | INT | Returned units; 0 for shipping and other | 3 | BR-ORD-09 |
+| net_refund | DECIMAL(10,2) | Refunded amount, net (positive) | 47.90 | BR-ORD-05 |
+| tax | DECIMAL(10,2) | VAT on the refunded amount; net_refund + tax = amount paid back | 9.10 | – |
+| cogs_net | DECIMAL(10,2) | Cost of returned goods (back to stock), net = refunded units × cost per unit of the order line; empty = shipping, other or no cost known | 45.00 | BR-CST-03 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -290,7 +345,7 @@ per order yet (BR-CST-08).
 | parcels | INT | DHL parcels by drop-off month, return labels included | 9 | BR-CST-09, BR-CST-12 |
 | dhl_cost_net | DECIMAL(10,2) | All DHL costs of the month, net: parcels with surcharges, monthly flat fee, late charges; empty = no invoice yet | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
 | dhl_vat | DECIMAL(10,2) | VAT on the DHL costs, sum rounded to cents | 11.67 | BR-CST-15 |
-| shipped_orders | INT | Sales (`is_sale = 1`) by order month | 8 | BR-CST-08 |
+| shipped_orders | INT | Shipped orders (`is_shipped = 1`: completed or refunded) by order month | 9 | BR-CST-08, BR-ORD-09 |
 | customer_paid_shipping_net | DECIMAL(10,2) | Shipping paid by customers, net (sum of `shipping_charged`) | 34.72 | BR-CST-08 |
 | shop_paid_shipping_net | DECIMAL(10,2) | Part of the DHL cost paid by the shop (free shipping, flat fee, return labels) = dhl_cost_net − customer_paid_shipping_net; empty = no invoice yet | 26.68 | BR-CST-08 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
@@ -310,6 +365,11 @@ The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, becaus
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
+| fact_refunds.refund_date_key | dim_date.date_key (active) |
+| fact_refunds.order_date_key | dim_date.date_key (inactive, for the order view) |
+| fact_refunds.customer_key | dim_customer.customer_key |
+| fact_refunds.channel_key | dim_channel.channel_key |
+| fact_refunds.product_key | dim_product.product_key |
 | fact_web_daily.date_key | dim_date.date_key |
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |
@@ -327,7 +387,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (71 per night: 48 raw, 23 mart).
+One row = one check in one run (81 per night: 54 raw, 27 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -368,6 +428,9 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | order_count | mart | Number of orders: staging = mart | error | 0 difference |
 | order_total | mart | Total amount paid: staging = mart | error | ≤ 0.01 EUR |
 | net_revenue | mart | Sum of the lines: staging = mart (VAT-corrected lines: net + VAT) | error | ≤ 0.01 EUR |
+| refund_count | mart | Number of refunds: staging = mart (a refund whose order is missing would drop out) | error | 0 difference |
+| refund_total | mart | Total amount paid back: staging = mart (net + tax) | error | ≤ 0.01 EUR |
+| unallocated_refund | mart | Refund parts on no line or shipping (`line_type = other`, net estimated) | warning | 0 |
 | order_balance | mart | Per order: net revenue + shipping + VAT = amount paid | warning | ≤ 0.05 EUR (VAT is rounded per line) |
 | sessions | mart | Total GA4 sessions: staging = mart | error | 0 difference |
 | ad_cost | mart | Total ad cost: staging = mart | error | ≤ 0.01 EUR |
@@ -375,11 +438,11 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Orders with a payment method code that has no readable name (new payment plugin) | warning | 0 |
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
-| orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order) – the mart has no foreign keys | error | 0 |
+| orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order; refunds: product) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
 | missing_payment_fee | mart | Paid orders (completed or refunded) without a payment fee – look it up at the provider | warning | 0 |
 | parcels_vs_orders | mart | Latest month with a DHL invoice: fewer parcels than orders (order missing on the invoice?); older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
-Not checked because primary keys already prevent it: duplicate or empty keys in 13 of 15 raw tables and in all mart
+Not checked because primary keys already prevent it: duplicate or empty keys in 15 of 17 raw tables and in all mart
 tables.

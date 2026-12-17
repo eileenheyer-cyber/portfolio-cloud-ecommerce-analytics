@@ -259,6 +259,8 @@ Stop with **control** + C (not command) in windows 1 and 2.
 | `Failed building wheel for cryptography` | No ready-made package of the newest version for Intel Macs; no Rust compiler | `--only-binary=:all:` (step 2) |
 | `Connection refused (127.0.0.1:10000)`, `Unable to access AzureWebJobsStorage` | Azurite is not running | Start Azurite in its own window, then restart `func start` |
 | `npm warn deprecated …` | Outdated packages used inside Azurite | Only a warning (`warn`), not an error (`ERR!`) |
+| `Can't determine project language from files` / `Worker runtime cannot be 'None'` on deploy | No `local.settings.json` on this machine (it holds `FUNCTIONS_WORKER_RUNTIME` and is not in Git) | `func azure functionapp publish fn-luandla-analytics --python` |
+| `Refusing to load formula … from untrusted tap azure/functions` (Homebrew) | Homebrew asks before using formulas from a tap outside its own repository | Trust only the two Core Tools formulas: `brew trust --formula azure/functions/azure-functions-core-tools@4` and `… /azure-functions-core-tools`, then `brew install azure-functions-core-tools@4` and `brew link …@4` |
 | Hundreds of lines with request headers in the run log | The Azure SDK logs every HTTP request at INFO | `logging.getLogger("azure").setLevel(logging.WARNING)` in `function_app.py` |
 
 ## Part 5: Go-live (done on 2026-12-06)
@@ -270,7 +272,7 @@ Stop with **control** + C (not command) in windows 1 and 2.
 3. **Start from the function** – `data_factory.py` starts `pl_daily_load` after the last module, with the same
    `load_date` (role *Data Factory Contributor*, setting `AZURE_SUBSCRIPTION_ID`).
 4. **Deploy:** `func azure functionapp publish fn-luandla-analytics` from `function_app/` (about 20 KB uploaded,
-   remote build on Linux).
+   remote build on Linux). On a machine without `local.settings.json` add `--python`.
 5. **First run in Azure**, started by hand: function 29 seconds, `pl_daily_load` 4 min 43 s, all succeeded.
 6. **Function App storage** without keys: `AzureWebJobsStorage__accountName` and identity-based deployment storage.
 7. **Old scripts in `data/` removed**, docs updated.

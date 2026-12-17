@@ -278,6 +278,81 @@ GROUP BY order_id;
 GO
 
 
+-- ============================================================
+-- STAGING.WOOCOMMERCE_REFUNDS
+-- One row represents one refund (full or partial) of an order
+--
+-- WooCommerce delivers the refund amount positive but the
+-- shipping and cost values negative; here all values are
+-- positive "refunded" amounts.
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.woocommerce_refunds AS
+SELECT
+
+    -- WooCommerce refund ID and the refunded order
+    refund_id,
+    order_id,
+
+    -- Refund date (text → date and time; shop time like the order dates)
+    TRY_CAST(NULLIF(date_created, '') AS DATETIME2(0)) AS date_created,
+
+    -- Amount paid back, gross incl. tax and shipping
+    CAST(NULLIF(amount, '') AS DECIMAL(10,2)) AS amount,
+
+    -- 1 = paid back through the payment provider, 0 = refunded by hand
+    refunded_payment,
+
+    -- full or partial (as WooCommerce stores it)
+    NULLIF(refund_type, '') AS refund_type,
+
+    -- Refunded shipping, net and tax (negative in raw → positive; NULL = no shipping refunded)
+    -CAST(NULLIF(shipping_total, '') AS DECIMAL(10,2)) AS shipping_total,
+    -CAST(NULLIF(shipping_tax, '') AS DECIMAL(10,2))   AS shipping_tax,
+
+    -- Purchase cost taken back by WooCommerce (negative in raw → positive; 0 → NULL)
+    NULLIF(-CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
+
+FROM raw.woocommerce_refunds;
+GO
+
+
+-- ============================================================
+-- STAGING.WOOCOMMERCE_REFUND_ITEMS
+-- One row represents one refunded product line of a refund
+--
+-- WooCommerce delivers quantities and amounts negative;
+-- here they are positive "refunded" values.
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.woocommerce_refund_items AS
+SELECT
+
+    -- WooCommerce refund line ID and its refund
+    refund_item_id,
+    refund_id,
+
+    -- Order line that was refunded (_refunded_item_id; text → number)
+    TRY_CAST(NULLIF(order_item_id, '') AS BIGINT) AS order_item_id,
+
+    -- Product (NULL = product was deleted; raw delivers 0)
+    NULLIF(product_id, 0)   AS product_id,
+    NULLIF(variation_id, 0) AS variation_id,   -- NULL = no variation
+
+    -- Refunded units (negative in raw → positive)
+    -quantity AS quantity,
+
+    -- Refunded amount of the line, net and tax (negative in raw → positive)
+    -CAST(NULLIF(total, '') AS DECIMAL(10,2))     AS total,
+    -CAST(NULLIF(total_tax, '') AS DECIMAL(10,2)) AS total_tax,
+
+    -- Purchase cost taken back by WooCommerce (only on newer refunds; 0 → NULL)
+    NULLIF(-CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
+
+FROM raw.woocommerce_refund_items;
+GO
+
+
 
 
 -- ############################################################

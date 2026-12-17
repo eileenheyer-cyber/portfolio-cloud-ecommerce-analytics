@@ -2,7 +2,7 @@
 
 🇬🇧 [English version](data_dictionary.md)
 
-Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1c: Verkäufe, Kanäle, Web-Traffic, Werbekosten; Versandkosten) und im Schema `dq`
+Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, Stufe 1c: Verkäufe, Erstattungen, Kanäle, Web-Traffic, Werbekosten; Versandkosten) und im Schema `dq`
 (Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)). Vorab eine kurze Übersicht der Raw-Tabellen
 ([Quellenübersicht](#raw-schicht--quellenübersicht)).
 
@@ -40,6 +40,8 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | woocommerce_products | `woocommerce/products_<Datum>.json` | ein Produkt, auch Entwürfe | product_id | 67 | Namen mit HTML-Codes (`&amp;`); Preise als Text; Einkaufspreis 0 = nicht eingetragen |
 | woocommerce_product_categories | dieselbe Datei | eine Zuordnung Produkt → Kategorie | product_id, category_id | 175 | Ein Produkt kann in mehreren Kategorien sein |
 | woocommerce_variations | `woocommerce/variations_<Datum>.json` | eine Variante eines variablen Produkts | variation_id | 26 | Eigener Preis und Einkaufspreis pro Variante |
+| woocommerce_refunds | `woocommerce/refunds/refunds_<Datum>.json` | eine Erstattung (voll oder teilweise) | refund_id | 3 | Betrag positiv, Versand und Einkaufspreis negativ (Staging macht alles positiv); kein Grundtext, kein erstattender Benutzer (Datensparsamkeit) |
+| woocommerce_refund_items | gleiche Datei | eine erstattete Produktposition | refund_item_id | 4 | Mengen und Beträge negativ; `order_item_id` verweist auf die erstattete Bestellposition |
 | woocommerce_categories | `woocommerce/categories_<Datum>.json` | eine Kategorie (Haupt- und Unterkategorie) | category_id | 30 | Namen mit HTML-Codes; enthält die Labels Geschenke, Neuheiten, Uncategorized |
 | **GA4** (Data API, Function App) | | | | | |
 | ga4_daily_traffic | `ga4/daily_traffic_<Datum>.json` | ein Tag pro Kanal, Quelle, Medium, Kampagne | report_date + 4 Spalten | 503 | Datum als Text (`20261211`); GA4 ist immer etwa 2 Tage im Rückstand |
@@ -188,8 +190,10 @@ Measures in Power BI (aus `fact_orders`), weil sie vom betrachteten Zeitraum abh
 
 ## mart.fact_orders
 
-Eine Zeile = eine Bestellung, **in jedem Status**. Nur Zeilen mit `is_sale = 1` sind Verkäufe – Kennzahlen für
-Umsatz und Bestellungen müssen danach filtern. Quellen: `staging.woocommerce_orders`, `staging.woocommerce_order_meta`;
+Eine Zeile = eine Bestellung, **in jedem Status**. Drei Kennzeichen wählen die Bestellungen, die eine Kennzahl
+braucht: `is_sale` (Umsatz), `is_valid_order` (Bestellzahlen, Storno- und Retourenquote) und `is_shipped` (Versand,
+Retouren). Erstattungen werden getrennt abgezogen ([fact_refunds](#martfact_refunds)); eine erstattete Bestellung
+behält ihren Umsatz im Bestellmonat. Quellen: `staging.woocommerce_orders`, `staging.woocommerce_order_meta`;
 die Beträge der Positionen kommen aus `mart.fact_order_items`.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
@@ -201,7 +205,9 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | channel_key | INT | Kanal (Verweis auf `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
 | campaign_key | BIGINT | Google-Ads-Kampagne (Verweis auf `dim_campaign`): Kampagnen-ID aus `utm_campaign` (seit 2026-12-01), eine frühere Bestellung von Hand zugeordnet; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
 | status | NVARCHAR(50) | WooCommerce-Status: `completed`, `processing`, `refunded`, … | completed | – |
-| is_sale | BIT | 1 = Verkauf (nur Status `completed`) | 1 | BR-ORD-02 |
+| is_sale | BIT | 1 = Bestellung mit Umsatz: Status `completed`, `processing`, `on-hold` oder `refunded` | 1 | BR-ORD-02 |
+| is_valid_order | BIT | 1 = zählt als Bestellung: `is_sale` oder `cancelled` (nicht `failed`, `pending`) | 1 | BR-ORD-02, D110 |
+| is_shipped | BIT | 1 = versendet: `completed` oder `refunded` (WooCommerce speichert bei erstatteten Bestellungen kein Versanddatum) | 1 | BR-ORD-09 |
 | customer_order_number | INT | Wievielter Kauf des Kunden (1 = Erstkauf); leer, wenn kein Verkauf | 1 | – |
 | utm_source | NVARCHAR(255) | UTM-Quelle | mailpoet | – |
 | email_campaign | NVARCHAR(255) | Newsletter-Name aus `utm_campaign`, nur für den Kanal Email; andere Kanäle NULL (die Google-Ads-Kampagne steht in `campaign_key`) | Willkommen bei Luandla – hier ist dein Geschenk | – |
@@ -232,7 +238,8 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = Produkt wurde gelöscht, die Position zählt trotzdem zum Umsatz | 987666 | BR-PRD-04 |
-| is_sale | BIT | 1 = gehört zu einem Verkauf (Status `completed`) | 1 | BR-ORD-02 |
+| is_sale | BIT | wie in `fact_orders` | 1 | BR-ORD-02 |
+| is_shipped | BIT | wie in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Anzahl Stück | 1 | – |
 | discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
@@ -240,6 +247,56 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
 | cogs_net | DECIMAL(10,2) | Einkaufspreis netto = Einkaufspreis pro Stück (Variante, sonst Produkt, aus WooCommerce) × Menge; leer = kein Einkaufspreis gepflegt oder Produkt gelöscht | 12.50 | BR-CST-01, BR-CST-02, BR-CST-03 |
 | gross_margin | DECIMAL(10,2) | Rohertrag netto = net_revenue − cogs_net; leer, wenn der Einkaufspreis fehlt | 8.51 | BR-CST-06 |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+---
+
+## mart.fact_refunds
+
+Eine Zeile = ein **Teil einer Erstattung**: eine erstattete Produktposition (`product`), der erstattete Versand
+(`shipping`) oder ein Betrag ohne Position (`other`). Eine Erstattung mit zwei Produkten hat zwei Zeilen. Quellen:
+`staging.woocommerce_refunds`, `staging.woocommerce_refund_items`; Status und Schlüssel von der Bestellung,
+Einkaufspreis aus `mart.fact_order_items`.
+
+Alle Beträge sind netto (ohne MwSt.).
+
+| Position | Berechnung im Mart |
+|---|---|
+| Umsatzerlöse | `net_revenue` aus `fact_order_items` mit `is_sale = 1`, nach Bestelldatum |
+| − Erlösschmälerungen (Retouren, Erstattungen) | `net_refund` aus `fact_refunds` mit `is_revenue_deduction = 1` und `line_type <> 'shipping'`, nach Erstattungsdatum (Versand ist kein Umsatz) |
+| **= Nettoumsatzerlöse** | |
+| Wareneinsatz | `cogs_net` aus `fact_order_items` mit `is_sale = 1` |
+| − Wareneinsatz der Retouren (Ware zurück im Lager) | `cogs_net` derselben Zeilen aus `fact_refunds` |
+| **= Nettowareneinsatz** | |
+| **Rohertrag** | Nettoumsatzerlöse − Nettowareneinsatz (keine gespeicherte Spalte) |
+
+- **Retouren:** Zeilen mit `is_return = 1`; Anzahl Erstattungen = `COUNT(DISTINCT refund_id)`, Bestellungen mit
+  Retoure = `COUNT(DISTINCT order_id)`, zurückgegebene Stück = `SUM(quantity)`.
+- **Zwei Sichten:** nach `refund_date_key` (Periode der Retoure, wie in der Buchhaltung) oder nach `order_date_key`
+  (wie gut die Bestellungen eines Monats waren).
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| refund_id | BIGINT | WooCommerce-Erstattungs-ID | 994464 | – |
+| line_type | NVARCHAR(10) | `product`, `shipping` oder `other` (Betrag ohne Position, netto mit dem Nettoanteil der Bestellung geschätzt; Prüfung `unallocated_refund`) | product | BR-ORD-05 |
+| refund_item_id | BIGINT | WooCommerce-ID der Erstattungsposition; 0 = Versand oder Sonstiges | 917 | – |
+| order_id | BIGINT | Erstattete Bestellung (Verweis auf `fact_orders`) | 993913 | – |
+| item_id | BIGINT | Erstattete Bestellposition (Verweis auf `fact_order_items`); leer = Versand oder Sonstiges | 898 | – |
+| refund_date_key | INT | Datum der Erstattung = Monat, in dem abgezogen wird (Verweis auf `dim_date`) | 20261124 | BR-ORD-05 |
+| order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20261117 | BR-ORD-06 |
+| customer_key | INT | Kunde der Bestellung (Verweis auf `dim_customer`) | 26 | BR-CUS-01 |
+| channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`) | 1 | BR-MKT-07 |
+| product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = gelöschtes Produkt, Versand oder Sonstiges | 987683 | BR-PRD-04 |
+| order_status | NVARCHAR(50) | Status der Bestellung beim letzten Laden | refunded | BR-ORD-02 |
+| refund_type | NVARCHAR(20) | `full` oder `partial` (wie in WooCommerce gespeichert) | full | – |
+| is_revenue_deduction | BIT | 1 = die Bestellung hat Umsatz (`is_sale`), die Erstattung wird abgezogen; 0 = z. B. stornierte Bestellung, nichts abzuziehen | 1 | BR-ORD-05 |
+| is_return | BIT | 1 = die Bestellung wurde versendet (`completed` oder `refunded`), die Erstattung ist eine Retoure | 1 | BR-ORD-09 |
+| is_payment_refunded | BIT | 1 = über den Zahlungsanbieter zurückgezahlt, 0 = von Hand erstattet | 0 | – |
+| is_vat_corrected | BIT | wie in `fact_orders`; Beträge neu berechnet (brutto ÷ 1,19) | 0 | BR-ORD-07 |
+| quantity | INT | Zurückgegebene Stück; 0 bei Versand und Sonstigem | 3 | BR-ORD-09 |
+| net_refund | DECIMAL(10,2) | Erstatteter Betrag, netto (positiv) | 47.90 | BR-ORD-05 |
+| tax | DECIMAL(10,2) | MwSt. auf den erstatteten Betrag; net_refund + tax = zurückgezahlter Betrag | 9.10 | – |
+| cogs_net | DECIMAL(10,2) | Wareneinsatz der Retoure (Ware zurück im Lager), netto = erstattete Stück × Einkaufspreis pro Stück der Bestellposition; leer = Versand, Sonstiges oder kein Einkaufspreis bekannt | 45.00 | BR-CST-03 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -295,7 +352,7 @@ Kosten pro Bestellung gibt es noch nicht (BR-CST-08).
 | parcels | INT | DHL-Pakete nach Einlieferungsmonat, Retourenlabels eingeschlossen | 9 | BR-CST-09, BR-CST-12 |
 | dhl_cost_net | DECIMAL(10,2) | Alle DHL-Kosten des Monats, netto: Pakete mit Zuschlägen, Monatspauschale, Nachbelastungen; leer = noch keine Rechnung | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
 | dhl_vat | DECIMAL(10,2) | MwSt. auf die DHL-Kosten, Summe auf Cent gerundet | 11.67 | BR-CST-15 |
-| shipped_orders | INT | Verkäufe (`is_sale = 1`) nach Bestellmonat | 8 | BR-CST-08 |
+| shipped_orders | INT | Versendete Bestellungen (`is_shipped = 1`: abgeschlossen oder erstattet) nach Bestellmonat | 9 | BR-CST-08, BR-ORD-09 |
 | customer_paid_shipping_net | DECIMAL(10,2) | Versand, den die Kunden bezahlt haben, netto (Summe `shipping_charged`) | 34.72 | BR-CST-08 |
 | shop_paid_shipping_net | DECIMAL(10,2) | Teil der DHL-Kosten, den der Shop bezahlt (kostenloser Versand, Pauschale, Retourenlabels) = dhl_cost_net − customer_paid_shipping_net; leer = noch keine Rechnung | 26.68 | BR-CST-08 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
@@ -315,6 +372,11 @@ Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweiche
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
+| fact_refunds.refund_date_key | dim_date.date_key (aktiv) |
+| fact_refunds.order_date_key | dim_date.date_key (inaktiv, für die Bestellsicht) |
+| fact_refunds.customer_key | dim_customer.customer_key |
+| fact_refunds.channel_key | dim_channel.channel_key |
+| fact_refunds.product_key | dim_product.product_key |
 | fact_web_daily.date_key | dim_date.date_key |
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |
@@ -332,7 +394,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (71 pro Nacht: 48 raw, 23 mart).
+Eine Zeile = eine Prüfung in einem Lauf (81 pro Nacht: 54 raw, 27 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -373,6 +435,9 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | order_count | mart | Anzahl Bestellungen: Staging = Mart | error | 0 Abweichung |
 | order_total | mart | Gezahlter Betrag gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | net_revenue | mart | Summe der Positionen: Staging = Mart (bei MwSt.-korrigierten Positionen: netto + MwSt.) | error | ≤ 0,01 EUR |
+| refund_count | mart | Anzahl Erstattungen: Staging = Mart (eine Erstattung ohne Bestellung würde fehlen) | error | 0 Abweichung |
+| refund_total | mart | Zurückgezahlter Betrag gesamt: Staging = Mart (netto + MwSt.) | error | ≤ 0,01 EUR |
+| unallocated_refund | mart | Erstattungsteile ohne Position oder Versand (`line_type = other`, netto geschätzt) | warning | 0 |
 | order_balance | mart | Pro Bestellung: Nettoumsatz + Versand + MwSt. = gezahlter Betrag | warning | ≤ 0,05 EUR (MwSt. wird pro Position gerundet) |
 | sessions | mart | GA4-Besuche gesamt: Staging = Mart | error | 0 Abweichung |
 | ad_cost | mart | Werbekosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
@@ -380,11 +445,11 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Bestellungen mit einem Zahlungsart-Kürzel ohne lesbaren Namen (neues Zahlungs-Plugin) | warning | 0 |
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
-| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung) – der Mart hat keine Fremdschlüssel | error | 0 |
+| orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung; Erstattungen: Produkt) – der Mart hat keine Fremdschlüssel | error | 0 |
 | missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |
 | missing_payment_fee | mart | Bezahlte Bestellungen (abgeschlossen oder erstattet) ohne Zahlungsgebühr – beim Anbieter nachsehen | warning | 0 |
 | parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: weniger Pakete als Bestellungen (Bestellung fehlt auf der Rechnung?); ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
-Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 13 von 15 Raw-Tabellen
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 15 von 17 Raw-Tabellen
 und in allen Mart-Tabellen.
