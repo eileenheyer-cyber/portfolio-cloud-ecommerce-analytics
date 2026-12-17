@@ -120,6 +120,8 @@ BEGIN
         UNION ALL SELECT 'raw.woocommerce_variations',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_variations
         UNION ALL SELECT 'raw.woocommerce_categories',         COUNT(*), MAX(loaded_at) FROM raw.woocommerce_categories
         UNION ALL SELECT 'raw.woocommerce_product_categories', COUNT(*), MAX(loaded_at) FROM raw.woocommerce_product_categories
+        UNION ALL SELECT 'raw.woocommerce_refunds',            COUNT(*), MAX(loaded_at) FROM raw.woocommerce_refunds
+        UNION ALL SELECT 'raw.woocommerce_refund_items',       COUNT(*), MAX(loaded_at) FROM raw.woocommerce_refund_items
         UNION ALL SELECT 'raw.ga4_daily_traffic',              COUNT(*), MAX(loaded_at) FROM raw.ga4_daily_traffic
         UNION ALL SELECT 'raw.ga4_daily_events',               COUNT(*), MAX(loaded_at) FROM raw.ga4_daily_events
         UNION ALL SELECT 'raw.ga4_landing_pages',              COUNT(*), MAX(loaded_at) FROM raw.ga4_landing_pages
