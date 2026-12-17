@@ -5,7 +5,8 @@ Daily documentation of the work on the cloud e-commerce analytics pipeline
 
 **How to use:** add a new entry at the top for every working day. Copy the template below
 and fill in only the sections that apply. Keep it short: what was done, what was decided
-and why, what went wrong and how it was solved.
+and why, what went wrong and how it was solved. A new decision also gets a row in
+[decisions.md](decisions.md).
 
 ---
 
@@ -24,6 +25,47 @@ and why, what went wrong and how it was solved.
 **Open / next steps**
 - [ ]
 -->
+
+## 2026-12-17 – New Mac set up for Azure; December DHL invoice uploaded; full refresh kept
+
+**Done**
+- **Azure on the new Mac:** Azure CLI 2.94.1 and `sqlcmd` 1.11.0 installed with Homebrew (`/opt/homebrew/bin`, stay
+  installed; no more `~/.local/bin` or temporary downloads); `az login` to the business subscription.
+- **SQL firewall:** home IP had changed → rule `ClientIP_2026-12-02` replaced by `ClientIP_2026-12-17`;
+  `AllowAllWindowsAzureIps` kept for Data Factory and the Function App. Login with `ActiveDirectoryAzCli` works.
+- **Local settings rebuilt from Key Vault** instead of copying them from the old Mac: `.env` (WooCommerce keys,
+  subscription ID, `DHL_INVOICE_DIR`) and the Google key as `~/.config/luandla/google-key.json` (outside the repo,
+  readable only by me). `scripts/.venv` rebuilt with Python 3.13.
+- **DHL invoices in year/quarter subfolders:** `dhl_invoices.py` reads subfolders (`glob` → `rglob`);
+  `DHL_INVOICE_DIR` = `06_DHL_Shipping`. Test with `--no-upload`: the 26 invoices already in `raw.dhl_parcels`
+  identical line by line; new: invoice of 2026-12-10 (8 parcels, 46.96 EUR net). Uploaded → 27 invoices, 49 rows,
+  327.92 EUR net + 62.30 EUR VAT.
+- Docs: [daily_run_guide.md](daily_run_guide.md) Part 6 (subfolders, all years read every time).
+
+**Decisions**
+- **DHL load stays a full refresh, not incremental** – every step rebuilds from all PDFs: the script writes the whole
+  CSV and overwrites it in the lake, `pl_copy_dhl_to_raw` runs `DELETE FROM raw.dhl_parcels` before the insert,
+  `mart.usp_load_mart` truncates `fact_shipping_monthly`. Together with the script skipping an invoice number it has
+  already seen, an invoice cannot be loaded twice. Incremental would remove three of these four safeguards and need
+  new ones (primary key or `MERGE` on the invoice number), for 49 rows and a 6-minute night run. Revisit only for
+  large tables (e.g. orders, GA4).
+- **No data quality check for one parcel billed on two invoice numbers** (corrected invoice) – not seen in 27
+  invoices, about 6 EUR per parcel, and every invoice is filed by hand. A corrected invoice replaces the original
+  PDF instead of being saved next to it. Add a "more parcels than orders" warning only if volume grows a lot.
+- **Keys come from Key Vault on a new machine** – one source for Azure and local runs; no copies of `.env` between
+  machines.
+
+**Problems & solutions**
+- `az: command not found` right after the install → terminal opened before the install; new terminal (or `rehash`).
+- Error 40613 twice → database waking up from auto-pause; retry after about a minute. Once it paused after 44 min
+  instead of the set 60 min; cause unknown, watch it.
+- `DHL_INVOICE_DIR` on the top folder would find 0 invoices, on one quarter only that quarter (and the CSV would
+  lose all others) → `rglob`.
+
+**Open / next steps**
+- [ ] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net
+- [ ] Commit `dhl_invoices.py` (`rglob`) and the doc changes
+- [ ] If needed: Terraform and Azure Functions Core Tools + Azurite on the new Mac
 
 ## 2026-12-12 – Mart review finished; UTM values cleaned; raw checks for all 15 tables
 

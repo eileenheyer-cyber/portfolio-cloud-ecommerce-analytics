@@ -191,7 +191,7 @@ def to_parcels(rows):
 def main():
     folder = pathlib.Path(load_env()["DHL_INVOICE_DIR"])
     rows, seen = [], set()
-    for pdf in sorted(folder.glob("*.pdf")):
+    for pdf in sorted(folder.rglob("*.pdf")):          # also year/quarter subfolders
         invoice_rows = parse_invoice(pdf)
         if invoice_rows[0][0] in seen:                      # same invoice saved twice
             print(f"skipped duplicate {pdf.name}")

@@ -177,6 +177,8 @@ fand zwei echte Auffälligkeiten: eine Bestellung mit 2 Cent Rundungsdifferenz (
 
 ## Designentscheidungen
 
+Die wichtigsten; alle Entscheidungen mit Status: [docs/decisions.md](docs/decisions.md) (Englisch).
+
 | Entscheidung | Warum | Nachteil | Überdenken, wenn … |
 |---|---|---|---|
 | **Full Refresh** statt inkrementell | kleines Volumen; Korrekturen der Quellen kommen automatisch an; Wiederholung ohne Duplikate | jeder Lauf lädt alles erneut | Laufzeit oder API-Limits spürbar werden |

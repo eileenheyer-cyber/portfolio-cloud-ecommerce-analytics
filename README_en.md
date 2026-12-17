@@ -176,6 +176,8 @@ checks and thresholds: [data dictionary](docs/data_dictionary.md#schema-dq--data
 
 ## Design decisions
 
+The main ones; all decisions with their status: [docs/decisions.md](docs/decisions.md).
+
 | Decision | Why | Downside | Revisit when … |
 |---|---|---|---|
 | **Full refresh** instead of incremental | small volume; source corrections arrive automatically; reruns create no duplicates | every run reloads everything | run time or API limits become noticeable |

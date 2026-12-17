@@ -157,6 +157,95 @@ END;
 
 
 -- ============================================================
+-- RAW.WOOCOMMERCE_REFUNDS
+-- One row represents one refund (full or partial) of an order;
+-- deducted in the month of the refund (BR-ORD-05)
+-- No reason text and no refunding user (extract _fields)
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.woocommerce_refunds', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.woocommerce_refunds (
+
+        -- WooCommerce refund ID
+        refund_id BIGINT PRIMARY KEY,
+
+        -- Order that was refunded (parent_id in the API)
+        order_id BIGINT NOT NULL,
+
+        -- When the refund was made (shop time, text as delivered, converted in staging)
+        date_created NVARCHAR(30),
+
+        -- Refunded amount, gross (text as delivered)
+        amount NVARCHAR(20),
+
+        -- 1 = paid back through the payment provider, 0 = recorded only (paid back another way)
+        refunded_payment BIT,
+
+        -- full or partial (_refund_type in meta_data)
+        refund_type NVARCHAR(20),
+
+        -- Refunded shipping, net and VAT (empty = no shipping refunded)
+        shipping_total NVARCHAR(20),
+        shipping_tax NVARCHAR(20),
+
+        -- Purchase price of the refunded goods (negative)
+        cogs_value NVARCHAR(20),
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- RAW.WOOCOMMERCE_REFUND_ITEMS
+-- One row represents one refunded product line of a refund;
+-- returned units (BR-ORD-09)
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.woocommerce_refund_items', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.woocommerce_refund_items (
+
+        -- WooCommerce line ID of the refund line
+        refund_item_id BIGINT PRIMARY KEY,
+
+        -- Refund containing this line
+        refund_id BIGINT NOT NULL,
+
+        -- Order line that was refunded (_refunded_item_id, = item_id in woocommerce_order_items)
+        order_item_id NVARCHAR(20),
+
+        -- Product that was refunded
+        product_id BIGINT,
+        variation_id BIGINT,
+
+        -- Refunded units (negative, as delivered)
+        quantity INT,
+
+        -- Refunded amounts, net and VAT (negative, text as delivered)
+        total NVARCHAR(20),
+        total_tax NVARCHAR(20),
+
+        -- Purchase price of the refunded units (negative)
+        cogs_value NVARCHAR(20),
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
 -- RAW.WOOCOMMERCE_PRODUCTS
 -- One row represents one WooCommerce product
 -- ============================================================

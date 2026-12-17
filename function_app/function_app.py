@@ -1,6 +1,6 @@
 # ============================================================
 # AZURE FUNCTION APP: DAILY EXTRACTION
-# Runs every day: extracts WooCommerce, GA4 and Search Console
+# Runs every day: extracts WooCommerce (incl. refunds), GA4 and Search Console
 # data and saves it as JSON to the Data Lake (raw container).
 # Afterwards it starts the Data Factory pipeline pl_daily_load,
 # which loads the files into the raw tables.
@@ -12,7 +12,7 @@ from datetime import date
 import azure.functions as func
 
 import data_factory
-from extract import categories, ga4, gsc, orders, products, variations
+from extract import categories, ga4, gsc, orders, products, refunds, variations
 
 # The Azure libraries log every HTTP request (headers etc.) at INFO level.
 # Show only their warnings and errors, so the run log stays readable
@@ -40,6 +40,7 @@ def daily_extract(timer: func.TimerRequest) -> None:
     products.main(load_date)
     variations.main(load_date)
     orders.main(load_date)
+    refunds.main(load_date)
     ga4.main(load_date)
     gsc.main(load_date)
 
