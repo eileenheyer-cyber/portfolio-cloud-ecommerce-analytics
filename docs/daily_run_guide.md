@@ -211,16 +211,18 @@ ORDER BY stage, check_name;
 DHL sends its invoices as PDF (several per month). They contain the address and IBAN, so they stay on the Mac; only a
 CSV without personal data goes to the lake. The night run loads whatever CSV is in the lake.
 
-1. Save the new invoice PDF in the invoice folder (`DHL_INVOICE_DIR` in `.env`).
+1. Save the new invoice PDF in the invoice folder (`DHL_INVOICE_DIR` in `.env`), in its year and quarter
+   subfolder, e.g. `2026/Q4/2026-12-10_DHL_1708783375_55.88_EUR.pdf`. The script also reads subfolders.
 2. On the Mac, in the project folder (`az login` must be valid):
 
    ```bash
    scripts/.venv/bin/python scripts/dhl_invoices.py
    ```
 
-   It reads **all** PDFs in the folder, checks each invoice (lines = invoice total, VAT, number of parcels) and
-   uploads `raw/dhl/dhl_parcels.csv`. Expected output: `… invoices, … rows, net … + VAT … EUR` and
-   `uploaded to raw/dhl/dhl_parcels.csv`. With `--no-upload` it only writes the local CSV.
+   It reads **all** PDFs in the folder and its subfolders (all years, not only the new invoice), checks each
+   invoice (lines = invoice total, VAT, number of parcels) and uploads `raw/dhl/dhl_parcels.csv`. Expected output:
+   `… invoices, … rows, net … + VAT … EUR` and `uploaded to raw/dhl/dhl_parcels.csv`. With `--no-upload` it only
+   writes the local CSV.
 3. The next night run loads it into `raw.dhl_parcels` and `mart.fact_shipping_monthly`.
 
 **If the script stops** with an error (e.g. `lines … != invoice total …` or `unexpected line …`), nothing is uploaded
