@@ -72,6 +72,32 @@ Every dashboard page has the analytics agent as a chat on the right. Every answe
 5. **Say how sure it is,** and say so when the data cannot answer the question. The number of orders is still small.
 6. **No secrets in the repository.** The API key is kept in `.env` locally and in Key Vault in Azure.
 
+### Why read only (least privilege)
+
+Every account gets only the rights its job needs. The app and the agents only read numbers, so their database user
+`app_reader` may only run `SELECT` on the schema `mart` – nothing else.
+
+| What could go wrong | With admin rights | With `app_reader` |
+|---|---|---|
+| An agent follows a misleading instruction (e.g. text in a product name or a web result) and deletes data | data gone | the database refuses |
+| A bug in the app runs the wrong SQL | tables changed or dropped | refused |
+| The app's password leaks (laptop, log, hosted server) | full access, including personal data in raw | only the anonymous figures of the mart |
+| An agent looks around in the database | sees raw and staging with names and e-mail addresses | sees only the mart |
+
+- **Protection against mistakes:** only the nightly load builds the mart; the app can never change it, not even by accident.
+- **Privacy enforced by the database:** personal data exists only in raw and staging (BR-PRV-01). Rule 2 is then a
+  database setting, not only an instruction to the agent.
+- **Limited damage:** if something gets out, it is only what this one user can do.
+
+| Account | Used for | Rights |
+|---|---|---|
+| Admin login (Entra ID) | building and maintaining: scripts `02`–`06`, terminal | everything |
+| `app_reader` | Streamlit app and agents | `SELECT` on `mart` only |
+| Data Factory / Function App identities | nightly load | what the load needs (unchanged) |
+
+Locally `app_reader` signs in with a password from Key Vault (copied to `.env`); in Azure the app uses its managed
+identity with the same rights and no password (D126).
+
 ## 7. Order of work
 
 Each step gives a usable result. The next step starts when the one before is checked.
