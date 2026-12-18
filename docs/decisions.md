@@ -203,6 +203,7 @@ Full wording in the business rules (`BR-…`, private repository).
 |---|---|---|---|---|
 | D108 | 2026-12-12 | **Streamlit as the main frontend, Power BI optional later** ([agent_platform_plan.md](agent_platform_plan.md)) | Own AI chat next to the charts; runs on a Mac (Power BI Desktop needs Windows). Confirmed 2026-12-17 against the BI proposal (which named Power BI). | planned |
 | D109 | 2026-12-12 | **Agents read only, see no personal data, and only suggest** ([agent_platform_plan.md](agent_platform_plan.md)) | Own read-only database user for the mart; a person decides. | planned |
+| D126 | 2026-12-18 | **Hosting: Azure Container Apps**; the app is built as a Docker image from the start; login with Microsoft; managed identity to the mart (no password). Optional public demo on Streamlit Community Cloud with sample data only | Scales to zero: about 0–5 EUR/month for a few visits a week (App Service B1 about 12–13 EUR, always on). Stays inside Azure (Key Vault, firewall, read-only access). Streamlit Community Cloud would need a wide-open database firewall and keep the password outside Azure. Cost: 20–30 s start after a pause. | planned |
 
 ---
 

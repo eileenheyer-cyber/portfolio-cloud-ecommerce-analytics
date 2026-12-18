@@ -85,9 +85,10 @@ Each step gives a usable result. The next step starts when the one before is che
 | 5. Product and pricing agent | Price suggestions | price history and stock are in the mart |
 | 6. Marketing strategy agent | Marketing suggestions | search terms are in the mart |
 | 7. Trends agent | Trend report | outside sources are connected |
-| 8. Hosting | App runs in Azure with a login | only approved users can open it |
+| 8. Hosting | App runs in **Azure Container Apps** (Docker image, scales to zero) with a Microsoft login (D126) | only approved users can open it |
 
-Until step 8 the app runs locally on the Mac.
+Until step 8 the app runs locally on the Mac – from step 2 on as a Docker container, so the move to Azure needs no
+rebuild.
 
 ## 8. Claude API cost
 
@@ -124,5 +125,6 @@ them correctly is used. Each agent can use a different model.
 - [ ] Model per agent (step 4)
 - [ ] Monthly budget for the API
 - [ ] Source for competitor prices (step 5)
-- [ ] Hosting and login (step 8)
+- [x] Hosting and login (step 8): Azure Container Apps + Microsoft login, managed identity to the mart (D126)
+- [ ] Optional: public portfolio demo on Streamlit Community Cloud with made-up sample data (no database access)
 - [ ] Language of the app: German or English
