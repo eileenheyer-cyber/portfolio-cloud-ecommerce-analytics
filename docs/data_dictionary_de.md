@@ -127,6 +127,9 @@ Eine Zeile = eine Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
 |---|---|---|---|---|
 | campaign_key | BIGINT | Kampagnen-ID aus Google Ads; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
 | campaign_name | NVARCHAR(255) | Kampagnenname aus Google Ads | PMax Weihnachten DE 11/2026 | – |
+| first_active_date | DATE | Erster Tag mit Anzeigen-Impressionen (tatsächliche Laufzeit, nicht der geplante Start); NULL = nie ausgeliefert | 2026-11-24 | D123 |
+| last_active_date | DATE | Letzter Tag mit Impressionen bisher | 2026-12-15 | D123 |
+| active_days | INT | Tage mit Impressionen; Pausen zählen nicht | 21 | D123 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---

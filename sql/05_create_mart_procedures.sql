@@ -74,14 +74,21 @@ BEGIN
 
     TRUNCATE TABLE mart.dim_campaign;
 
-    INSERT INTO mart.dim_campaign (campaign_key, campaign_name)
-    SELECT campaign_id, MAX(campaign_name)
+    -- Run time = days with impressions (actual delivery, D123)
+    INSERT INTO mart.dim_campaign
+        (campaign_key, campaign_name, first_active_date, last_active_date, active_days)
+    SELECT campaign_id,
+           MAX(campaign_name),
+           MIN(CASE WHEN ad_impressions > 0 THEN report_date END),
+           MAX(CASE WHEN ad_impressions > 0 THEN report_date END),
+           COUNT(DISTINCT CASE WHEN ad_impressions > 0 THEN report_date END)
     FROM staging.ga4_google_ads_daily
     WHERE campaign_id IS NOT NULL
     GROUP BY campaign_id;
 
-    INSERT INTO mart.dim_campaign (campaign_key, campaign_name)     -- unknown member
-    VALUES (-1, N'Keine Kampagne');
+    INSERT INTO mart.dim_campaign
+        (campaign_key, campaign_name, first_active_date, last_active_date, active_days)
+    VALUES (-1, N'Keine Kampagne', NULL, NULL, 0);                  -- unknown member
 
 
     -- ========================================================

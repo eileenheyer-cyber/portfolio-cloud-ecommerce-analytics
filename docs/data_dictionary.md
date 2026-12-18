@@ -123,6 +123,9 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 |---|---|---|---|---|
 | campaign_key | BIGINT | Campaign ID from Google Ads; -1 = no campaign | 24548357986 | BR-MKT-04 |
 | campaign_name | NVARCHAR(255) | Campaign name from Google Ads | PMax Weihnachten DE 11/2026 | – |
+| first_active_date | DATE | First day with ad impressions (actual run time, not the planned start); NULL = never delivered | 2026-11-24 | D123 |
+| last_active_date | DATE | Last day with ad impressions so far | 2026-12-15 | D123 |
+| active_days | INT | Days with impressions; pauses are not counted | 21 | D123 |
 | loaded_at | DATETIME2 | Load time (UTC) | | – |
 
 ---

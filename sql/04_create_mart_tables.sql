@@ -98,6 +98,11 @@ BEGIN
         campaign_key BIGINT PRIMARY KEY,   -- Google Ads campaign ID; -1 = no campaign
         campaign_name NVARCHAR(255) NOT NULL,
 
+        -- Actual run time: days with ad impressions (no planned dates in GA4, D123)
+        first_active_date DATE NULL,       -- first day with impressions; NULL = never delivered
+        last_active_date DATE NULL,        -- last day with impressions so far
+        active_days INT NOT NULL,          -- days with impressions (gaps not counted)
+
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );

@@ -129,6 +129,7 @@ guides. Business rules (`BR-…`) are in the private repository; this file only 
 | D73 | 2026-12-11 | **`email_campaign` instead of `utm_campaign`** | For paid search the column only repeated `campaign_key`; the newsletter name is the only new information. | active |
 | D74 | 2026-12-11 | **Naming:** columns lower snake_case English; codes and shop names as the source sends them; labels in German like the shop; GA4 channels in English | Readable model; matches what users see in the shop. | active |
 | D118 | 2026-12-17 | **One refund fact `fact_refunds`, one row per refund part** (`product`, `shipping`, `other`); no refund header table, no stored margin column. Staging turns WooCommerce's negative refund values positive | A header table repeated the lines (most refunds have one line); shipping and amounts without a line become own rows, so nothing is lost. Gross margin is calculated (net sales − net COGS), not stored. Every row has refund date and order date, for the accounting view and the order view. | active |
+| D123 | 2026-12-18 | **Campaign run time = days with impressions** (`dim_campaign.first_active_date`, `last_active_date`, `active_days`) | GA4's Google Ads report has no campaign settings (start, end, budget); the actual delivery is better for before/during/after comparisons anyway. Pauses inside the run time are not shown as gaps. | active |
 
 ## 8. Sales, marketing and costs
 
