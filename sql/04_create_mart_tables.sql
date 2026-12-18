@@ -129,7 +129,6 @@ BEGIN
         -- Flattened tree (BR-CAT-01)
         main_category_key BIGINT NOT NULL,
         main_category NVARCHAR(255) NOT NULL,
-        subcategory NVARCHAR(255) NULL,    -- NULL for a main category
                                            -- labels (Geschenke, Neuheiten, Uncategorized) are not loaded (BR-CAT-02)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()

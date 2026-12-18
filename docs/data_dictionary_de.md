@@ -138,8 +138,8 @@ Eine Zeile = eine Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
 
 ## mart.dim_category
 
-Eine Zeile = eine Produktkategorie. Der zweistufige Kategoriebaum ist flach gemacht (Haupt- und Unterkategorie in
-einer Zeile). Nur Produktarten: die Labels Geschenke (mit ihren 7 Unterkategorien), Neuheiten und Uncategorized
+Eine Zeile = eine Produktkategorie. Der zweistufige Kategoriebaum ist flach gemacht: jede Zeile trägt ihre
+Hauptkategorie; der Name einer Unterkategorie steht in `category_name` (Ebene `sub`). Nur Produktarten: die Labels Geschenke (mit ihren 7 Unterkategorien), Neuheiten und Uncategorized
 werden nicht geladen (BR-CAT-02). 21 Zeilen: 7 Haupt- und 13 Unterkategorien plus -1. Quelle:
 `staging.woocommerce_categories`.
 **In Power BI nicht verbunden:** Produkte tragen ihre Hauptkategorie als Spalte (`dim_product.main_category`); die
@@ -152,7 +152,6 @@ Tabelle bleibt für künftige Fakten auf Kategorieebene (z. B. Ziele oder Aufruf
 | category_level | NVARCHAR(10) | Ebene: `main` = Hauptkategorie, `sub` = Unterkategorie | sub | BR-CAT-01 |
 | main_category_key | BIGINT | ID der Hauptkategorie (bei einer Hauptkategorie die eigene ID) | 74 | BR-CAT-01 |
 | main_category | NVARCHAR(255) | Name der Hauptkategorie | Leuchten | BR-CAT-01 |
-| subcategory | NVARCHAR(255) | Name der Unterkategorie; leer bei einer Hauptkategorie | Tischelampen | BR-CAT-01 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---

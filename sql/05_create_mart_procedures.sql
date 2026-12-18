@@ -112,21 +112,20 @@ BEGIN
 
     INSERT INTO mart.dim_category
         (category_key, category_name, category_level,
-         main_category_key, main_category, subcategory)
+         main_category_key, main_category)
     SELECT
         c.category_id,
         c.name,
         c.category_level,
         COALESCE(m.category_id, c.category_id),
-        COALESCE(m.name, c.name),
-        CASE WHEN c.category_level = 'sub' THEN c.name END
+        COALESCE(m.name, c.name)
     FROM staging.woocommerce_categories AS c
     LEFT JOIN staging.woocommerce_categories AS m
         ON m.category_id = c.parent_id
     WHERE COALESCE(m.name, c.name) NOT IN ('Geschenke', 'Neuheiten', 'Uncategorized');   -- labels, not product types (BR-CAT-02)
 
     INSERT INTO mart.dim_category                              -- unknown member
-    VALUES (-1, N'Ohne Kategorie', 'main', -1, N'Ohne Kategorie', NULL, SYSUTCDATETIME());
+    VALUES (-1, N'Ohne Kategorie', 'main', -1, N'Ohne Kategorie', SYSUTCDATETIME());
 
 
     -- ========================================================

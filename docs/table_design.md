@@ -172,7 +172,7 @@ same number of rows as its raw table, except `gsc_search_performance` (merged du
 
 - The category tree has exactly **two levels** – every subcategory's parent is a main category, so one step up through
   `parent_id` always reaches the main category.
-- Flatten the tree into `main_category` / `subcategory` with a self-join on `parent_id` (for a drill-down in Power BI).
+- Flatten the tree with a self-join on `parent_id`: every row carries `main_category_key` / `main_category`; the subcategory name is `category_name` with `category_level = 'sub'` (no separate `subcategory` column, removed 2026-12-18 as a duplicate).
 - Products are assigned inconsistently: some only to subcategories, some to main and subcategories, many to several
   trees at once.
 - Not every main category is a product type: **Geschenke** (gift ideas), **Neuheiten** (new arrivals) and
