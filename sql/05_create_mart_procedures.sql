@@ -74,14 +74,34 @@ BEGIN
 
     TRUNCATE TABLE mart.dim_campaign;
 
-    INSERT INTO mart.dim_campaign (campaign_key, campaign_name)
-    SELECT campaign_id, MAX(campaign_name)
-    FROM staging.ga4_google_ads_daily
-    WHERE campaign_id IS NOT NULL
-    GROUP BY campaign_id;
+    -- Run time = days with impressions (actual delivery, D123).
+    -- Status: running if the last impression is at most 2 days old (GA4 delay)
+    ;WITH runs AS (
+        SELECT campaign_id,
+               MAX(campaign_name) AS campaign_name,
+               MIN(CASE WHEN ad_impressions > 0 THEN report_date END) AS first_active_date,
+               MAX(CASE WHEN ad_impressions > 0 THEN report_date END) AS last_active_date,
+               COUNT(DISTINCT CASE WHEN ad_impressions > 0 THEN report_date END) AS active_days
+        FROM staging.ga4_google_ads_daily
+        WHERE campaign_id IS NOT NULL
+        GROUP BY campaign_id
+    )
+    INSERT INTO mart.dim_campaign
+        (campaign_key, campaign_name, first_active_date, last_active_date,
+         active_days, inactive_days, campaign_status)
+    SELECT campaign_id, campaign_name, first_active_date, last_active_date, active_days,
+           COALESCE(DATEDIFF(DAY, first_active_date, last_active_date) + 1 - active_days, 0),
+           CASE
+               WHEN last_active_date IS NULL THEN N'never delivered'
+               WHEN last_active_date >= DATEADD(DAY, -2, CAST(SYSUTCDATETIME() AS DATE)) THEN N'running'
+               ELSE N'ended'
+           END
+    FROM runs;
 
-    INSERT INTO mart.dim_campaign (campaign_key, campaign_name)     -- unknown member
-    VALUES (-1, N'Keine Kampagne');
+    INSERT INTO mart.dim_campaign
+        (campaign_key, campaign_name, first_active_date, last_active_date,
+         active_days, inactive_days, campaign_status)
+    VALUES (-1, N'Keine Kampagne', NULL, NULL, 0, 0, N'n/a');       -- unknown member
 
 
     -- ========================================================
@@ -92,21 +112,20 @@ BEGIN
 
     INSERT INTO mart.dim_category
         (category_key, category_name, category_level,
-         main_category_key, main_category, subcategory)
+         main_category_key, main_category)
     SELECT
         c.category_id,
         c.name,
         c.category_level,
         COALESCE(m.category_id, c.category_id),
-        COALESCE(m.name, c.name),
-        CASE WHEN c.category_level = 'sub' THEN c.name END
+        COALESCE(m.name, c.name)
     FROM staging.woocommerce_categories AS c
     LEFT JOIN staging.woocommerce_categories AS m
         ON m.category_id = c.parent_id
     WHERE COALESCE(m.name, c.name) NOT IN ('Geschenke', 'Neuheiten', 'Uncategorized');   -- labels, not product types (BR-CAT-02)
 
     INSERT INTO mart.dim_category                              -- unknown member
-    VALUES (-1, N'Ohne Kategorie', 'main', -1, N'Ohne Kategorie', NULL, SYSUTCDATETIME());
+    VALUES (-1, N'Ohne Kategorie', 'main', -1, N'Ohne Kategorie', SYSUTCDATETIME());
 
 
     -- ========================================================
@@ -364,7 +383,7 @@ BEGIN
         CASE                                                        -- readable payment method (BR-ORD-08)
             WHEN o.payment_method IN ('ppcp', 'wpg_paypal_checkout', 'mollie_wc_gateway_paypal') THEN N'PayPal'
             WHEN o.payment_method = 'woocommerce_payments'        THEN N'Karte'
-            WHEN o.payment_method = 'woocommerce_payments_klarna' THEN N'Klarna'
+            WHEN o.payment_method IN ('woocommerce_payments_klarna', 'stripe_klarna') THEN N'Klarna'
             WHEN o.payment_method = 'stripe_applepay'             THEN N'Apple Pay'
             ELSE o.payment_method                                   -- new code: kept, check warns
         END,
@@ -407,7 +426,7 @@ BEGIN
     SELECT
         r.*,
         CAST(CONVERT(CHAR(8), r.date_created, 112) AS INT) AS refund_date_key,
-        o.order_date_key, o.customer_key, o.channel_key, o.status AS order_status,
+        o.order_date_key, o.customer_key, o.channel_key,
         o.is_sale, o.is_shipped, o.is_vat_corrected,
         CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END AS vat_factor,
         COALESCE((f.net_revenue + f.shipping_charged) / NULLIF(f.order_total, 0), 1) AS net_share,
@@ -425,15 +444,15 @@ BEGIN
 
     INSERT INTO mart.fact_refunds
         (refund_id, line_type, refund_item_id, order_id, item_id, refund_date_key, order_date_key,
-         customer_key, channel_key, product_key, order_status, refund_type, is_revenue_deduction,
-         is_return, is_payment_refunded, is_vat_corrected, quantity, net_refund, tax, cogs_net)
+         customer_key, channel_key, product_key, refund_type, is_revenue_deduction,
+         is_return, is_payment_refunded, quantity, net_refund, tax, cogs_net)
 
     -- Product lines
     SELECT
         r.refund_id, N'product', ri.refund_item_id, r.order_id, ri.order_item_id,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key,
         COALESCE(ri.product_id, -1),
-        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         COALESCE(ri.quantity, 0),
         n.net,
         CASE WHEN r.is_vat_corrected = 1 THEN COALESCE(ri.total, 0) - n.net
@@ -452,7 +471,7 @@ BEGIN
     SELECT
         r.refund_id, N'shipping', 0, r.order_id, NULL,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
-        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         0,
         n.net,
         r.shipping_total + COALESCE(r.shipping_tax, 0) - n.net,
@@ -467,7 +486,7 @@ BEGIN
     SELECT
         r.refund_id, N'other', 0, r.order_id, NULL,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
-        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         0,
         n.net,
         r.unallocated_gross - n.net,

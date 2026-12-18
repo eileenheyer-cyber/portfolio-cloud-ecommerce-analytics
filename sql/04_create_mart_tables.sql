@@ -98,6 +98,13 @@ BEGIN
         campaign_key BIGINT PRIMARY KEY,   -- Google Ads campaign ID; -1 = no campaign
         campaign_name NVARCHAR(255) NOT NULL,
 
+        -- Actual run time: days with ad impressions (no planned dates in GA4, D123)
+        first_active_date DATE NULL,       -- first day with impressions; NULL = never delivered
+        last_active_date DATE NULL,        -- last day with impressions so far
+        active_days INT NOT NULL,          -- days with impressions (gaps not counted)
+        inactive_days INT NOT NULL,        -- days without impressions between first and last day (pauses, outages)
+        campaign_status NVARCHAR(20) NOT NULL, -- running / ended / never delivered / n/a (set at load time)
+
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );
@@ -122,7 +129,6 @@ BEGIN
         -- Flattened tree (BR-CAT-01)
         main_category_key BIGINT NOT NULL,
         main_category NVARCHAR(255) NOT NULL,
-        subcategory NVARCHAR(255) NULL,    -- NULL for a main category
                                            -- labels (Geschenke, Neuheiten, Uncategorized) are not loaded (BR-CAT-02)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
@@ -307,12 +313,10 @@ BEGIN
         product_key BIGINT NOT NULL,       -- -1 = deleted product or no product (shipping, other)
 
         -- Status
-        order_status NVARCHAR(50) NOT NULL,
         refund_type NVARCHAR(20) NULL,     -- full or partial
         is_revenue_deduction BIT NOT NULL, -- 1 = order has revenue (is_sale); 0 = e.g. cancelled, nothing to deduct
         is_return BIT NOT NULL,            -- 1 = order was shipped (BR-ORD-09)
         is_payment_refunded BIT NULL,      -- 1 = paid back through the payment provider, 0 = by hand
-        is_vat_corrected BIT NOT NULL,     -- order booked without VAT by mistake (BR-ORD-07)
 
         -- Amounts in EUR, positive = refunded; net + tax = amount paid back
         quantity INT NOT NULL,             -- returned units (0 for shipping and other)

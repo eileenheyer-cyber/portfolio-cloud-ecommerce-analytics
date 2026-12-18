@@ -127,14 +127,19 @@ Eine Zeile = eine Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
 |---|---|---|---|---|
 | campaign_key | BIGINT | Kampagnen-ID aus Google Ads; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
 | campaign_name | NVARCHAR(255) | Kampagnenname aus Google Ads | PMax Weihnachten DE 11/2026 | – |
+| first_active_date | DATE | Erster Tag mit Anzeigen-Impressionen (tatsächliche Laufzeit, nicht der geplante Start); NULL = nie ausgeliefert | 2026-11-24 | D123 |
+| last_active_date | DATE | Letzter Tag mit Impressionen bisher | 2026-12-15 | D123 |
+| active_days | INT | Tage mit Impressionen; Pausen zählen nicht | 21 | D123 |
+| inactive_days | INT | Tage ohne Impressionen zwischen erstem und letztem aktivem Tag (Pause, Ausfall); der Grund steht nicht in den Daten | 1 | D123 |
+| campaign_status | NVARCHAR(20) | `running` = letzte Impression höchstens 2 Tage alt (GA4-Verzögerung), `ended`, `never delivered`; `n/a` für -1. Wird bei jedem Laden gesetzt | ended | D123 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
 
 ## mart.dim_category
 
-Eine Zeile = eine Produktkategorie. Der zweistufige Kategoriebaum ist flach gemacht (Haupt- und Unterkategorie in
-einer Zeile). Nur Produktarten: die Labels Geschenke (mit ihren 7 Unterkategorien), Neuheiten und Uncategorized
+Eine Zeile = eine Produktkategorie. Der zweistufige Kategoriebaum ist flach gemacht: jede Zeile trägt ihre
+Hauptkategorie; der Name einer Unterkategorie steht in `category_name` (Ebene `sub`). Nur Produktarten: die Labels Geschenke (mit ihren 7 Unterkategorien), Neuheiten und Uncategorized
 werden nicht geladen (BR-CAT-02). 21 Zeilen: 7 Haupt- und 13 Unterkategorien plus -1. Quelle:
 `staging.woocommerce_categories`.
 **In Power BI nicht verbunden:** Produkte tragen ihre Hauptkategorie als Spalte (`dim_product.main_category`); die
@@ -147,7 +152,6 @@ Tabelle bleibt für künftige Fakten auf Kategorieebene (z. B. Ziele oder Aufruf
 | category_level | NVARCHAR(10) | Ebene: `main` = Hauptkategorie, `sub` = Unterkategorie | sub | BR-CAT-01 |
 | main_category_key | BIGINT | ID der Hauptkategorie (bei einer Hauptkategorie die eigene ID) | 74 | BR-CAT-01 |
 | main_category | NVARCHAR(255) | Name der Hauptkategorie | Leuchten | BR-CAT-01 |
-| subcategory | NVARCHAR(255) | Name der Unterkategorie; leer bei einer Hauptkategorie | Tischelampen | BR-CAT-01 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -216,7 +220,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | item_count | INT | Anzahl Positionen (Zeilen) der Bestellung | 2 | – |
 | quantity | INT | Anzahl Artikel (Stück) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto**: ohne MwSt., ohne Versand, nach Rabatt (Summe der Positionen) | 53.78 | BR-ORD-03 |
-| discount_net | DECIMAL(10,2) | Rabatt netto (Summe der Positionen) | 0.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Rabatt netto (Summe der Positionen). Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 0.00 | BR-ORD-03 |
 | shipping_charged | DECIMAL(10,2) | Versand, den der Kunde bezahlt hat, netto – **nicht** die DHL-Kosten | 4.96 | BR-ORD-03 |
 | tax_total | DECIMAL(10,2) | MwSt. der Bestellung (Waren und Versand) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Gezahlter Betrag, brutto = net_revenue + shipping_charged + tax_total | 69.90 | – |
@@ -241,7 +245,7 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | is_sale | BIT | wie in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | wie in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Anzahl Stück | 1 | – |
-| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt | 1.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt. Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | MwSt. der Position | 1.72 | – |
 | is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
@@ -255,8 +259,13 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 
 Eine Zeile = ein **Teil einer Erstattung**: eine erstattete Produktposition (`product`), der erstattete Versand
 (`shipping`) oder ein Betrag ohne Position (`other`). Eine Erstattung mit zwei Produkten hat zwei Zeilen. Quellen:
-`staging.woocommerce_refunds`, `staging.woocommerce_refund_items`; Status und Schlüssel von der Bestellung,
+`staging.woocommerce_refunds`, `staging.woocommerce_refund_items`; Schlüssel und Kennzeichen von der Bestellung,
 Einkaufspreis aus `mart.fact_order_items`.
+
+**Warum die Schlüssel der Bestellung kopiert sind:** Erstattungen brauchen eigene Verbindungen zu den Dimensionen
+(Datum, Kunde, Kanal, Produkt), damit ein Filter Umsatz und Erlösschmälerungen gleichzeitig filtert. Eine Verbindung
+`fact_refunds` → `fact_orders` über `order_id` wäre eine Fakt-zu-Fakt-Beziehung (D125). Reine Bestellangaben ohne
+Dimension (Status, MwSt.-Korrektur) stehen nur in `fact_orders`.
 
 Alle Beträge sind netto (ohne MwSt.).
 
@@ -287,12 +296,10 @@ Alle Beträge sind netto (ohne MwSt.).
 | customer_key | INT | Kunde der Bestellung (Verweis auf `dim_customer`) | 26 | BR-CUS-01 |
 | channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`) | 1 | BR-MKT-07 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = gelöschtes Produkt, Versand oder Sonstiges | 987683 | BR-PRD-04 |
-| order_status | NVARCHAR(50) | Status der Bestellung beim letzten Laden | refunded | BR-ORD-02 |
 | refund_type | NVARCHAR(20) | `full` oder `partial` (wie in WooCommerce gespeichert) | full | – |
 | is_revenue_deduction | BIT | 1 = die Bestellung hat Umsatz (`is_sale`), die Erstattung wird abgezogen; 0 = z. B. stornierte Bestellung, nichts abzuziehen | 1 | BR-ORD-05 |
 | is_return | BIT | 1 = die Bestellung wurde versendet (`completed` oder `refunded`), die Erstattung ist eine Retoure | 1 | BR-ORD-09 |
 | is_payment_refunded | BIT | 1 = über den Zahlungsanbieter zurückgezahlt, 0 = von Hand erstattet | 0 | – |
-| is_vat_corrected | BIT | wie in `fact_orders`; Beträge neu berechnet (brutto ÷ 1,19) | 0 | BR-ORD-07 |
 | quantity | INT | Zurückgegebene Stück; 0 bei Versand und Sonstigem | 3 | BR-ORD-09 |
 | net_refund | DECIMAL(10,2) | Erstatteter Betrag, netto (positiv) | 47.90 | BR-ORD-05 |
 | tax | DECIMAL(10,2) | MwSt. auf den erstatteten Betrag; net_refund + tax = zurückgezahlter Betrag | 9.10 | – |
@@ -448,7 +455,7 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung; Erstattungen: Produkt) – der Mart hat keine Fremdschlüssel | error | 0 |
 | missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |
 | missing_payment_fee | mart | Bezahlte Bestellungen (abgeschlossen oder erstattet) ohne Zahlungsgebühr – beim Anbieter nachsehen | warning | 0 |
-| parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: weniger Pakete als Bestellungen (Bestellung fehlt auf der Rechnung?); ältere Monate werden nicht mehr geprüft | warning | 0 |
+| parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: mehr bis zur letzten abgerechneten Einlieferung versendete Bestellungen als Pakete (Bestellung fehlt auf der Rechnung?); ein nur teilweise abgerechneter Monat gibt keinen Fehlalarm; ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
 Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 15 von 17 Raw-Tabellen

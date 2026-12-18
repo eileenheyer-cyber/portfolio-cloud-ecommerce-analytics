@@ -123,13 +123,18 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 |---|---|---|---|---|
 | campaign_key | BIGINT | Campaign ID from Google Ads; -1 = no campaign | 24548357986 | BR-MKT-04 |
 | campaign_name | NVARCHAR(255) | Campaign name from Google Ads | PMax Weihnachten DE 11/2026 | – |
+| first_active_date | DATE | First day with ad impressions (actual run time, not the planned start); NULL = never delivered | 2026-11-24 | D123 |
+| last_active_date | DATE | Last day with ad impressions so far | 2026-12-15 | D123 |
+| active_days | INT | Days with impressions; pauses are not counted | 21 | D123 |
+| inactive_days | INT | Days without impressions between the first and last active day (pause, outage); the reason is not in the data | 1 | D123 |
+| campaign_status | NVARCHAR(20) | `running` = last impression at most 2 days ago (GA4 delay), `ended`, `never delivered`; `n/a` for -1. Set at each load | ended | D123 |
 | loaded_at | DATETIME2 | Load time (UTC) | | – |
 
 ---
 
 ## mart.dim_category
 
-One row = one product category. The two-level category tree is flattened (main category and subcategory in one row).
+One row = one product category. The two-level category tree is flattened: every row carries its main category; a subcategory's own name is in `category_name` (level `sub`).
 Product types only: the labels Geschenke (with its 7 subcategories), Neuheiten and Uncategorized are not loaded
 (BR-CAT-02). 21 rows: 7 main and 13 subcategories plus -1. Source: `staging.woocommerce_categories`.
 **Not linked in Power BI:** products carry their main category as a column (`dim_product.main_category`); this table
@@ -142,7 +147,6 @@ is kept for future facts at category level (e.g. targets or category page views 
 | category_level | NVARCHAR(10) | Level: `main` = main category, `sub` = subcategory | sub | BR-CAT-01 |
 | main_category_key | BIGINT | ID of the main category (its own ID for a main category) | 74 | BR-CAT-01 |
 | main_category | NVARCHAR(255) | Name of the main category | Leuchten | BR-CAT-01 |
-| subcategory | NVARCHAR(255) | Name of the subcategory; empty for a main category | Tischelampen | BR-CAT-01 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -210,7 +214,7 @@ deducted separately ([fact_refunds](#martfact_refunds)); a refunded order keeps 
 | item_count | INT | Number of lines in the order | 2 | – |
 | quantity | INT | Number of items (pieces) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Net revenue**: without VAT, without shipping, after discount (sum of the lines) | 53.78 | BR-ORD-03 |
-| discount_net | DECIMAL(10,2) | Discount, net (sum of the lines) | 0.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Discount, net (sum of the lines). Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 0.00 | BR-ORD-03 |
 | shipping_charged | DECIMAL(10,2) | Shipping paid by the customer, net – **not** the DHL cost | 4.96 | BR-ORD-03 |
 | tax_total | DECIMAL(10,2) | VAT of the order (goods and shipping) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Amount paid, gross = net_revenue + shipping_charged + tax_total | 69.90 | – |
@@ -235,7 +239,7 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | is_sale | BIT | as in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | as in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Number of pieces | 1 | – |
-| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount | 1.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount. Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | VAT of the line | 1.72 | – |
 | is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |
@@ -249,7 +253,12 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 
 One row = one **part of a refund**: a refunded product line (`product`), the refunded shipping (`shipping`) or an
 amount on no line (`other`). A refund with two products has two rows. Sources: `staging.woocommerce_refunds`,
-`staging.woocommerce_refund_items`; status and keys from the order, cost from `mart.fact_order_items`.
+`staging.woocommerce_refund_items`; keys and flags from the order, cost from `mart.fact_order_items`.
+
+**Why the order's keys are copied:** refunds need their own links to the dimensions (date, customer, channel,
+product), so one slicer filters sales and sales returns at the same time. Linking `fact_refunds` → `fact_orders` on
+`order_id` would be a fact-to-fact relationship (D125). Plain order details without a dimension (status, VAT
+correction) stay in `fact_orders` only.
 
 All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 
@@ -280,12 +289,10 @@ All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 | customer_key | INT | Customer of the order (refers to `dim_customer`) | 26 | BR-CUS-01 |
 | channel_key | INT | Channel of the order (refers to `dim_channel`) | 1 | BR-MKT-07 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = deleted product, shipping or other | 987683 | BR-PRD-04 |
-| order_status | NVARCHAR(50) | Status of the order at the last load | refunded | BR-ORD-02 |
 | refund_type | NVARCHAR(20) | `full` or `partial` (as WooCommerce stores it) | full | – |
 | is_revenue_deduction | BIT | 1 = the order has revenue (`is_sale`), so the refund is deducted; 0 = e.g. cancelled order, nothing to deduct | 1 | BR-ORD-05 |
 | is_return | BIT | 1 = the order was shipped (`completed` or `refunded`), so the refund is a return | 1 | BR-ORD-09 |
 | is_payment_refunded | BIT | 1 = paid back through the payment provider, 0 = refunded by hand | 0 | – |
-| is_vat_corrected | BIT | as in `fact_orders`; amounts recalculated (gross ÷ 1.19) | 0 | BR-ORD-07 |
 | quantity | INT | Returned units; 0 for shipping and other | 3 | BR-ORD-09 |
 | net_refund | DECIMAL(10,2) | Refunded amount, net (positive) | 47.90 | BR-ORD-05 |
 | tax | DECIMAL(10,2) | VAT on the refunded amount; net_refund + tax = amount paid back | 9.10 | – |
@@ -441,7 +448,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order; refunds: product) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
 | missing_payment_fee | mart | Paid orders (completed or refunded) without a payment fee – look it up at the provider | warning | 0 |
-| parcels_vs_orders | mart | Latest month with a DHL invoice: fewer parcels than orders (order missing on the invoice?); older months are no longer checked | warning | 0 |
+| parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 15 of 17 raw tables and in all mart

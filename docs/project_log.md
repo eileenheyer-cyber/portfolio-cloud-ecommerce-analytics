@@ -26,6 +26,36 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-18 – Night run checked; parcels check for months invoiced in part
+
+**Done**
+- **First night run with refunds**: function wrote `refunds_2026-12-18.json`, `pl_daily_load` green (9.6 min),
+  3 refunds / 4 lines in raw and `mart.fact_refunds`, refund checks ok. December shipping: 8 parcels, 46.96 EUR net.
+- **`parcels_vs_orders` changed** (BR-CST-11): counts only orders shipped up to the last invoiced drop-off date
+  (date completed; refunded orders: order date). `06` deployed, test run: 81 checks, 2 known warnings.
+- **Payment code `stripe_klarna` → Klarna** (BR-ORD-08): warning `unmapped_payment_method` cleared. The other warning
+  `missing_payment_fee` (2 old orders) is accepted as known.
+- **`dim_campaign`: run time from the data** (D123): `first_active_date`, `last_active_date`, `active_days`,
+  `inactive_days`, `campaign_status`. PMax Weihnachten: 24.11.–15.12., 21 active days, 1 inactive (website down on
+  07.12), ended. Reasons for gaps stay out of the model (separate business log later).
+- **`dim_category`: column `subcategory` removed** – it duplicated `category_name` on subcategory rows.
+- **`fact_refunds`: `order_status` and `is_vat_corrected` removed** (D125): facts keep their own dimension keys, never
+  a fact-to-fact link; plain order details are read in `fact_orders`. 19 columns.
+- **Docs:** `discount_net` = coupon discounts only, sale prices are not included (BR-ORD-03). New
+  `sql/mart_overview.sql`: first 5 rows of every mart table.
+
+**Problems & solutions**
+- New warning `parcels_vs_orders` (8 parcels, 10 shipped December orders) → the invoice of 10.12 covers drop-offs
+  01.–09.12 only; 3 orders shipped after that (994808, 994881, 994924). Up to 09.12: 7 orders, 8 parcels → ok.
+- `MAX(run_id)` picked an old run → `run_id` is a GUID; filter check results by `checked_at`.
+
+**Decisions**
+- Markdown figure (revenue given away by sale prices) postponed: today's `regular_price` turns later price increases
+  into fake markdowns; it needs the price history from the daily product files in the lake (since 2026-12-02).
+
+**Open / next steps**
+- [ ] Run time 9.6 min instead of about 6 min (WooCommerce copy 6.5 min) – watch the next runs
+
 ## 2026-12-17 – Refunds from WooCommerce to the mart; new revenue rule; KPI list
 
 **Done**
@@ -65,11 +95,11 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - Homebrew refused the `azure/functions` tap → trusted only the two Core Tools formulas.
 
 **Open / next steps**
-- [ ] Check tonight's run: refunds file written by the function, refund tables loaded, checks ok; December shipping
-  = 8 parcels
+- [x] Check tonight's run: refunds file written by the function, refund tables loaded, checks ok; December shipping
+  = 8 parcels (done 2026-12-18)
 - [ ] Frontend measures: net sales, sales returns, net COGS, gross margin (accounting view by refund date)
 - [ ] November gross margin is nearly zero (cost of sales 342.60 vs. sales 342.89) – check the product costs
-- [ ] Warning `unmapped_payment_method` = 2 since 2026-12-16 – find the two payment codes
+- [x] Warning `unmapped_payment_method` = 2 since 2026-12-16 – find the two payment codes
 
 ## 2026-12-17 – New Mac set up for Azure; December DHL invoice uploaded; full refresh kept
 
@@ -108,7 +138,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   lose all others) → `rglob`.
 
 **Open / next steps**
-- [ ] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net
+- [x] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net (done 2026-12-18)
 - [x] Commit `dhl_invoices.py` (`rglob`) and the doc changes
 - [ ] If needed: Terraform and Azurite on the new Mac (Core Tools installed, see the entry above)
 
