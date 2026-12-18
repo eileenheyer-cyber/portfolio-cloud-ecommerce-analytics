@@ -26,6 +26,22 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-18 – Night run checked; parcels check for months invoiced in part
+
+**Done**
+- **First night run with refunds**: function wrote `refunds_2026-12-18.json`, `pl_daily_load` green (9.6 min),
+  3 refunds / 4 lines in raw and `mart.fact_refunds`, refund checks ok. December shipping: 8 parcels, 46.96 EUR net.
+- **`parcels_vs_orders` changed** (BR-CST-11): counts only orders shipped up to the last invoiced drop-off date
+  (date completed; refunded orders: order date). `06` deployed, test run: 81 checks, 2 known warnings.
+
+**Problems & solutions**
+- New warning `parcels_vs_orders` (8 parcels, 10 shipped December orders) → the invoice of 10.12 covers drop-offs
+  01.–09.12 only; 3 orders shipped after that (994808, 994881, 994924). Up to 09.12: 7 orders, 8 parcels → ok.
+- `MAX(run_id)` picked an old run → `run_id` is a GUID; filter check results by `checked_at`.
+
+**Open / next steps**
+- [ ] Run time 9.6 min instead of about 6 min (WooCommerce copy 6.5 min) – watch the next runs
+
 ## 2026-12-17 – Refunds from WooCommerce to the mart; new revenue rule; KPI list
 
 **Done**
@@ -65,8 +81,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - Homebrew refused the `azure/functions` tap → trusted only the two Core Tools formulas.
 
 **Open / next steps**
-- [ ] Check tonight's run: refunds file written by the function, refund tables loaded, checks ok; December shipping
-  = 8 parcels
+- [x] Check tonight's run: refunds file written by the function, refund tables loaded, checks ok; December shipping
+  = 8 parcels (done 2026-12-18)
 - [ ] Frontend measures: net sales, sales returns, net COGS, gross margin (accounting view by refund date)
 - [ ] November gross margin is nearly zero (cost of sales 342.60 vs. sales 342.89) – check the product costs
 - [ ] Warning `unmapped_payment_method` = 2 since 2026-12-16 – find the two payment codes
@@ -108,7 +124,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   lose all others) → `rglob`.
 
 **Open / next steps**
-- [ ] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net
+- [x] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net (done 2026-12-18)
 - [x] Commit `dhl_invoices.py` (`rglob`) and the doc changes
 - [ ] If needed: Terraform and Azurite on the new Mac (Core Tools installed, see the entry above)
 

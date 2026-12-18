@@ -383,14 +383,35 @@ BEGIN
         FROM mart.fact_orders
         WHERE status IN ('completed', 'refunded') AND order_total > 0 AND payment_fee IS NULL;
 
-        -- Shipping: fewer DHL parcels than orders in the latest invoiced month (BR-CST-11)
+        -- Shipping: fewer DHL parcels than orders in the latest invoiced month (BR-CST-11).
+        -- A month can be invoiced only in part: count only orders shipped up to the
+        -- last invoiced drop-off (shipped = date completed; refunded orders: order date)
+        ;WITH latest AS (
+            SELECT MAX(month_key) AS month_key
+            FROM mart.fact_shipping_monthly
+            WHERE dhl_cost_net IS NOT NULL
+        ), invoiced AS (
+            SELECT CAST(CONVERT(CHAR(8), MAX(p.dropoff_date), 112) AS INT) AS last_dropoff_key,
+                   COUNT(*) AS parcels
+            FROM staging.dhl_parcels p
+            CROSS JOIN latest l
+            WHERE p.is_parcel = 1
+              AND CAST(CONVERT(CHAR(8), DATEFROMPARTS(YEAR(p.dropoff_date), MONTH(p.dropoff_date), 1), 112) AS INT) = l.month_key
+        ), orders AS (
+            SELECT COUNT(*) AS shipped_orders
+            FROM mart.fact_orders o
+            CROSS JOIN latest l
+            CROSS JOIN invoiced i
+            WHERE o.is_shipped = 1
+              AND o.order_date_key / 100 = l.month_key / 100
+              AND COALESCE(o.completed_date_key, o.order_date_key) <= i.last_dropoff_key
+        )
         INSERT INTO #results
         SELECT 'parcels_vs_orders', 'mart.fact_shipping_monthly', 'warning',
-               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
-               'latest invoiced month with fewer DHL parcels than orders (order missing on the invoice?)'
-        FROM mart.fact_shipping_monthly
-        WHERE month_key = (SELECT MAX(month_key) FROM mart.fact_shipping_monthly WHERE dhl_cost_net IS NOT NULL)
-          AND parcels < shipped_orders;
+               CASE WHEN o.shipped_orders > i.parcels THEN 1 ELSE 0 END,
+               CASE WHEN o.shipped_orders > i.parcels THEN o.shipped_orders - i.parcels ELSE 0 END, 0,
+               'latest invoiced month: more orders shipped up to the last drop-off than DHL parcels (order missing on the invoice?)'
+        FROM invoiced i CROSS JOIN orders o;
 
         INSERT INTO #results
         SELECT 'unknown_member', 'mart.fact_orders.customer_key', 'warning',

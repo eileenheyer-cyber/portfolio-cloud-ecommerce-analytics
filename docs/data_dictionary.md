@@ -441,7 +441,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order; refunds: product) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
 | missing_payment_fee | mart | Paid orders (completed or refunded) without a payment fee – look it up at the provider | warning | 0 |
-| parcels_vs_orders | mart | Latest month with a DHL invoice: fewer parcels than orders (order missing on the invoice?); older months are no longer checked | warning | 0 |
+| parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
 Not checked because primary keys already prevent it: duplicate or empty keys in 15 of 17 raw tables and in all mart
