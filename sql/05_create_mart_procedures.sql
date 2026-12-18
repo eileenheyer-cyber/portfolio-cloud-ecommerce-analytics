@@ -74,21 +74,34 @@ BEGIN
 
     TRUNCATE TABLE mart.dim_campaign;
 
-    -- Run time = days with impressions (actual delivery, D123)
+    -- Run time = days with impressions (actual delivery, D123).
+    -- Status: running if the last impression is at most 2 days old (GA4 delay)
+    ;WITH runs AS (
+        SELECT campaign_id,
+               MAX(campaign_name) AS campaign_name,
+               MIN(CASE WHEN ad_impressions > 0 THEN report_date END) AS first_active_date,
+               MAX(CASE WHEN ad_impressions > 0 THEN report_date END) AS last_active_date,
+               COUNT(DISTINCT CASE WHEN ad_impressions > 0 THEN report_date END) AS active_days
+        FROM staging.ga4_google_ads_daily
+        WHERE campaign_id IS NOT NULL
+        GROUP BY campaign_id
+    )
     INSERT INTO mart.dim_campaign
-        (campaign_key, campaign_name, first_active_date, last_active_date, active_days)
-    SELECT campaign_id,
-           MAX(campaign_name),
-           MIN(CASE WHEN ad_impressions > 0 THEN report_date END),
-           MAX(CASE WHEN ad_impressions > 0 THEN report_date END),
-           COUNT(DISTINCT CASE WHEN ad_impressions > 0 THEN report_date END)
-    FROM staging.ga4_google_ads_daily
-    WHERE campaign_id IS NOT NULL
-    GROUP BY campaign_id;
+        (campaign_key, campaign_name, first_active_date, last_active_date,
+         active_days, inactive_days, campaign_status)
+    SELECT campaign_id, campaign_name, first_active_date, last_active_date, active_days,
+           COALESCE(DATEDIFF(DAY, first_active_date, last_active_date) + 1 - active_days, 0),
+           CASE
+               WHEN last_active_date IS NULL THEN N'never delivered'
+               WHEN last_active_date >= DATEADD(DAY, -2, CAST(SYSUTCDATETIME() AS DATE)) THEN N'running'
+               ELSE N'ended'
+           END
+    FROM runs;
 
     INSERT INTO mart.dim_campaign
-        (campaign_key, campaign_name, first_active_date, last_active_date, active_days)
-    VALUES (-1, N'Keine Kampagne', NULL, NULL, 0);                  -- unknown member
+        (campaign_key, campaign_name, first_active_date, last_active_date,
+         active_days, inactive_days, campaign_status)
+    VALUES (-1, N'Keine Kampagne', NULL, NULL, 0, 0, N'n/a');       -- unknown member
 
 
     -- ========================================================

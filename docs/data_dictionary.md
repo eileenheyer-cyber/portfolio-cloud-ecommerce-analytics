@@ -126,6 +126,8 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 | first_active_date | DATE | First day with ad impressions (actual run time, not the planned start); NULL = never delivered | 2026-11-24 | D123 |
 | last_active_date | DATE | Last day with ad impressions so far | 2026-12-15 | D123 |
 | active_days | INT | Days with impressions; pauses are not counted | 21 | D123 |
+| inactive_days | INT | Days without impressions between the first and last active day (pause, outage); the reason is not in the data | 1 | D123 |
+| campaign_status | NVARCHAR(20) | `running` = last impression at most 2 days ago (GA4 delay), `ended`, `never delivered`; `n/a` for -1. Set at each load | ended | D123 |
 | loaded_at | DATETIME2 | Load time (UTC) | | – |
 
 ---

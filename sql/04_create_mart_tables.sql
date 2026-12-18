@@ -102,6 +102,8 @@ BEGIN
         first_active_date DATE NULL,       -- first day with impressions; NULL = never delivered
         last_active_date DATE NULL,        -- last day with impressions so far
         active_days INT NOT NULL,          -- days with impressions (gaps not counted)
+        inactive_days INT NOT NULL,        -- days without impressions between first and last day (pauses, outages)
+        campaign_status NVARCHAR(20) NOT NULL, -- running / ended / never delivered / n/a (set at load time)
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 

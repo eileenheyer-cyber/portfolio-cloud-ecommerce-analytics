@@ -130,6 +130,8 @@ Eine Zeile = eine Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
 | first_active_date | DATE | Erster Tag mit Anzeigen-Impressionen (tatsächliche Laufzeit, nicht der geplante Start); NULL = nie ausgeliefert | 2026-11-24 | D123 |
 | last_active_date | DATE | Letzter Tag mit Impressionen bisher | 2026-12-15 | D123 |
 | active_days | INT | Tage mit Impressionen; Pausen zählen nicht | 21 | D123 |
+| inactive_days | INT | Tage ohne Impressionen zwischen erstem und letztem aktivem Tag (Pause, Ausfall); der Grund steht nicht in den Daten | 1 | D123 |
+| campaign_status | NVARCHAR(20) | `running` = letzte Impression höchstens 2 Tage alt (GA4-Verzögerung), `ended`, `never delivered`; `n/a` für -1. Wird bei jedem Laden gesetzt | ended | D123 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
