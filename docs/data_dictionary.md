@@ -214,7 +214,7 @@ deducted separately ([fact_refunds](#martfact_refunds)); a refunded order keeps 
 | item_count | INT | Number of lines in the order | 2 | – |
 | quantity | INT | Number of items (pieces) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Net revenue**: without VAT, without shipping, after discount (sum of the lines) | 53.78 | BR-ORD-03 |
-| discount_net | DECIMAL(10,2) | Discount, net (sum of the lines) | 0.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Discount, net (sum of the lines). Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 0.00 | BR-ORD-03 |
 | shipping_charged | DECIMAL(10,2) | Shipping paid by the customer, net – **not** the DHL cost | 4.96 | BR-ORD-03 |
 | tax_total | DECIMAL(10,2) | VAT of the order (goods and shipping) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Amount paid, gross = net_revenue + shipping_charged + tax_total | 69.90 | – |
@@ -239,7 +239,7 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | is_sale | BIT | as in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | as in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Number of pieces | 1 | – |
-| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount | 1.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount. Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | VAT of the line | 1.72 | – |
 | is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |

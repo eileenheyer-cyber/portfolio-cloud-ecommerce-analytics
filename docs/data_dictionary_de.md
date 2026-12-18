@@ -220,7 +220,7 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | item_count | INT | Anzahl Positionen (Zeilen) der Bestellung | 2 | – |
 | quantity | INT | Anzahl Artikel (Stück) | 3 | – |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto**: ohne MwSt., ohne Versand, nach Rabatt (Summe der Positionen) | 53.78 | BR-ORD-03 |
-| discount_net | DECIMAL(10,2) | Rabatt netto (Summe der Positionen) | 0.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Rabatt netto (Summe der Positionen). Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 0.00 | BR-ORD-03 |
 | shipping_charged | DECIMAL(10,2) | Versand, den der Kunde bezahlt hat, netto – **nicht** die DHL-Kosten | 4.96 | BR-ORD-03 |
 | tax_total | DECIMAL(10,2) | MwSt. der Bestellung (Waren und Versand) | 11.16 | – |
 | order_total | DECIMAL(10,2) | Gezahlter Betrag, brutto = net_revenue + shipping_charged + tax_total | 69.90 | – |
@@ -245,7 +245,7 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | is_sale | BIT | wie in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | wie in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Anzahl Stück | 1 | – |
-| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt | 1.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt. Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 1.00 | BR-ORD-03 |
 | net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
 | tax | DECIMAL(10,2) | MwSt. der Position | 1.72 | – |
 | is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
