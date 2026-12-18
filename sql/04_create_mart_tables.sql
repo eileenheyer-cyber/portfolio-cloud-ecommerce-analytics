@@ -313,12 +313,10 @@ BEGIN
         product_key BIGINT NOT NULL,       -- -1 = deleted product or no product (shipping, other)
 
         -- Status
-        order_status NVARCHAR(50) NOT NULL,
         refund_type NVARCHAR(20) NULL,     -- full or partial
         is_revenue_deduction BIT NOT NULL, -- 1 = order has revenue (is_sale); 0 = e.g. cancelled, nothing to deduct
         is_return BIT NOT NULL,            -- 1 = order was shipped (BR-ORD-09)
         is_payment_refunded BIT NULL,      -- 1 = paid back through the payment provider, 0 = by hand
-        is_vat_corrected BIT NOT NULL,     -- order booked without VAT by mistake (BR-ORD-07)
 
         -- Amounts in EUR, positive = refunded; net + tax = amount paid back
         quantity INT NOT NULL,             -- returned units (0 for shipping and other)

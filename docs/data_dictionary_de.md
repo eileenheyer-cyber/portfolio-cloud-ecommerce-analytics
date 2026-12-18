@@ -259,8 +259,13 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 
 Eine Zeile = ein **Teil einer Erstattung**: eine erstattete Produktposition (`product`), der erstattete Versand
 (`shipping`) oder ein Betrag ohne Position (`other`). Eine Erstattung mit zwei Produkten hat zwei Zeilen. Quellen:
-`staging.woocommerce_refunds`, `staging.woocommerce_refund_items`; Status und Schlüssel von der Bestellung,
+`staging.woocommerce_refunds`, `staging.woocommerce_refund_items`; Schlüssel und Kennzeichen von der Bestellung,
 Einkaufspreis aus `mart.fact_order_items`.
+
+**Warum die Schlüssel der Bestellung kopiert sind:** Erstattungen brauchen eigene Verbindungen zu den Dimensionen
+(Datum, Kunde, Kanal, Produkt), damit ein Filter Umsatz und Erlösschmälerungen gleichzeitig filtert. Eine Verbindung
+`fact_refunds` → `fact_orders` über `order_id` wäre eine Fakt-zu-Fakt-Beziehung (D125). Reine Bestellangaben ohne
+Dimension (Status, MwSt.-Korrektur) stehen nur in `fact_orders`.
 
 Alle Beträge sind netto (ohne MwSt.).
 
@@ -291,12 +296,10 @@ Alle Beträge sind netto (ohne MwSt.).
 | customer_key | INT | Kunde der Bestellung (Verweis auf `dim_customer`) | 26 | BR-CUS-01 |
 | channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`) | 1 | BR-MKT-07 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = gelöschtes Produkt, Versand oder Sonstiges | 987683 | BR-PRD-04 |
-| order_status | NVARCHAR(50) | Status der Bestellung beim letzten Laden | refunded | BR-ORD-02 |
 | refund_type | NVARCHAR(20) | `full` oder `partial` (wie in WooCommerce gespeichert) | full | – |
 | is_revenue_deduction | BIT | 1 = die Bestellung hat Umsatz (`is_sale`), die Erstattung wird abgezogen; 0 = z. B. stornierte Bestellung, nichts abzuziehen | 1 | BR-ORD-05 |
 | is_return | BIT | 1 = die Bestellung wurde versendet (`completed` oder `refunded`), die Erstattung ist eine Retoure | 1 | BR-ORD-09 |
 | is_payment_refunded | BIT | 1 = über den Zahlungsanbieter zurückgezahlt, 0 = von Hand erstattet | 0 | – |
-| is_vat_corrected | BIT | wie in `fact_orders`; Beträge neu berechnet (brutto ÷ 1,19) | 0 | BR-ORD-07 |
 | quantity | INT | Zurückgegebene Stück; 0 bei Versand und Sonstigem | 3 | BR-ORD-09 |
 | net_refund | DECIMAL(10,2) | Erstatteter Betrag, netto (positiv) | 47.90 | BR-ORD-05 |
 | tax | DECIMAL(10,2) | MwSt. auf den erstatteten Betrag; net_refund + tax = zurückgezahlter Betrag | 9.10 | – |

@@ -426,7 +426,7 @@ BEGIN
     SELECT
         r.*,
         CAST(CONVERT(CHAR(8), r.date_created, 112) AS INT) AS refund_date_key,
-        o.order_date_key, o.customer_key, o.channel_key, o.status AS order_status,
+        o.order_date_key, o.customer_key, o.channel_key,
         o.is_sale, o.is_shipped, o.is_vat_corrected,
         CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END AS vat_factor,
         COALESCE((f.net_revenue + f.shipping_charged) / NULLIF(f.order_total, 0), 1) AS net_share,
@@ -444,15 +444,15 @@ BEGIN
 
     INSERT INTO mart.fact_refunds
         (refund_id, line_type, refund_item_id, order_id, item_id, refund_date_key, order_date_key,
-         customer_key, channel_key, product_key, order_status, refund_type, is_revenue_deduction,
-         is_return, is_payment_refunded, is_vat_corrected, quantity, net_refund, tax, cogs_net)
+         customer_key, channel_key, product_key, refund_type, is_revenue_deduction,
+         is_return, is_payment_refunded, quantity, net_refund, tax, cogs_net)
 
     -- Product lines
     SELECT
         r.refund_id, N'product', ri.refund_item_id, r.order_id, ri.order_item_id,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key,
         COALESCE(ri.product_id, -1),
-        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         COALESCE(ri.quantity, 0),
         n.net,
         CASE WHEN r.is_vat_corrected = 1 THEN COALESCE(ri.total, 0) - n.net
@@ -471,7 +471,7 @@ BEGIN
     SELECT
         r.refund_id, N'shipping', 0, r.order_id, NULL,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
-        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         0,
         n.net,
         r.shipping_total + COALESCE(r.shipping_tax, 0) - n.net,
@@ -486,7 +486,7 @@ BEGIN
     SELECT
         r.refund_id, N'other', 0, r.order_id, NULL,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
-        r.order_status, r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment, r.is_vat_corrected,
+        r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         0,
         n.net,
         r.unallocated_gross - n.net,

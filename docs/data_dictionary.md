@@ -253,7 +253,12 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 
 One row = one **part of a refund**: a refunded product line (`product`), the refunded shipping (`shipping`) or an
 amount on no line (`other`). A refund with two products has two rows. Sources: `staging.woocommerce_refunds`,
-`staging.woocommerce_refund_items`; status and keys from the order, cost from `mart.fact_order_items`.
+`staging.woocommerce_refund_items`; keys and flags from the order, cost from `mart.fact_order_items`.
+
+**Why the order's keys are copied:** refunds need their own links to the dimensions (date, customer, channel,
+product), so one slicer filters sales and sales returns at the same time. Linking `fact_refunds` → `fact_orders` on
+`order_id` would be a fact-to-fact relationship (D125). Plain order details without a dimension (status, VAT
+correction) stay in `fact_orders` only.
 
 All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 
@@ -284,12 +289,10 @@ All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 | customer_key | INT | Customer of the order (refers to `dim_customer`) | 26 | BR-CUS-01 |
 | channel_key | INT | Channel of the order (refers to `dim_channel`) | 1 | BR-MKT-07 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = deleted product, shipping or other | 987683 | BR-PRD-04 |
-| order_status | NVARCHAR(50) | Status of the order at the last load | refunded | BR-ORD-02 |
 | refund_type | NVARCHAR(20) | `full` or `partial` (as WooCommerce stores it) | full | – |
 | is_revenue_deduction | BIT | 1 = the order has revenue (`is_sale`), so the refund is deducted; 0 = e.g. cancelled order, nothing to deduct | 1 | BR-ORD-05 |
 | is_return | BIT | 1 = the order was shipped (`completed` or `refunded`), so the refund is a return | 1 | BR-ORD-09 |
 | is_payment_refunded | BIT | 1 = paid back through the payment provider, 0 = refunded by hand | 0 | – |
-| is_vat_corrected | BIT | as in `fact_orders`; amounts recalculated (gross ÷ 1.19) | 0 | BR-ORD-07 |
 | quantity | INT | Returned units; 0 for shipping and other | 3 | BR-ORD-09 |
 | net_refund | DECIMAL(10,2) | Refunded amount, net (positive) | 47.90 | BR-ORD-05 |
 | tax | DECIMAL(10,2) | VAT on the refunded amount; net_refund + tax = amount paid back | 9.10 | – |
