@@ -52,8 +52,14 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 **Decisions**
 - Markdown figure (revenue given away by sale prices) postponed: today's `regular_price` turns later price increases
   into fake markdowns; it needs the price history from the daily product files in the lake (since 2026-12-02).
+- **Dashboard in Power BI, agents in Streamlit** (D127, replaces D108): design without code; Windows PC available.
+  Compared with Tableau Cloud, Looker Studio, Metabase and Streamlit charts.
+- **Connection through the database** (D128): shared KPI views, insights table in the schema `agent`, links both ways.
+- **Hosting of the Streamlit app:** Azure Container Apps with Docker (D126).
 
 **Open / next steps**
+- [ ] KPI views and read-only database users; then Power BI Desktop on the Windows PC (Import mode)
+- [ ] Power BI theme file (colours of the mockup)
 - [ ] Run time 9.6 min instead of about 6 min (WooCommerce copy 6.5 min) – watch the next runs
 
 ## 2026-12-17 – Refunds from WooCommerce to the mart; new revenue rule; KPI list
