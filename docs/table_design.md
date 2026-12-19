@@ -87,6 +87,7 @@ no surrogate or foreign keys; `loaded_at` records when a row was loaded.
 | `ga4_page_events` | day × page × event name | `report_date, page_path, event_name` | `ga4/page_events/` | `pl_copy_ga4_to_raw` |
 | `ga4_audience` | day × device category × country | `report_date, device_category, country` | `ga4/audience/` | `pl_copy_ga4_to_raw` |
 | `gsc_search_performance` | day × query × page × country × device × search type | none (see below) | `gsc/search_performance/` | `pl_copy_gsc_to_raw` |
+| `gsc_daily_totals` | day × search type (site totals) | `report_date, search_type` | `gsc/daily_totals/` | `pl_copy_gsc_to_raw` |
 
 Special cases:
 
@@ -251,7 +252,8 @@ Checked on 2026-12-01 against the WooCommerce data in staging and live GA4 data 
 **Search Console**
 
 - **Search Console hides rare search queries** for privacy – rows grouped by query add up to fewer clicks and
-  impressions than the site totals in Search Console.
+  impressions than the site totals in Search Console (2025-11-30 to 2026-12-17, web: 516 of 1,342 clicks, 19,279 of
+  40,550 impressions). Totals therefore come from `gsc_daily_totals` (D130).
 - **Search Console delivers some queries twice in different Unicode forms** (see section 3).
 
 **Across sources**

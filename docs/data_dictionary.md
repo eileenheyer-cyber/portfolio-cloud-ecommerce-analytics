@@ -50,6 +50,7 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | ga4_google_ads_daily | `ga4/google_ads_daily_<date>.json` | one day per Google Ads campaign | report_date, campaign_id | 15 | Imported from Google Ads into GA4 (link); cost with 6 decimals; campaign ID as text |
 | **Search Console** (API, Function App) | | | | | |
 | gsc_search_performance | `gsc/search_performance_<date>.json` | one day per query, page, country, device, search type | none | 23,226 | Some queries come twice in different Unicode forms → no key possible, staging merges them. Full URLs, staging turns them into paths. A few days delay |
+| gsc_daily_totals | `gsc/daily_totals_<date>.json` | one day per search type | report_date, search_type | 1,532 | Site totals with **all** searches. `gsc_search_performance` leaves out rare queries (only 516 of 1,342 web clicks, as of 2026-12-17), so use it for queries and pages, never for totals |
 | **DHL** (invoice PDFs, by hand) | | | | | |
 | dhl_parcels | PDFs on the Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (always the same file, monthly) | one parcel, monthly flat fee or late charge | none | 41 | Already cleaned by the script; no personal data; `is_parcel` 0 = flat fee or late charge |
 
@@ -236,6 +237,8 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | order_date_key | INT | Order date (refers to `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Customer (refers to `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = product was deleted, the line still counts towards revenue | 987666 | BR-PRD-04 |
+| channel_key | INT | Channel of the order (refers to `dim_channel`), same value as in `fact_orders` | 3 | BR-MKT-07 |
+| campaign_key | BIGINT | Google Ads campaign of the order (refers to `dim_campaign`), same value as in `fact_orders`; -1 = no campaign | 24548357986 | BR-MKT-04 |
 | is_sale | BIT | as in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | as in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Number of pieces | 1 | – |
@@ -340,6 +343,27 @@ orders via *Cross-network* without a campaign ID are missing.
 
 ---
 
+## mart.fact_search_daily
+
+One row = one day per Google search type: clicks and impressions in the unpaid Google results (Search Console). Source:
+`staging.gsc_daily_totals`. Days without impressions have no row. No link to `dim_channel`: the numbers are searches,
+not sessions or orders.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| date_key | INT | Day (refers to `dim_date`) | 20261206 | – |
+| search_type | NVARCHAR(20) | Google search type: `web`, `image` (also `video`, `news` if they ever have impressions) | web | – |
+| clicks | INT | Clicks from Google search to the shop | 4 | – |
+| impressions | INT | How often the shop appeared in the results | 120 | – |
+| avg_position | FLOAT | Average position of this day, 1 = top; never sum or average it | 10.2 | – |
+| weighted_position | FLOAT | avg_position × impressions, only for calculating the average over several days | 1224.0 | – |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
+
+**Average position of a period** = sum of `weighted_position` ÷ sum of `impressions`. **Search CTR** = sum of `clicks` ÷
+sum of `impressions`. Filter on one `search_type`: web is at about position 10, image at about 43, so a mix says nothing.
+
+---
+
 ## mart.fact_shipping_monthly
 
 One row = one month: DHL cost compared with the shipping paid by customers. Sources: `staging.dhl_parcels` (DHL
@@ -372,6 +396,8 @@ The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, becaus
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
+| fact_order_items.channel_key | dim_channel.channel_key |
+| fact_order_items.campaign_key | dim_campaign.campaign_key |
 | fact_refunds.refund_date_key | dim_date.date_key (active) |
 | fact_refunds.order_date_key | dim_date.date_key (inactive, for the order view) |
 | fact_refunds.customer_key | dim_customer.customer_key |
@@ -381,6 +407,7 @@ The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, becaus
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
+| fact_search_daily.date_key | dim_date.date_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
 
 ---
@@ -394,7 +421,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (81 per night: 54 raw, 27 mart).
+One row = one check in one run (88 per night: 57 raw, 31 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -441,6 +468,7 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | order_balance | mart | Per order: net revenue + shipping + VAT = amount paid | warning | ≤ 0.05 EUR (VAT is rounded per line) |
 | sessions | mart | Total GA4 sessions: staging = mart | error | 0 difference |
 | ad_cost | mart | Total ad cost: staging = mart | error | ≤ 0.01 EUR |
+| search_totals | mart | Search Console clicks and impressions: staging = mart | error | 0 difference |
 | paid_order_without_campaign | mart | Paid Search orders without a known campaign (missing from ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Orders with a payment method code that has no readable name (new payment plugin) | warning | 0 |
@@ -451,5 +479,5 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
-Not checked because primary keys already prevent it: duplicate or empty keys in 15 of 17 raw tables and in all mart
+Not checked because primary keys already prevent it: duplicate or empty keys in 16 of 18 raw tables and in all mart
 tables.

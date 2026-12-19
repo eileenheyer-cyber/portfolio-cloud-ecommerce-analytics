@@ -310,7 +310,7 @@ BEGIN
     TRUNCATE TABLE mart.fact_order_items;
 
     INSERT INTO mart.fact_order_items
-        (item_id, order_id, order_date_key, customer_key, product_key,
+        (item_id, order_id, order_date_key, customer_key, product_key, channel_key, campaign_key,
          is_sale, is_shipped, quantity, discount_net, net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
     SELECT
         i.item_id,
@@ -318,6 +318,8 @@ BEGIN
         o.order_date_key,
         o.customer_key,
         COALESCE(i.product_id, -1),
+        o.channel_key,
+        COALESCE(dc.campaign_key, -1),                          -- campaign not in the ad data → -1, as in fact_orders
         o.is_sale,
         o.is_shipped,
         i.quantity,
@@ -335,6 +337,8 @@ BEGIN
         ON sv.variation_id = i.variation_id
     LEFT JOIN staging.woocommerce_products AS sp
         ON sp.product_id = i.product_id
+    LEFT JOIN mart.dim_campaign AS dc
+        ON dc.campaign_key = o.campaign_key
     CROSS APPLY (SELECT CASE WHEN o.is_vat_corrected = 1 THEN 1.19 ELSE 1 END AS factor) AS v
     CROSS APPLY (SELECT ROUND(COALESCE(i.subtotal, 0) / v.factor, 2) AS before_discount,
                         ROUND(COALESCE(i.total, 0) / v.factor, 2)    AS net) AS a
@@ -537,6 +541,26 @@ BEGIN
 
 
     -- ========================================================
+    -- FACT_SEARCH_DAILY: Search Console site totals per day and
+    -- search type; days without impressions have no row
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_search_daily;
+
+    INSERT INTO mart.fact_search_daily
+        (date_key, search_type, clicks, impressions, avg_position, weighted_position)
+    SELECT
+        CAST(CONVERT(CHAR(8), report_date, 112) AS INT),
+        search_type,
+        clicks,
+        impressions,
+        position,
+        position * impressions
+    FROM staging.gsc_daily_totals
+    WHERE impressions > 0;
+
+
+    -- ========================================================
     -- FACT_SHIPPING_MONTHLY: DHL cost by drop-off month vs.
     -- shipping paid by customers by order month (BR-CST-08/09/10)
     -- ========================================================
@@ -597,6 +621,7 @@ UNION ALL SELECT 'fact_order_items', COUNT(*) FROM mart.fact_order_items
 UNION ALL SELECT 'fact_refunds', COUNT(*) FROM mart.fact_refunds
 UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
 UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily
+UNION ALL SELECT 'fact_search_daily', COUNT(*) FROM mart.fact_search_daily
 UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly;
 
 -- Check: net revenue of sales, refunds deducted (BR-ORD-02, BR-ORD-05)

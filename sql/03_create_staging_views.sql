@@ -590,6 +590,31 @@ GROUP BY
 GO
 
 
+-- ============================================================
+-- STAGING.GSC_DAILY_TOTALS
+-- One row represents one day per search type (site totals,
+-- rare search queries included)
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.gsc_daily_totals AS
+SELECT
+
+    -- Day of the searches (text YYYY-MM-DD → DATE, style 23)
+    CONVERT(date, report_date, 23) AS report_date,
+    search_type,
+
+    -- Search metrics
+    clicks,
+    impressions,
+    ctr,
+
+    -- A day without impressions has no position (API sends 0)
+    CASE WHEN impressions > 0 THEN position END AS position
+
+FROM raw.gsc_daily_totals;
+GO
+
+
 -- ############################################################
 -- DHL
 -- ############################################################

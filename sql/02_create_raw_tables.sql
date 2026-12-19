@@ -667,6 +667,40 @@ BEGIN
 END;
 
 
+-- ============================================================
+-- RAW.GSC_DAILY_TOTALS
+-- One row represents one day per search type: Google's own totals
+-- for the whole site. raw.gsc_search_performance cannot give them,
+-- because Google leaves out rare search queries there (D130)
+-- ============================================================
+
+IF OBJECT_ID('raw.gsc_daily_totals', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.gsc_daily_totals (
+
+        -- Day of the searches (text as delivered, e.g. 2026-03-15, converted in staging)
+        report_date NVARCHAR(10) NOT NULL,
+
+        -- Google search type, e.g. web, image, video
+        search_type NVARCHAR(20) NOT NULL,
+
+        -- Search metrics, as delivered by the API
+        clicks INT,
+        impressions INT,
+        ctr FLOAT,                             -- clicks / impressions
+        position FLOAT,                        -- average position, 1 = top
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_gsc_daily_totals PRIMARY KEY (report_date, search_type)
+
+    );
+
+END;
+
+
 -- ############################################################
 -- DHL
 -- ############################################################

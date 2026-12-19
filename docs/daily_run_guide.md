@@ -25,7 +25,7 @@ How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Fac
               └─ pl_daily_load(load_date)                                  ≈ 6 min
                    ├─ pl_copy_woocommerce_to_raw   7 tables
                    ├─ pl_copy_ga4_to_raw           6 tables   (only if WooCommerce succeeded)
-                   ├─ pl_copy_gsc_to_raw           1 table    (only if GA4 succeeded)
+                   ├─ pl_copy_gsc_to_raw           2 tables   (only if GA4 succeeded)
                    ├─ pl_copy_dhl_to_raw           1 table    (only if GSC succeeded)
                    │     └─► 15 raw tables in Azure SQL (ecommerce-analytics-db)
                    ├─ check_raw    dq.usp_run_checks 'raw'     (stops the run on an error)
@@ -92,7 +92,7 @@ The timer uses six fields (with seconds), in UTC:
    |---|---|
    | WooCommerce | `woocommerce/categories`, `woocommerce/products`, `woocommerce/variations`, `woocommerce/orders` |
    | GA4 | `ga4/daily_traffic`, `ga4/daily_events`, `ga4/landing_pages`, `ga4/page_events`, `ga4/audience`, `ga4/google_ads_daily` |
-   | Search Console | `gsc/search_performance` |
+   | Search Console | `gsc/search_performance`, `gsc/daily_totals` |
 
 3. **Start `pl_daily_load`** with the same `load_date` (`data_factory.py`) and log the run ID:
    `Data Factory started: pl_daily_load, run_id = …`. The function does not wait for the load; it ends here.
@@ -113,7 +113,7 @@ The timer uses six fields (with seconds), in UTC:
 |---|---|
 | `pl_copy_woocommerce_to_raw` | `woocommerce_categories`, `woocommerce_products`, `woocommerce_product_categories`, `woocommerce_variations`, `woocommerce_orders`, `woocommerce_order_items`, `woocommerce_order_meta` |
 | `pl_copy_ga4_to_raw` | `ga4_daily_traffic`, `ga4_daily_events`, `ga4_landing_pages`, `ga4_page_events`, `ga4_audience`, `ga4_google_ads_daily` |
-| `pl_copy_gsc_to_raw` | `gsc_search_performance` |
+| `pl_copy_gsc_to_raw` | `gsc_search_performance`, `gsc_daily_totals` |
 | `pl_copy_dhl_to_raw` | `dhl_parcels` (from `raw/dhl/dhl_parcels.csv`, always the same file, no `load_date`) |
 
 **Typical durations (2026-12-11, before DHL):** WooCommerce 3 min, GA4 1 min 45 s, GSC 20 s, checks and mart about

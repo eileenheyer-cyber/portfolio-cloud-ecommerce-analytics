@@ -52,6 +52,7 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | ga4_google_ads_daily | `ga4/google_ads_daily_<Datum>.json` | ein Tag pro Google-Ads-Kampagne | report_date, campaign_id | 15 | Aus Google Ads in GA4 importiert (Verknüpfung); Kosten mit 6 Nachkommastellen; Kampagnen-ID als Text |
 | **Search Console** (API, Function App) | | | | | |
 | gsc_search_performance | `gsc/search_performance_<Datum>.json` | ein Tag pro Suchanfrage, Seite, Land, Gerät, Suchtyp | keiner | 23.226 | Manche Suchanfragen kommen doppelt in verschiedenen Unicode-Formen → kein Schlüssel möglich, Staging führt sie zusammen. Volle URLs, Staging macht Pfade daraus. Einige Tage Verzögerung |
+| gsc_daily_totals | `gsc/daily_totals_<Datum>.json` | ein Tag pro Suchtyp | report_date, search_type | 1.532 | Summen der ganzen Website mit **allen** Suchen. In `gsc_search_performance` fehlen seltene Suchanfragen (nur 516 von 1.342 Web-Klicks, Stand 2026-12-17), deshalb nur für Suchanfragen und Seiten nutzen, nie für Summen |
 | **DHL** (Rechnungs-PDFs, von Hand) | | | | | |
 | dhl_parcels | PDFs auf dem Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (immer dieselbe Datei, monatlich) | ein Paket, eine Monatspauschale oder eine Nachbelastung | keiner | 41 | Vom Skript schon bereinigt; keine personenbezogenen Daten; `is_parcel` 0 = Pauschale oder Nachbelastung |
 
@@ -242,6 +243,8 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = Produkt wurde gelöscht, die Position zählt trotzdem zum Umsatz | 987666 | BR-PRD-04 |
+| channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`), gleicher Wert wie in `fact_orders` | 3 | BR-MKT-07 |
+| campaign_key | BIGINT | Google-Ads-Kampagne der Bestellung (Verweis auf `dim_campaign`), gleicher Wert wie in `fact_orders`; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
 | is_sale | BIT | wie in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | wie in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Anzahl Stück | 1 | – |
@@ -347,6 +350,28 @@ Bestellungen über *Cross-network* ohne Kampagnen-ID fehlen.
 
 ---
 
+## mart.fact_search_daily
+
+Eine Zeile = ein Tag pro Google-Suchtyp: Klicks und Impressionen in den unbezahlten Google-Ergebnissen (Search Console).
+Quelle: `staging.gsc_daily_totals`. Tage ohne Impressionen haben keine Zeile. Keine Verbindung zu `dim_channel`: Die
+Zahlen sind Suchen, keine Besuche oder Bestellungen.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| date_key | INT | Tag (Verweis auf `dim_date`) | 20261206 | – |
+| search_type | NVARCHAR(20) | Google-Suchtyp: `web`, `image` (auch `video`, `news`, falls es dort Impressionen gibt) | web | – |
+| clicks | INT | Klicks aus der Google-Suche in den Shop | 4 | – |
+| impressions | INT | Wie oft der Shop in den Ergebnissen erschien | 120 | – |
+| avg_position | FLOAT | Durchschnittliche Position dieses Tages, 1 = ganz oben; nie summieren oder mitteln | 10.2 | – |
+| weighted_position | FLOAT | avg_position × impressions, nur zum Berechnen des Durchschnitts über mehrere Tage | 1224.0 | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+**Durchschnittliche Position eines Zeitraums** = Summe `weighted_position` ÷ Summe `impressions`. **Such-CTR** = Summe
+`clicks` ÷ Summe `impressions`. Immer auf einen `search_type` filtern: Web liegt etwa auf Position 10, Bilder etwa auf 43,
+eine Mischung sagt nichts aus.
+
+---
+
 ## mart.fact_shipping_monthly
 
 Eine Zeile = ein Monat: DHL-Kosten gegenüber dem Versand, den die Kunden bezahlt haben. Quellen: `staging.dhl_parcels`
@@ -379,6 +404,8 @@ Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweiche
 | fact_order_items.order_date_key | dim_date.date_key |
 | fact_order_items.customer_key | dim_customer.customer_key |
 | fact_order_items.product_key | dim_product.product_key |
+| fact_order_items.channel_key | dim_channel.channel_key |
+| fact_order_items.campaign_key | dim_campaign.campaign_key |
 | fact_refunds.refund_date_key | dim_date.date_key (aktiv) |
 | fact_refunds.order_date_key | dim_date.date_key (inaktiv, für die Bestellsicht) |
 | fact_refunds.customer_key | dim_customer.customer_key |
@@ -388,6 +415,7 @@ Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweiche
 | fact_web_daily.channel_key | dim_channel.channel_key |
 | fact_ad_spend_daily.date_key | dim_date.date_key |
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
+| fact_search_daily.date_key | dim_date.date_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
 
 ---
@@ -401,7 +429,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (81 pro Nacht: 54 raw, 27 mart).
+Eine Zeile = eine Prüfung in einem Lauf (88 pro Nacht: 57 raw, 31 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -448,6 +476,7 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | order_balance | mart | Pro Bestellung: Nettoumsatz + Versand + MwSt. = gezahlter Betrag | warning | ≤ 0,05 EUR (MwSt. wird pro Position gerundet) |
 | sessions | mart | GA4-Besuche gesamt: Staging = Mart | error | 0 Abweichung |
 | ad_cost | mart | Werbekosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
+| search_totals | mart | Search-Console-Klicks und -Impressionen: Staging = Mart | error | 0 Abweichung |
 | paid_order_without_campaign | mart | Paid-Search-Bestellungen ohne bekannte Kampagne (fehlen im ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Bestellungen mit einem Zahlungsart-Kürzel ohne lesbaren Namen (neues Zahlungs-Plugin) | warning | 0 |
@@ -458,5 +487,5 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: mehr bis zur letzten abgerechneten Einlieferung versendete Bestellungen als Pakete (Bestellung fehlt auf der Rechnung?); ein nur teilweise abgerechneter Monat gibt keinen Fehlalarm; ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
-Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 15 von 17 Raw-Tabellen
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 16 von 18 Raw-Tabellen
 und in allen Mart-Tabellen.

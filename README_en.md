@@ -150,6 +150,7 @@ Star schema in Azure SQL, stage 1 (sales, channels, web traffic, ad cost):
 | `fact_order_items` | one order line | line item ID |
 | `fact_web_daily` | one day per channel (GA4 sessions) | day + channel |
 | `fact_ad_spend_daily` | one day per campaign (cost, clicks, impressions) | day + campaign |
+| `fact_search_daily` | one day per Google search type (Search Console: clicks, impressions, position) | day + search type |
 
 Orders and sessions share `dim_date` and `dim_channel`: both are summed per day and channel first, then compared. A
 direct join would repeat every order once per session row and multiply revenue.

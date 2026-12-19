@@ -26,6 +26,23 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-19 – Channel and campaign on order lines; Search Console in the mart
+
+**Done**
+- **`fact_order_items`: `channel_key` and `campaign_key` added** (D129); product sales per channel and campaign.
+- **Search Console for the mart** (D130): second report `gsc_daily_totals`, new `fact_search_daily` (day × search
+  type: clicks, impressions, position). 7 new checks. Live since 2026-12-19: one full run
+  (`pl_daily_load` 5 min 55 s), 88 checks, only the known warning `missing_payment_fee`.
+
+**Problems & solutions**
+- `gsc_search_performance` holds only 38 % of the real web clicks, because Google hides rare queries → site totals
+  extracted separately.
+
+**Open / next steps**
+- [ ] Merge to `main`: `pl_copy_gsc_to_raw` was published through the API, so Data Factory Studio still has the old
+      version in Git; publishing from there first would undo the change
+- [ ] Power BI: refresh, 3 new relationships
+
 ## 2026-12-18 – Night run checked; parcels check for months invoiced in part
 
 **Done**

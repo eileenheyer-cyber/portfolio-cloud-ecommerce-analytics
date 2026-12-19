@@ -1,8 +1,11 @@
 # ============================================================
 # GOOGLE SEARCH CONSOLE INGESTION
-# Extract search performance from the Search Console API,
-# and save it as JSON to the Data Lake (raw/gsc/search_performance).
-# Data Factory (pl_copy_gsc_to_raw) loads it into raw.gsc_search_performance.
+# Extract two reports from the Search Console API and save them
+# as JSON to the Data Lake:
+#   raw/gsc/search_performance: per query, page, country and device
+#   raw/gsc/daily_totals:       site totals per day (rare queries included)
+# Data Factory (pl_copy_gsc_to_raw) loads them into raw.gsc_search_performance
+# and raw.gsc_daily_totals.
 # ============================================================
 
 import logging
@@ -32,8 +35,8 @@ DAYS_BACK = 486
 TIMEOUT = 120
 
 
-def get_rows(session, search_type, start_date, end_date):
-    # Read all rows of one search type.
+def get_rows(session, search_type, start_date, end_date, dimensions):
+    # Read all rows of one search type, grouped by the given dimensions.
     # The API returns at most 25,000 rows per request, so read page by page.
     rows = []
     start_row = 0
@@ -42,7 +45,7 @@ def get_rows(session, search_type, start_date, end_date):
         response = session.post(API_URL, json={
             "startDate": start_date.isoformat(),
             "endDate": end_date.isoformat(),
-            "dimensions": ["date", "query", "page", "country", "device"],
+            "dimensions": dimensions,
             "type": search_type,
             "rowLimit": 25000,
             "startRow": start_row
@@ -74,9 +77,11 @@ def main(load_date):
     start_date = end_date - timedelta(days=DAYS_BACK)
 
     search_records = []
+    total_records = []
 
     for search_type in SEARCH_TYPES:
-        rows = get_rows(session, search_type, start_date, end_date)
+        rows = get_rows(session, search_type, start_date, end_date,
+                        ["date", "query", "page", "country", "device"])
         logging.info(f"Search type {search_type}: {len(rows)} rows extracted")
 
         for row in rows:
@@ -98,9 +103,22 @@ def main(load_date):
                 "position": float(row["position"])
             })
 
-    logging.info(f"Number of rows: {len(search_records)}")
+        # Site totals per day: Google leaves out rare queries in the rows above,
+        # so their sum is far below the real clicks and impressions
+        for row in get_rows(session, search_type, start_date, end_date, ["date"]):
+            total_records.append({
+                "report_date": row["keys"][0],
+                "search_type": search_type,
+                "clicks": int(row["clicks"]),
+                "impressions": int(row["impressions"]),
+                "ctr": float(row["ctr"]),
+                "position": float(row["position"])
+            })
 
-    return save_json(search_records, "gsc/search_performance", "search_performance", load_date)
+    logging.info(f"Number of rows: {len(search_records)}, daily totals: {len(total_records)}")
+
+    save_json(search_records, "gsc/search_performance", "search_performance", load_date)
+    save_json(total_records, "gsc/daily_totals", "daily_totals", load_date)
 
 
 # Only when the script is started by hand (not by the Function App)
