@@ -152,6 +152,7 @@ Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten)
 | `fact_web_daily` | ein Tag pro Kanal (GA4-Besuche) | Tag + Kanal |
 | `fact_ad_spend_daily` | ein Tag pro Kampagne (Kosten, Klicks, Impressionen) | Tag + Kampagne |
 | `fact_search_daily` | ein Tag pro Google-Suchtyp (Search Console: Klicks, Impressionen, Position) | Tag + Suchtyp |
+| `fact_operating_costs` | ein Kostenbeleg pro Monat (Software, Verpackung, Ausstattung, Sonstiges) | Beleg + Monat |
 
 Bestellungen und Besuche teilen sich `dim_date` und `dim_channel`: Beide werden erst pro Tag und Kanal summiert und
 dann verglichen. Ein direkter Join würde jede Bestellung pro Besuchszeile wiederholen und den Umsatz vervielfachen.
@@ -211,6 +212,7 @@ Die wichtigsten; alle Entscheidungen mit Status: [docs/decisions.md](docs/decisi
 | Wie viele Zeilen wurden geladen? | Function-Log (Anzahl pro Quelle), Data Factory (Zeilen pro Kopierschritt), `dq.row_count_history` |
 | Sind die Daten vollständig und stimmig? | `dq.check_results` – Ergebnis jeder Prüfung mit Data-Factory-Lauf-ID |
 | Wie lade ich einen Tag erneut? | [daily_run_guide.md](docs/daily_run_guide.md) – manueller Start mit `load_date` |
+| Wie kommen Rechnungen (DHL, Betriebskosten) in den Mart? | [invoice_costs_guide.md](docs/invoice_costs_guide.md) – vom PDF bis Power BI |
 | Wer merkt einen Fehlschlag? | E-Mail-Alarm (Azure Monitor, stündlich), sobald ein Lauf von `pl_daily_load` fehlschlägt – auch durch eine Prüfung mit `error` |
 
 ## Bekannte Grenzen

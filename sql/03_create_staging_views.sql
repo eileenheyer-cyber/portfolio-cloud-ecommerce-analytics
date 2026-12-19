@@ -648,3 +648,34 @@ SELECT
 
 FROM raw.dhl_parcels;
 GO
+
+
+-- ############################################################
+-- OPERATING COSTS
+-- ############################################################
+
+
+-- ============================================================
+-- STAGING.OPERATING_COSTS
+-- One row represents one cost invoice or one cost without invoice
+-- (already cleaned by scripts/operating_costs.py on the Mac)
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.operating_costs AS
+SELECT
+
+    document_id,
+    invoice_date,
+    TRIM(supplier) AS supplier,
+    NULLIF(TRIM(invoice_number), '') AS invoice_number,
+    LOWER(TRIM(category)) AS category,
+
+    -- Cost in EUR
+    net_amount,
+    vat_amount,
+
+    -- Months the cost is spread over
+    spread_months
+
+FROM raw.operating_costs;
+GO
