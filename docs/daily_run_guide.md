@@ -7,6 +7,8 @@ something fails, and how to start, watch and check a run by hand.
 pipeline also runs the data quality checks and loads the mart; since 2026-12-11 it loads the DHL costs. Night run of
 2026-12-11: `pl_daily_load` 5 min 41 s, 63 checks, no errors.
 
+From PDF invoice to mart (DHL, operating costs): [invoice_costs_guide.md](invoice_costs_guide.md).
+
 How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Factory), [function_app_guide.md](function_app_guide.md)
 (Function App), [terraform_guide.md](terraform_guide.md) (Key Vault, roles).
 
@@ -27,6 +29,7 @@ How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Fac
                    ├─ pl_copy_ga4_to_raw           6 tables   (only if WooCommerce succeeded)
                    ├─ pl_copy_gsc_to_raw           2 tables   (only if GA4 succeeded)
                    ├─ pl_copy_dhl_to_raw           1 table    (only if GSC succeeded)
+                   ├─ pl_copy_costs_to_raw         1 table    (only if DHL succeeded)
                    │     └─► 15 raw tables in Azure SQL (ecommerce-analytics-db)
                    ├─ check_raw    dq.usp_run_checks 'raw'     (stops the run on an error)
                    ├─ load_mart    mart.usp_load_mart          (full refresh, one transaction)
@@ -52,6 +55,7 @@ starts Data Factory. Data Factory has no trigger of its own.
 | `pl_copy_ga4_to_raw` | `pl_daily_load` | After WooCommerce succeeded | Same |
 | `pl_copy_gsc_to_raw` | `pl_daily_load` | After GA4 succeeded | Same |
 | `pl_copy_dhl_to_raw` | `pl_daily_load` | After GSC succeeded | Same |
+| `pl_copy_costs_to_raw` | `pl_daily_load` | After DHL succeeded | Same |
 | `check_raw`, `load_mart`, `check_mart` | `pl_daily_load` (stored procedure activities) | One after another, each only if the step before succeeded | Same |
 
 **Why "Manueller Trigger":** Data Factory only knows its own triggers (schedule, tumbling window, event). Every run
@@ -115,6 +119,7 @@ The timer uses six fields (with seconds), in UTC:
 | `pl_copy_ga4_to_raw` | `ga4_daily_traffic`, `ga4_daily_events`, `ga4_landing_pages`, `ga4_page_events`, `ga4_audience`, `ga4_google_ads_daily` |
 | `pl_copy_gsc_to_raw` | `gsc_search_performance`, `gsc_daily_totals` |
 | `pl_copy_dhl_to_raw` | `dhl_parcels` (from `raw/dhl/dhl_parcels.csv`, always the same file, no `load_date`) |
+| `pl_copy_costs_to_raw` | `operating_costs` (from `raw/costs/operating_costs.csv`, always the same file, no `load_date`) |
 
 **Typical durations (2026-12-11, before DHL):** WooCommerce 3 min, GA4 1 min 45 s, GSC 20 s, checks and mart about
 40 s; `pl_daily_load` 5 min 41 s.
@@ -229,6 +234,25 @@ CSV without personal data goes to the lake. The night run loads whatever CSV is 
 and the lake keeps the previous CSV: a new invoice layout the parser does not know yet.
 
 **If you forget it:** the month shows no DHL cost (`dhl_cost_net` empty) until the CSV is uploaded; nothing breaks.
+
+---
+
+## Part 7: After filing new cost invoices – operating costs
+
+1. Check the invoice in the accounting agent (`Prüfen.command`). Only checked invoices are loaded.
+2. Costs without an invoice (e.g. bank fees): add a line to `data/costs/manual_costs.csv`.
+   `category`: `software`, `packaging`, `equipment` or `other`.
+3. Yearly subscription from a new supplier: add the supplier to `data/costs/cost_rules.csv` with `spread_months` 12.
+   The same file can give a supplier another category.
+4. On the Mac, in the project folder:
+
+   ```bash
+   scripts/.venv/bin/python scripts/operating_costs.py
+   ```
+
+   It prints the number of costs, the total, and every invoice it did **not** load with the reason. With `--no-upload`
+   it only writes the local CSV.
+5. The next night run loads it into `raw.operating_costs` and `mart.fact_operating_costs`.
 
 ---
 

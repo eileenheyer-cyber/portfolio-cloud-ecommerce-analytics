@@ -132,6 +132,9 @@ BEGIN
         UNION ALL SELECT 'raw.gsc_daily_totals',               COUNT(*), MAX(loaded_at) FROM raw.gsc_daily_totals
         UNION ALL SELECT 'raw.dhl_parcels',                    COUNT(*), MAX(loaded_at) FROM raw.dhl_parcels;
 
+        -- raw.operating_costs is left out on purpose: it holds only checked invoices and may be
+        -- empty or shrink; that must not stop the mart (warning no_operating_costs instead)
+
         -- Empty table (e.g. a copy step failed after emptying it)
         INSERT INTO #results
         SELECT 'empty_table', object_name, 'error',
@@ -284,6 +287,28 @@ BEGIN
                CONCAT('clicks: staging ', s.c, ', mart ', m.c, '; impressions: staging ', s.i, ', mart ', m.i)
         FROM (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM staging.gsc_daily_totals) AS s
         CROSS JOIN (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM mart.fact_search_daily) AS m;
+
+        -- Reconciliation: operating costs, staging = mart (a month outside dim_date would drop out)
+        INSERT INTO #results
+        SELECT 'operating_costs', 'mart.fact_operating_costs', 'error',
+               CASE WHEN ABS(s.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - s.v, @tolerance,
+               CONCAT('staging ', s.v, ' EUR, mart ', m.v, ' EUR')
+        FROM (SELECT COALESCE(SUM(net_amount), 0) AS v FROM staging.operating_costs) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(net_cost), 0) AS v FROM mart.fact_operating_costs) AS m;
+
+        -- No operating costs at all: the profit would look too high
+        INSERT INTO #results
+        SELECT 'no_operating_costs', 'mart.fact_operating_costs', 'warning',
+               CASE WHEN COUNT(*) = 0 THEN 1 ELSE 0 END, COUNT(*), 1,
+               'cost rows (0 = no checked invoices uploaded by scripts/operating_costs.py)'
+        FROM mart.fact_operating_costs;
+
+        -- Cost categories missing in dim_cost_category
+        INSERT INTO #results
+        SELECT 'unmapped_cost_category', 'mart.fact_operating_costs', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'cost rows without a known category'
+        FROM mart.fact_operating_costs
+        WHERE cost_category_key = -1;
 
         -- Paid orders without a known campaign (ROAS would miss them, BR-MKT-04)
         INSERT INTO #results

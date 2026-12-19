@@ -19,6 +19,7 @@
 
 DROP TABLE IF EXISTS mart.fact_refund_items;   -- replaced by fact_refunds (2026-12-17)
 DROP TABLE IF EXISTS mart.fact_refunds;
+DROP TABLE IF EXISTS mart.fact_operating_costs;
 DROP TABLE IF EXISTS mart.fact_shipping_monthly;
 DROP TABLE IF EXISTS mart.fact_search_daily;
 DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
@@ -30,6 +31,7 @@ DROP TABLE IF EXISTS mart.dim_product;
 DROP TABLE IF EXISTS mart.dim_category;
 DROP TABLE IF EXISTS mart.dim_campaign;
 DROP TABLE IF EXISTS mart.dim_channel;
+DROP TABLE IF EXISTS mart.dim_cost_category;
 DROP TABLE IF EXISTS mart.dim_date;
 
 
@@ -455,3 +457,55 @@ SELECT name
 FROM sys.tables
 WHERE schema_id = SCHEMA_ID('mart')
 ORDER BY name;
+
+
+-- ============================================================
+-- MART.DIM_COST_CATEGORY
+-- One row represents one category of operating costs
+-- ============================================================
+
+IF OBJECT_ID('mart.dim_cost_category', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.dim_cost_category (
+
+        cost_category_key INT PRIMARY KEY,     -- fixed numbers, -1 = unknown
+        cost_category NVARCHAR(50) NOT NULL,   -- German label for reports
+        source_category NVARCHAR(20) NOT NULL, -- name in staging
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_OPERATING_COSTS
+-- One row represents one cost document per month it covers:
+-- a yearly subscription has 12 rows, everything else one (D131).
+-- Not in here: goods (COGS), DHL, ads, payment fees
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_operating_costs', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_operating_costs (
+
+        document_id NVARCHAR(20) NOT NULL,     -- document in the accounting register; MANUAL-… = no invoice
+        month_key INT NOT NULL,                -- first day of the month the cost counts for (refers to dim_date)
+        cost_category_key INT NOT NULL,
+
+        supplier NVARCHAR(100) NOT NULL,
+        invoice_date_key INT NOT NULL,
+        spread_months INT NOT NULL,            -- 12 = yearly subscription, 1 = month of the invoice
+
+        net_cost DECIMAL(10,2) NOT NULL,       -- EUR, share of this month
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_operating_costs PRIMARY KEY (document_id, month_key)
+
+    );
+
+END;

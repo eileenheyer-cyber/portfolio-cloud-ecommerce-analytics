@@ -151,6 +151,7 @@ Star schema in Azure SQL, stage 1 (sales, channels, web traffic, ad cost):
 | `fact_web_daily` | one day per channel (GA4 sessions) | day + channel |
 | `fact_ad_spend_daily` | one day per campaign (cost, clicks, impressions) | day + campaign |
 | `fact_search_daily` | one day per Google search type (Search Console: clicks, impressions, position) | day + search type |
+| `fact_operating_costs` | one cost document per month (software, packaging, equipment, other) | document + month |
 
 Orders and sessions share `dim_date` and `dim_channel`: both are summed per day and channel first, then compared. A
 direct join would repeat every order once per session row and multiply revenue.
@@ -209,6 +210,7 @@ The main ones; all decisions with their status: [docs/decisions.md](docs/decisio
 | How many rows were loaded? | function log (count per source), Data Factory (rows per copy step), `dq.row_count_history` |
 | Is the data complete and consistent? | `dq.check_results` – result of every check with the Data Factory run ID |
 | How do I reload a day? | [daily_run_guide.md](docs/daily_run_guide.md) – manual start with `load_date` |
+| How do invoices (DHL, operating costs) get into the mart? | [invoice_costs_guide.md](docs/invoice_costs_guide.md) – from PDF to Power BI |
 | Who notices a failure? | e-mail alert (Azure Monitor, hourly) as soon as a `pl_daily_load` run fails – including a failed `error` check |
 
 ## Known limitations

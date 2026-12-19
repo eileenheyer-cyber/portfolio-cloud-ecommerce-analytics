@@ -53,6 +53,8 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | gsc_daily_totals | `gsc/daily_totals_<date>.json` | one day per search type | report_date, search_type | 1,532 | Site totals with **all** searches. `gsc_search_performance` leaves out rare queries (only 516 of 1,342 web clicks, as of 2026-12-17), so use it for queries and pages, never for totals |
 | **DHL** (invoice PDFs, by hand) | | | | | |
 | dhl_parcels | PDFs on the Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (always the same file, monthly) | one parcel, monthly flat fee or late charge | none | 41 | Already cleaned by the script; no personal data; `is_parcel` 0 = flat fee or late charge |
+| **Operating costs** (accounting register, by hand) | | | | | |
+| operating_costs | Register on the Mac → `scripts/operating_costs.py` → `costs/operating_costs.csv` (always the same file) | one checked cost invoice or one cost without invoice | document_id | – | Software, packaging, equipment, other. Without goods, DHL, ads and payment fees (already in the mart). May be empty |
 
 ---
 
@@ -385,6 +387,41 @@ The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, becaus
 
 ---
 
+## mart.dim_cost_category
+
+One row = one category of operating costs.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| cost_category_key | INT | Fixed number; -1 = unknown | 1 | – |
+| cost_category | NVARCHAR(50) | Label for reports: Software, Verpackung, Ausstattung, Sonstiges | Software | – |
+| source_category | NVARCHAR(20) | Name in staging | software | – |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+---
+
+## mart.fact_operating_costs
+
+One row = one cost document per month it covers. A yearly subscription has 12 rows, everything else one row in the
+invoice month (packaging: month of purchase). Source: `staging.operating_costs`. Months in the future can have rows
+(rest of a subscription).
+
+**Not in here, because the mart already has them:** goods (`cogs_net`), DHL (`fact_shipping_monthly`), ads
+(`fact_ad_spend_daily`), payment fees (`fact_orders.payment_fee`).
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| document_id | NVARCHAR(20) | Document in the accounting register; `MANUAL-…` = cost without invoice | LU-2025-000001 | – |
+| month_key | INT | First day of the month the cost counts for (refers to `dim_date`) | 20251201 | BR-CST-18 |
+| cost_category_key | INT | Category (refers to `dim_cost_category`) | 1 | – |
+| supplier | NVARCHAR(100) | Supplier | – | – |
+| invoice_date_key | INT | Invoice date (no relationship, for reference) | 20251202 | – |
+| spread_months | INT | Number of months the cost is spread over | 12 | BR-CST-18 |
+| net_cost | DECIMAL(10,2) | Share of this month in EUR, net; the last month takes the rounding difference | 10.00 | BR-CST-18 |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+---
+
 ## Relationships (for Power BI)
 
 | From (many) | To (one) |
@@ -409,6 +446,8 @@ The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, becaus
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 | fact_search_daily.date_key | dim_date.date_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
+| fact_operating_costs.month_key | dim_date.date_key |
+| fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
 
 ---
 
@@ -421,7 +460,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (88 per night: 57 raw, 31 mart).
+One row = one check in one run (91 per night: 57 raw, 34 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -469,6 +508,9 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | sessions | mart | Total GA4 sessions: staging = mart | error | 0 difference |
 | ad_cost | mart | Total ad cost: staging = mart | error | ≤ 0.01 EUR |
 | search_totals | mart | Search Console clicks and impressions: staging = mart | error | 0 difference |
+| operating_costs | mart | Total operating costs: staging = mart | error | ≤ 0.01 EUR |
+| no_operating_costs | mart | No cost rows at all (profit would look too high) | warning | ≥ 1 row |
+| unmapped_cost_category | mart | Cost rows without a known category | warning | 0 |
 | paid_order_without_campaign | mart | Paid Search orders without a known campaign (missing from ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Orders with a payment method code that has no readable name (new payment plugin) | warning | 0 |
@@ -479,5 +521,5 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
-Not checked because primary keys already prevent it: duplicate or empty keys in 16 of 18 raw tables and in all mart
+Not checked because primary keys already prevent it: duplicate or empty keys in 17 of 19 raw tables and in all mart
 tables.

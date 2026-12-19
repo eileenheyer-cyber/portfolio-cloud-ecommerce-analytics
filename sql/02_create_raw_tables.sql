@@ -619,6 +619,16 @@ END;
 
 -- ############################################################
 -- GOOGLE SEARCH CONSOLE
+--
+-- Why two tables with the same metrics (clicks, impressions,
+-- ctr, position)? One row means something different in each:
+--   gsc_search_performance = one search query on one page
+--                            -> WHAT people searched for
+--   gsc_daily_totals       = the whole website on one day
+--                            -> HOW MANY clicks there were
+-- Google hides rare search queries in the first table, so its
+-- clicks add up to less than the real total. Never sum it to
+-- get totals: use gsc_daily_totals for that (D130).
 -- ############################################################
 
 
@@ -741,6 +751,49 @@ BEGIN
 
         -- No primary key: two identical parcels on one day give identical rows;
         -- the CSV is reloaded in full on every run (DELETE before copy)
+
+    );
+
+END;
+
+
+-- ############################################################
+-- OPERATING COSTS
+-- ############################################################
+
+
+-- ============================================================
+-- RAW.OPERATING_COSTS
+-- One row represents one checked cost invoice or one cost without
+-- an invoice, from the CSV written on the Mac by
+-- scripts/operating_costs.py; no bank data, no address.
+-- Goods, DHL, ads and payment fees are not in here (D131)
+-- ============================================================
+
+IF OBJECT_ID('raw.operating_costs', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.operating_costs (
+
+        -- Document in the accounting register, or MANUAL-<entry> (no invoice)
+        document_id NVARCHAR(20) PRIMARY KEY,
+
+        invoice_date DATE NOT NULL,
+        supplier NVARCHAR(100) NOT NULL,
+        invoice_number NVARCHAR(50) NULL,
+
+        -- software, packaging, equipment, other
+        category NVARCHAR(20) NOT NULL,
+
+        -- Cost in EUR
+        net_amount DECIMAL(18, 2) NOT NULL,
+        vat_amount DECIMAL(18, 2) NOT NULL,
+
+        -- Months the cost covers: 12 = yearly subscription, 1 = month of the invoice only
+        spread_months INT NOT NULL,
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );
 

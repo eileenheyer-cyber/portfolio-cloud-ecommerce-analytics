@@ -114,6 +114,7 @@ publish branch `adf_publish`).
 | `pl_copy_woocommerce_to_raw` | 6 – categories → products → product_categories, orders → order_items → order_meta |
 | `pl_copy_ga4_to_raw` | 6 – one per report |
 | `pl_copy_gsc_to_raw` | 2 |
+| `pl_copy_costs_to_raw` | 1 – CSV from the Mac |
 | `pl_daily_load` | none – runs the three pipelines above one after another (Execute Pipeline) |
 
 **Special cases in the mapping:**

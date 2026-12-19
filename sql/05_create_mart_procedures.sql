@@ -598,6 +598,45 @@ BEGIN
         ON o.month_key = d.month_key;
 
 
+    -- ========================================================
+    -- DIM_COST_CATEGORY, FACT_OPERATING_COSTS (D131): a cost is
+    -- split evenly over spread_months, starting in the invoice
+    -- month; the last month takes the rounding difference
+    -- ========================================================
+
+    TRUNCATE TABLE mart.dim_cost_category;
+
+    INSERT INTO mart.dim_cost_category (cost_category_key, cost_category, source_category)
+    VALUES
+        ( 1, N'Software',       N'software'),
+        ( 2, N'Verpackung',     N'packaging'),
+        ( 3, N'Ausstattung',    N'equipment'),
+        ( 4, N'Sonstiges',      N'other'),
+        (-1, N'Ohne Kategorie', N'unknown');
+
+    TRUNCATE TABLE mart.fact_operating_costs;
+
+    INSERT INTO mart.fact_operating_costs
+        (document_id, month_key, cost_category_key, supplier, invoice_date_key, spread_months, net_cost)
+    SELECT
+        c.document_id,
+        d.date_key,
+        COALESCE(cc.cost_category_key, -1),
+        c.supplier,
+        CAST(CONVERT(CHAR(8), c.invoice_date, 112) AS INT),
+        c.spread_months,
+        CASE WHEN DATEDIFF(MONTH, c.invoice_date, d.[date]) = c.spread_months - 1
+             THEN c.net_amount - m.share * (c.spread_months - 1)
+             ELSE m.share END
+    FROM staging.operating_costs AS c
+    CROSS APPLY (SELECT CAST(ROUND(c.net_amount / c.spread_months, 2) AS DECIMAL(10,2)) AS share) AS m
+    JOIN mart.dim_date AS d                                     -- first day of every month covered
+        ON DAY(d.[date]) = 1
+       AND DATEDIFF(MONTH, c.invoice_date, d.[date]) BETWEEN 0 AND c.spread_months - 1
+    LEFT JOIN mart.dim_cost_category AS cc
+        ON cc.source_category = c.category;
+
+
     COMMIT TRANSACTION;
 
 END;
@@ -622,7 +661,9 @@ UNION ALL SELECT 'fact_refunds', COUNT(*) FROM mart.fact_refunds
 UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
 UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily
 UNION ALL SELECT 'fact_search_daily', COUNT(*) FROM mart.fact_search_daily
-UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly;
+UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly
+UNION ALL SELECT 'dim_cost_category', COUNT(*) FROM mart.dim_cost_category
+UNION ALL SELECT 'fact_operating_costs', COUNT(*) FROM mart.fact_operating_costs;
 
 -- Check: net revenue of sales, refunds deducted (BR-ORD-02, BR-ORD-05)
 SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue,

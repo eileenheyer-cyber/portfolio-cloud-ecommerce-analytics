@@ -55,6 +55,8 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | gsc_daily_totals | `gsc/daily_totals_<Datum>.json` | ein Tag pro Suchtyp | report_date, search_type | 1.532 | Summen der ganzen Website mit **allen** Suchen. In `gsc_search_performance` fehlen seltene Suchanfragen (nur 516 von 1.342 Web-Klicks, Stand 2026-12-17), deshalb nur für Suchanfragen und Seiten nutzen, nie für Summen |
 | **DHL** (Rechnungs-PDFs, von Hand) | | | | | |
 | dhl_parcels | PDFs auf dem Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (immer dieselbe Datei, monatlich) | ein Paket, eine Monatspauschale oder eine Nachbelastung | keiner | 41 | Vom Skript schon bereinigt; keine personenbezogenen Daten; `is_parcel` 0 = Pauschale oder Nachbelastung |
+| **Betriebskosten** (Buchhaltungsregister, von Hand) | | | | | |
+| operating_costs | Register auf dem Mac → `scripts/operating_costs.py` → `costs/operating_costs.csv` (immer dieselbe Datei) | eine geprüfte Kostenrechnung oder eine Ausgabe ohne Rechnung | document_id | – | Software, Verpackung, Ausstattung, Sonstiges. Ohne Waren, DHL, Werbung und Zahlungsgebühren (schon im Mart). Darf leer sein |
 
 ---
 
@@ -393,6 +395,41 @@ Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweiche
 
 ---
 
+## mart.dim_cost_category
+
+Eine Zeile = eine Kategorie der Betriebskosten.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| cost_category_key | INT | Feste Nummer; -1 = unbekannt | 1 | – |
+| cost_category | NVARCHAR(50) | Bezeichnung für Berichte: Software, Verpackung, Ausstattung, Sonstiges | Software | – |
+| source_category | NVARCHAR(20) | Name in Staging | software | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+---
+
+## mart.fact_operating_costs
+
+Eine Zeile = ein Kostenbeleg pro Monat, für den er gilt. Ein Jahresabo hat 12 Zeilen, alles andere eine Zeile im
+Rechnungsmonat (Verpackung: Monat des Kaufs). Quelle: `staging.operating_costs`. Auch Monate in der Zukunft können Zeilen
+haben (Rest eines Abos).
+
+**Nicht enthalten, weil schon im Mart:** Waren (`cogs_net`), DHL (`fact_shipping_monthly`), Werbung
+(`fact_ad_spend_daily`), Zahlungsgebühren (`fact_orders.payment_fee`).
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| document_id | NVARCHAR(20) | Beleg im Buchhaltungsregister; `MANUAL-…` = Ausgabe ohne Rechnung | LU-2025-000001 | – |
+| month_key | INT | Erster Tag des Monats, für den die Kosten zählen (Verweis auf `dim_date`) | 20251201 | BR-CST-18 |
+| cost_category_key | INT | Kategorie (Verweis auf `dim_cost_category`) | 1 | – |
+| supplier | NVARCHAR(100) | Lieferant | – | – |
+| invoice_date_key | INT | Rechnungsdatum (ohne Beziehung, nur zur Information) | 20251202 | – |
+| spread_months | INT | Anzahl Monate, auf die die Kosten verteilt werden | 12 | BR-CST-18 |
+| net_cost | DECIMAL(10,2) | Anteil dieses Monats in EUR, netto; der letzte Monat trägt die Rundungsdifferenz | 10.00 | BR-CST-18 |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+---
+
 ## Beziehungen (für Power BI)
 
 | Von (viele) | Nach (eins) |
@@ -417,6 +454,8 @@ Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweiche
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 | fact_search_daily.date_key | dim_date.date_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
+| fact_operating_costs.month_key | dim_date.date_key |
+| fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
 
 ---
 
@@ -429,7 +468,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (88 pro Nacht: 57 raw, 31 mart).
+Eine Zeile = eine Prüfung in einem Lauf (91 pro Nacht: 57 raw, 34 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -477,6 +516,9 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | sessions | mart | GA4-Besuche gesamt: Staging = Mart | error | 0 Abweichung |
 | ad_cost | mart | Werbekosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | search_totals | mart | Search-Console-Klicks und -Impressionen: Staging = Mart | error | 0 Abweichung |
+| operating_costs | mart | Betriebskosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
+| no_operating_costs | mart | Gar keine Kostenzeilen (der Gewinn sähe zu hoch aus) | warning | ≥ 1 Zeile |
+| unmapped_cost_category | mart | Kostenzeilen ohne bekannte Kategorie | warning | 0 |
 | paid_order_without_campaign | mart | Paid-Search-Bestellungen ohne bekannte Kampagne (fehlen im ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Bestellungen mit einem Zahlungsart-Kürzel ohne lesbaren Namen (neues Zahlungs-Plugin) | warning | 0 |
@@ -487,5 +529,5 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: mehr bis zur letzten abgerechneten Einlieferung versendete Bestellungen als Pakete (Bestellung fehlt auf der Rechnung?); ein nur teilweise abgerechneter Monat gibt keinen Fehlalarm; ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
-Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 16 von 18 Raw-Tabellen
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 17 von 19 Raw-Tabellen
 und in allen Mart-Tabellen.

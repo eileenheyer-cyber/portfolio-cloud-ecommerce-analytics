@@ -8,12 +8,14 @@
 SELECT TOP 5 * FROM mart.dim_campaign          ORDER BY 1;
 SELECT TOP 5 * FROM mart.dim_category          ORDER BY 1;
 SELECT TOP 5 * FROM mart.dim_channel           ORDER BY 1;
+SELECT TOP 5 * FROM mart.dim_cost_category     ORDER BY 1;
 SELECT TOP 5 * FROM mart.dim_customer          ORDER BY 1;
 SELECT TOP 5 * FROM mart.dim_date              ORDER BY 1;
 SELECT TOP 5 * FROM mart.dim_product           ORDER BY 1;
 
 -- Facts
 SELECT TOP 5 * FROM mart.fact_ad_spend_daily   ORDER BY 1;
+SELECT TOP 5 * FROM mart.fact_operating_costs  ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_order_items      ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_orders           ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_refunds          ORDER BY 1;
