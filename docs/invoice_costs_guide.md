@@ -2,7 +2,7 @@
 
 How DHL invoices and other cost invoices get from a PDF on the Mac into the `mart` tables that Power BI reads.
 
-**Status (2026-12-19):** DHL is live. Operating costs are built and tested, but not live yet.
+**Status (2026-12-19):** DHL and operating costs are both live.
 
 ## Overview
 

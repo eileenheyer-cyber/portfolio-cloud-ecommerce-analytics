@@ -35,18 +35,19 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   (`pl_daily_load` 5 min 55 s), 88 checks, only the known warning `missing_payment_fee`.
 
 - **Operating costs** (D131): `scripts/operating_costs.py` reads the accounting register, new `dim_cost_category` and
-  `fact_operating_costs`, pipeline `pl_copy_costs_to_raw`. Built and tested, not live yet.
+  `fact_operating_costs`, pipeline `pl_copy_costs_to_raw`. Live since 2026-12-19: 91 checks, only the known warning.
+  Single invoices can be left out of the model with `data/costs/excluded_costs.csv`.
 
 **Problems & solutions**
 - `gsc_search_performance` holds only 38 % of the real web clicks, because Google hides rare queries → site totals
   extracted separately.
 
 **Open / next steps**
-- [ ] Merge to `main`: `pl_copy_gsc_to_raw` was published through the API, so Data Factory Studio still has the old
-      version in Git; publishing from there first would undo the change
-- [ ] Power BI: refresh, 3 new relationships
-- [ ] Operating costs: check the open invoices, then go-live: SQL `02`, `03` → script with upload → Data Factory → SQL `04`,
-      `05`, `06`
+- [x] Merge to `main` (pull requests 1 and 2), then publish in Data Factory Studio
+- [ ] Power BI: refresh, 5 new relationships (3 for D129/D130, 2 for operating costs)
+- [x] Operating costs: go-live
+- [ ] First night run with the cost step (`run_costs`)
+- [ ] Azure: upgrade the free trial before 2027-01-01, otherwise the services are switched off; then set a budget alert
 
 ## 2026-12-18 – Night run checked; parcels check for months invoiced in part
 
