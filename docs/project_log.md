@@ -26,6 +26,24 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-19 – Power BI model: tables loaded, category modelling confirmed
+
+**Done**
+- **Power BI Desktop** (Windows PC) connected to the mart in Import mode: 5 dimensions, 6 facts, without `dim_category`.
+- **Login for Power BI:** own work account in Entra ID with `SELECT` on the schema `mart` only.
+
+**Decisions**
+- **Category stays a column in `dim_product`** (D70 confirmed): star schema instead of a snowflake through
+  `dim_category`. Switch when there are facts per category (e.g. targets) or reports need subcategories.
+
+**Problems & solutions**
+- Power BI refused the admin login → it is a personal Microsoft account (guest in the directory) → separate work
+  account. The SQL server accepts Entra ID logins only, so the planned users with passwords are not possible.
+
+**Open / next steps**
+- [ ] Check the 17 relationships in Power BI, then the first measure (net sales)
+- [ ] Choose the passwordless login for the Streamlit app when it runs locally
+
 ## 2026-12-18 – Night run checked; parcels check for months invoiced in part
 
 **Done**

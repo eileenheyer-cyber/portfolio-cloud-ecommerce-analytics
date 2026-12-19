@@ -91,7 +91,7 @@ Every account gets only the rights its job needs. The app and the agents only re
 |---|---|---|
 | An agent follows a misleading instruction (e.g. text in a product name or a web result) and deletes data | data gone | the database refuses |
 | A bug in the app runs the wrong SQL | tables changed or dropped | refused |
-| The app's password leaks (laptop, log, hosted server) | full access, including personal data in raw | only the anonymous figures of the mart |
+| The app's login is misused (laptop, hosted server) | full access, including personal data in raw | only the anonymous figures of the mart |
 | An agent looks around in the database | sees raw and staging with names and e-mail addresses | sees only the mart and its own insights |
 
 - **Protection against mistakes:** only the nightly load builds the mart; the app can never change it, not even by accident.
@@ -103,11 +103,11 @@ Every account gets only the rights its job needs. The app and the agents only re
 |---|---|---|
 | Admin login (Entra ID) | building and maintaining: scripts `02`–`06`, terminal | everything |
 | `app_reader` | Streamlit app and agents | `SELECT` on `mart`; from step 4 on also `SELECT` and `INSERT` on schema `agent` |
-| `powerbi_reader` | Power BI refresh | `SELECT` on `mart`; from step 4 on also on schema `agent` |
+| Power BI work account (Entra ID, no admin role) | building and refreshing the report | `SELECT` on `mart`; from step 4 on also on schema `agent` |
 | Data Factory / Function App identities | nightly load | what the load needs (unchanged) |
 
-Locally `app_reader` signs in with a password from Key Vault (copied to `.env`); in Azure the app uses its managed
-identity with the same rights and no password (D126).
+The SQL server accepts Entra ID logins only, no database passwords (D20). In Azure the app therefore uses its managed
+identity (D126); the login for running it locally is still open.
 
 ## 7. Order of work
 
