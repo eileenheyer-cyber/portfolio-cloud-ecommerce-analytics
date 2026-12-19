@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS mart.fact_refunds;
 DROP TABLE IF EXISTS mart.fact_operating_costs;
 DROP TABLE IF EXISTS mart.fact_shipping_monthly;
 DROP TABLE IF EXISTS mart.fact_search_daily;
+DROP TABLE IF EXISTS mart.fact_landing_page_daily;
 DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
 DROP TABLE IF EXISTS mart.fact_web_daily;
 DROP TABLE IF EXISTS mart.fact_order_items;
@@ -416,6 +417,35 @@ BEGIN
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
 
         CONSTRAINT PK_fact_search_daily PRIMARY KEY (date_key, search_type)
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_LANDING_PAGE_DAILY
+-- One row represents one day per landing page (first page of a
+-- visit): visits from GA4, sales from WooCommerce by order date
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_landing_page_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_landing_page_daily (
+
+        date_key INT NOT NULL,
+        landing_page NVARCHAR(400) NOT NULL,  -- path without domain, e.g. /brand/taith; (not set) = unknown
+        is_shop_page BIT NOT NULL,            -- 0 = WordPress login or unknown page: leave out when comparing pages
+
+        sessions INT NOT NULL,                -- GA4, only visitors who accepted cookies
+        engaged_sessions INT NOT NULL,
+        sales_orders INT NOT NULL,            -- sales only (BR-ORD-02)
+        net_revenue DECIMAL(10,2) NOT NULL,   -- net sales before sales returns
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_landing_page_daily PRIMARY KEY (date_key, landing_page)
 
     );
 

@@ -374,6 +374,28 @@ eine Mischung sagt nichts aus.
 
 ---
 
+## mart.fact_landing_page_daily
+
+Eine Zeile = ein Tag pro Einstiegsseite (erste Seite eines Besuchs): Besuche aus GA4, Verkäufe aus WooCommerce. Quellen:
+`staging.ga4_landing_pages` und die pro Bestellung gespeicherte erste Seite (`session_entry`), beide als gleicher Pfad.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| date_key | INT | Tag des Besuchs bzw. der Bestellung (Verweis auf `dim_date`) | 20261206 | – |
+| landing_page | NVARCHAR(400) | Pfad ohne Domain, Parameter und Schrägstrich am Ende; `(not set)` = unbekannt | /brand/beispiel | – |
+| is_shop_page | BIT | 0 = WordPress-Login oder unbekannte Seite; beim Seitenvergleich auf 1 filtern | 1 | – |
+| sessions | INT | Besuche, die auf dieser Seite begannen (GA4) | 12 | – |
+| engaged_sessions | INT | Davon Besuche mit Interaktion (GA4) | 11 | – |
+| sales_orders | INT | Verkäufe, deren Besuch auf dieser Seite begann | 1 | BR-ORD-02 |
+| net_revenue | DECIMAL(10,2) | Nettoumsatz dieser Bestellungen, vor Erlösschmälerungen durch Retouren | 40.00 | BR-ORD-02 |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+**Conversion pro Seite** = Summe `sales_orders` ÷ Summe `sessions`, ab 08.01.2026 (erster Tag mit GA4-Daten). Nur ein
+Anhaltspunkt: GA4 zählt nur Besucher mit Cookie-Zustimmung, und pro Seite gibt es wenige Verkäufe. Bestellungen ohne
+gespeicherte erste Seite stehen unter `(not set)`, daher stimmen die Summen über alle Seiten mit `fact_orders` überein.
+
+---
+
 ## mart.fact_shipping_monthly
 
 Eine Zeile = ein Monat: DHL-Kosten gegenüber dem Versand, den die Kunden bezahlt haben. Quellen: `staging.dhl_parcels`
@@ -453,6 +475,7 @@ haben (Rest eines Abos).
 | fact_ad_spend_daily.date_key | dim_date.date_key |
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 | fact_search_daily.date_key | dim_date.date_key |
+| fact_landing_page_daily.date_key | dim_date.date_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
 | fact_operating_costs.month_key | dim_date.date_key |
 | fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
@@ -468,7 +491,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (91 pro Nacht: 57 raw, 34 mart).
+Eine Zeile = eine Prüfung in einem Lauf (94 pro Nacht: 57 raw, 37 mart).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -516,6 +539,8 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | sessions | mart | GA4-Besuche gesamt: Staging = Mart | error | 0 Abweichung |
 | ad_cost | mart | Werbekosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | search_totals | mart | Search-Console-Klicks und -Impressionen: Staging = Mart | error | 0 Abweichung |
+| landing_page_sessions | mart | GA4-Sitzungen pro Einstiegsseite: Staging = Mart | error | 0 Abweichung |
+| landing_page_sales | mart | Verkäufe und Nettoumsatz pro Einstiegsseite = `fact_orders` | error | 0 Bestellungen, 0,01 EUR |
 | operating_costs | mart | Betriebskosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | no_operating_costs | mart | Gar keine Kostenzeilen (der Gewinn sähe zu hoch aus) | warning | ≥ 1 Zeile |
 | unmapped_cost_category | mart | Kostenzeilen ohne bekannte Kategorie | warning | 0 |

@@ -288,6 +288,22 @@ BEGIN
         FROM (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM staging.gsc_daily_totals) AS s
         CROSS JOIN (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM mart.fact_search_daily) AS m;
 
+        -- Reconciliation: landing pages, GA4 sessions = staging and sales = fact_orders
+        INSERT INTO #results
+        SELECT 'landing_page_sessions', 'mart.fact_landing_page_daily', 'error',
+               CASE WHEN s.v <> m.v THEN 1 ELSE 0 END, m.v - s.v, 0,
+               CONCAT('staging ', s.v, ', mart ', m.v)
+        FROM (SELECT COALESCE(SUM(sessions), 0) AS v FROM staging.ga4_landing_pages) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(sessions), 0) AS v FROM mart.fact_landing_page_daily) AS m;
+
+        INSERT INTO #results
+        SELECT 'landing_page_sales', 'mart.fact_landing_page_daily', 'error',
+               CASE WHEN o.n <> m.n OR ABS(o.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - o.v, @tolerance,
+               CONCAT('fact_orders ', o.n, ' sales, ', o.v, ' EUR; landing pages ', m.n, ' sales, ', m.v, ' EUR')
+        FROM (SELECT COUNT(*) AS n, COALESCE(SUM(net_revenue), 0) AS v FROM mart.fact_orders WHERE is_sale = 1) AS o
+        CROSS JOIN (SELECT COALESCE(SUM(sales_orders), 0) AS n, COALESCE(SUM(net_revenue), 0) AS v
+                    FROM mart.fact_landing_page_daily) AS m;
+
         -- Reconciliation: operating costs, staging = mart (a month outside dim_date would drop out)
         INSERT INTO #results
         SELECT 'operating_costs', 'mart.fact_operating_costs', 'error',
@@ -360,6 +376,12 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without a campaign in dim_campaign'
         FROM mart.fact_order_items AS f
         WHERE NOT EXISTS (SELECT 1 FROM mart.dim_campaign AS d WHERE d.campaign_key = f.campaign_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_landing_page_daily.date_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'landing page rows without a day in dim_date'
+        FROM mart.fact_landing_page_daily AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_date AS d WHERE d.date_key = f.date_key);
 
         INSERT INTO #results
         SELECT 'orphan_keys', 'mart.fact_search_daily.date_key', 'error',

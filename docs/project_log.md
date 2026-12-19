@@ -37,6 +37,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **Operating costs** (D131): `scripts/operating_costs.py` reads the accounting register, new `dim_cost_category` and
   `fact_operating_costs`, pipeline `pl_copy_costs_to_raw`. Live since 2026-12-19: 91 checks, only the known warning.
   Single invoices can be left out of the model with `data/costs/excluded_costs.csv`.
+- **Landing pages** (D132): new `fact_landing_page_daily` (visits and sales per first page), 3 new checks. Live
+  since 2026-12-19: sessions and sales match, 94 checks, only the known warning.
 
 **Problems & solutions**
 - `gsc_search_performance` holds only 38 % of the real web clicks, because Google hides rare queries → site totals
@@ -47,6 +49,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ] Power BI: refresh, 5 new relationships (3 for D129/D130, 2 for operating costs)
 - [x] Operating costs: go-live
 - [ ] First night run with the cost step (`run_costs`)
+- [ ] Landing pages: load in Power BI, link `date_key` to `dim_date`
 - [ ] Azure: upgrade the free trial before 2027-01-01, otherwise the services are switched off; then set a budget alert
 
 ## 2026-12-18 – Night run checked; parcels check for months invoiced in part

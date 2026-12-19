@@ -561,6 +561,58 @@ BEGIN
 
 
     -- ========================================================
+    -- FACT_LANDING_PAGE_DAILY: GA4 visits and WooCommerce sales
+    -- per day and first page of the visit. Both sources are brought to
+    -- the same path (no domain, no query string, no trailing slash).
+    -- Orders without a saved first page count as (not set).
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_landing_page_daily;
+
+    WITH visits_and_sales AS (
+        SELECT
+            CAST(CONVERT(CHAR(8), report_date, 112) AS INT) AS date_key,
+            landing_page AS page,
+            sessions,
+            engaged_sessions,
+            0 AS sales_orders,
+            CAST(0 AS DECIMAL(10,2)) AS net_revenue
+        FROM staging.ga4_landing_pages
+
+        UNION ALL
+
+        SELECT
+            o.order_date_key,
+            CASE WHEN m.session_entry LIKE 'http%'             -- https://luandla.de/... → /...
+                 THEN SUBSTRING(m.session_entry, CHARINDEX('/', m.session_entry + '/', 9), 400)
+                 ELSE LEFT(m.session_entry, 400) END,
+            0, 0, 1, o.net_revenue
+        FROM mart.fact_orders AS o
+        LEFT JOIN staging.woocommerce_order_meta AS m
+            ON m.order_id = o.order_id
+        WHERE o.is_sale = 1
+    )
+    INSERT INTO mart.fact_landing_page_daily
+        (date_key, landing_page, is_shop_page, sessions, engaged_sessions, sales_orders, net_revenue)
+    SELECT
+        v.date_key,
+        p.landing_page,
+        CASE WHEN p.landing_page = N'(not set)' OR p.landing_page LIKE '/wp-%' THEN 0 ELSE 1 END,
+        SUM(v.sessions),
+        SUM(v.engaged_sessions),
+        SUM(v.sales_orders),
+        SUM(v.net_revenue)
+    FROM visits_and_sales AS v
+    CROSS APPLY (SELECT LEFT(v.page, CHARINDEX('?', v.page + '?') - 1) AS path) AS a
+    CROSS APPLY (SELECT CASE
+            WHEN COALESCE(a.path, '') IN ('', '(not set)') THEN N'(not set)'
+            WHEN a.path LIKE '/checkout/order-pay/%' THEN N'/checkout/order-pay'    -- without the order number
+            WHEN LEN(a.path) > 1 AND RIGHT(a.path, 1) = '/' THEN LEFT(a.path, LEN(a.path) - 1)
+            ELSE a.path END AS landing_page) AS p
+    GROUP BY v.date_key, p.landing_page;
+
+
+    -- ========================================================
     -- FACT_SHIPPING_MONTHLY: DHL cost by drop-off month vs.
     -- shipping paid by customers by order month (BR-CST-08/09/10)
     -- ========================================================
@@ -661,6 +713,7 @@ UNION ALL SELECT 'fact_refunds', COUNT(*) FROM mart.fact_refunds
 UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
 UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily
 UNION ALL SELECT 'fact_search_daily', COUNT(*) FROM mart.fact_search_daily
+UNION ALL SELECT 'fact_landing_page_daily', COUNT(*) FROM mart.fact_landing_page_daily
 UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly
 UNION ALL SELECT 'dim_cost_category', COUNT(*) FROM mart.dim_cost_category
 UNION ALL SELECT 'fact_operating_costs', COUNT(*) FROM mart.fact_operating_costs;

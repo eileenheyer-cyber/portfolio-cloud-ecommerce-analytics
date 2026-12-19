@@ -77,7 +77,7 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K26 | Engaged sessions, engagement rate | Engaged / sessions | `fact_web_daily` | P2 | ✅ |
 | K27 | Qualified visit rate | Qualified sessions / sessions | – | – | ⏸ dropped (D115): engagement rate K26 covers it |
 | K28 | Traffic by channel | – | `fact_web_daily` × `dim_channel` | P1 | ✅ |
-| K29 | Top landing pages (sessions, engagement) | – | GA4 `landing_pages` | P2 | 🔶 staging |
+| K29 | Top landing pages (sessions, engagement) | – | `fact_landing_page_daily` (D132) | P2 | ✅ table live (measure in Power BI open) |
 | K30 | Device and country analysis | – | GA4 `audience` | P2 | 🔶 staging |
 | K31 | Weekly user activity cohort | Activity of users by first-visit week | GA4 cohort report | P3 | ❌ daily totals cannot rebuild user cohorts; needs a GA4 cohort extract |
 
@@ -91,7 +91,7 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K35 | Checkout-start rate | Sessions with checkout / sessions with add-to-cart | GA4 G1 | P2 | 🔶 needs G1 |
 | K36 | Checkout completion rate | Orders / checkout sessions | WooCommerce valid orders ÷ GA4 checkout sessions | P2 | 🔶 needs G1 · mixes sources (see section 10) |
 | K37 | Cart abandonment rate | 1 − orders / add-to-cart sessions | WooCommerce valid orders, GA4 G1 | P2 | 🔶 needs G1 · mixes sources |
-| K38 | Landing-page conversion | Orders / sessions per landing page | orders per landing page from WooCommerce `session_entry` ÷ GA4 sessions per landing page | P2 | 🔶 both in staging; `session_entry` needs a path like GA4's |
+| K38 | Landing-page conversion | Orders / sessions per landing page | orders per landing page from WooCommerce `session_entry` ÷ GA4 sessions per landing page | P2 | ✅ `fact_landing_page_daily` live (D132); only a hint: few sales, GA4 counts consenting visitors only |
 | K39 | Device conversion | Orders / sessions per device | `fact_orders.device_type` (WooCommerce) ÷ GA4 sessions per device | P2 | 🔶 sessions per device in staging |
 | K40 | Product conversion rate | Purchasing sessions / product-view sessions | – | – | ⏸ left out for now (D112) |
 

@@ -366,6 +366,28 @@ sum of `impressions`. Filter on one `search_type`: web is at about position 10, 
 
 ---
 
+## mart.fact_landing_page_daily
+
+One row = one day per landing page (first page of a visit): visits from GA4, sales from WooCommerce. Sources:
+`staging.ga4_landing_pages` and the first page saved with each order (`session_entry`), both as the same path.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| date_key | INT | Day of the visit or of the order (refers to `dim_date`) | 20261206 | – |
+| landing_page | NVARCHAR(400) | Path without domain, query string and trailing slash; `(not set)` = unknown | /brand/example | – |
+| is_shop_page | BIT | 0 = WordPress login or unknown page; filter on 1 when comparing pages | 1 | – |
+| sessions | INT | Visits that started on this page (GA4) | 12 | – |
+| engaged_sessions | INT | Of these, engaged visits (GA4) | 11 | – |
+| sales_orders | INT | Sales whose visit started on this page | 1 | BR-ORD-02 |
+| net_revenue | DECIMAL(10,2) | Net sales of these orders, before sales returns | 40.00 | BR-ORD-02 |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
+
+**Conversion per page** = sum of `sales_orders` ÷ sum of `sessions`, from 2026-01-08 (first day with GA4 data). It is only a
+guide: GA4 counts only visitors who accepted cookies, and sales per page are few. Orders without a saved first page are
+in `(not set)`, so totals over all pages match `fact_orders`.
+
+---
+
 ## mart.fact_shipping_monthly
 
 One row = one month: DHL cost compared with the shipping paid by customers. Sources: `staging.dhl_parcels` (DHL
@@ -445,6 +467,7 @@ invoice month (packaging: month of purchase). Source: `staging.operating_costs`.
 | fact_ad_spend_daily.date_key | dim_date.date_key |
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 | fact_search_daily.date_key | dim_date.date_key |
+| fact_landing_page_daily.date_key | dim_date.date_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
 | fact_operating_costs.month_key | dim_date.date_key |
 | fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
@@ -460,7 +483,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (91 per night: 57 raw, 34 mart).
+One row = one check in one run (94 per night: 57 raw, 37 mart).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -508,6 +531,8 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | sessions | mart | Total GA4 sessions: staging = mart | error | 0 difference |
 | ad_cost | mart | Total ad cost: staging = mart | error | ≤ 0.01 EUR |
 | search_totals | mart | Search Console clicks and impressions: staging = mart | error | 0 difference |
+| landing_page_sessions | mart | GA4 sessions per landing page: staging = mart | error | 0 difference |
+| landing_page_sales | mart | Sales and net sales per landing page = `fact_orders` | error | 0 orders, 0.01 EUR |
 | operating_costs | mart | Total operating costs: staging = mart | error | ≤ 0.01 EUR |
 | no_operating_costs | mart | No cost rows at all (profit would look too high) | warning | ≥ 1 row |
 | unmapped_cost_category | mart | Cost rows without a known category | warning | 0 |
