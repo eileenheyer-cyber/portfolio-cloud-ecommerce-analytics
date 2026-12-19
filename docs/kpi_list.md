@@ -122,8 +122,8 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K56 | Shipping cost by destination | – | – | P3 | ❌ parcels have no destination; not matchable to orders |
 | K57 | Delivery rate, delivery time | – | – | – | ⏸ left out (D114) |
 | K58 | Order status development | – | `fact_orders.status` over time | P1 | ✅ |
-| K59 | Operating costs | Software, packaging, equipment, other | `SUM(net_cost)`, `fact_operating_costs` per month (D131) | P2 | 🔶 code ready, go-live open |
-| K60 | Operating profit | Gross margin − shipping paid by the shop − ad cost − payment fees − operating costs | K07 − `shop_paid_shipping_net` − `ad_cost` − `payment_fee` − K59, per month | P2 | 🔶 after K59 |
+| K59 | Operating costs | Software, packaging, equipment, other | `SUM(net_cost)`, `fact_operating_costs` per month (D131) | P2 | ✅ table live (measure in Power BI open) |
+| K60 | Operating profit | Gross margin − shipping paid by the shop − ad cost − payment fees − operating costs | K07 − `shop_paid_shipping_net` − `ad_cost` − `payment_fee` − K59, per month | P2 | 🔶 all inputs live, measure open |
 
 ---
 
