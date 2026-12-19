@@ -67,10 +67,10 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 
 | ID | KPI | Definition (proposal) | Formula / source | Prio | Today |
 |---|---|---|---|---|---|
-| K19 | Search impressions | Search result appearances | Search Console | P1 | 🔶 staging |
-| K20 | Search clicks | Clicks from Google search | Search Console | P1 | 🔶 staging |
-| K21 | Search CTR | Clicks / impressions | from summed clicks and impressions | P1 | 🔶 staging |
-| K22 | Average search position | Average ranking position | weighted by impressions (D60) | P1 | 🔶 staging |
+| K19 | Search impressions | Search result appearances | `SUM(impressions)`, `fact_search_daily` | P1 | ✅ |
+| K20 | Search clicks | Clicks from Google search | `SUM(clicks)`, `fact_search_daily` | P1 | ✅ |
+| K21 | Search CTR | Clicks / impressions | `SUM(clicks)` ÷ `SUM(impressions)`, `fact_search_daily` | P1 | ✅ |
+| K22 | Average search position | Average ranking position | `SUM(weighted_position)` ÷ `SUM(impressions)`, `fact_search_daily` (D60, D130) | P1 | ✅ |
 | K23 | Sessions | Website sessions | `fact_web_daily` | P1 | ✅ |
 | K24 | Total users | Unique users | GA4 per period | P2 | 🟡 not additive (O5) |
 | K25 | New users | First-time users | `fact_web_daily` | P2 | ✅ |
@@ -136,14 +136,14 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | 5 | New customers | K11 | ✅ |
 | 6 | Returning customers | K12 | ✅ |
 | 7 | Sessions | K23 | ✅ |
-| 8 | Search impressions | K19 | 🔶 |
-| 9 | Search CTR | K21 | 🔶 |
+| 8 | Search impressions | K19 | ✅ |
+| 9 | Search CTR | K21 | ✅ |
 | 10 | Purchase conversion rate | K32 | ✅ WooCommerce orders ÷ GA4 sessions |
 | 11 | Repeat purchase rate | K13 | ✅ |
 | 12 | Refund rate | K51 | ✅ |
 
-**10 of 12 work today** (since 2026-12-17: net sales, valid orders and refund rate with the refunds fact). Search
-impressions and CTR only need the Search Console data moved into the mart.
+**All 12 work today** (since 2026-12-17: net sales, valid orders and refund rate with the refunds fact; since
+2026-12-19: search impressions and CTR with `fact_search_daily`).
 
 ---
 

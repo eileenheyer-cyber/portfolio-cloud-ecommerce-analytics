@@ -63,6 +63,7 @@ pattern: **call the API page by page → build JSON → upload it to the lake** 
 | `orders.py` | Orders incl. billing data, `line_items` and `meta_data` (only the order attribution keys) | `woocommerce/orders/orders_<date>.json` |
 | `ga4.py` | 6 daily reports (traffic, events, landing pages, page events, audience, Google Ads cost) | `ga4/<report>/<report>_<date>.json` |
 | `gsc.py` | Search performance (date × query × page × country × device × search type) | `gsc/search_performance/search_performance_<date>.json` |
+| `gsc.py` | Search Console site totals (date × search type) | `gsc/daily_totals/daily_totals_<date>.json` |
 
 - **WooCommerce:** the API response is saved **unchanged**; renaming happens in the Data Factory mapping.
   One exception: `orders.py` keeps only the `meta_data` keys listed in `META_KEYS` (order attribution) and
@@ -112,7 +113,7 @@ publish branch `adf_publish`).
 |---|---|
 | `pl_copy_woocommerce_to_raw` | 6 – categories → products → product_categories, orders → order_items → order_meta |
 | `pl_copy_ga4_to_raw` | 6 – one per report |
-| `pl_copy_gsc_to_raw` | 1 |
+| `pl_copy_gsc_to_raw` | 2 |
 | `pl_daily_load` | none – runs the three pipelines above one after another (Execute Pipeline) |
 
 **Special cases in the mapping:**

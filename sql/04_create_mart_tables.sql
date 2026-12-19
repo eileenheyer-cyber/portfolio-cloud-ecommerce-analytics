@@ -20,6 +20,7 @@
 DROP TABLE IF EXISTS mart.fact_refund_items;   -- replaced by fact_refunds (2026-12-17)
 DROP TABLE IF EXISTS mart.fact_refunds;
 DROP TABLE IF EXISTS mart.fact_shipping_monthly;
+DROP TABLE IF EXISTS mart.fact_search_daily;
 DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
 DROP TABLE IF EXISTS mart.fact_web_daily;
 DROP TABLE IF EXISTS mart.fact_order_items;
@@ -262,6 +263,8 @@ BEGIN
         order_date_key INT NOT NULL,
         customer_key INT NOT NULL,
         product_key BIGINT NOT NULL,       -- -1 = deleted product (BR-PRD-04)
+        channel_key INT NOT NULL,          -- channel of the order (BR-MKT-07)
+        campaign_key BIGINT NOT NULL,      -- campaign of the order, -1 = no campaign (BR-MKT-04)
 
         is_sale BIT NOT NULL,              -- as in fact_orders (BR-ORD-02)
         is_shipped BIT NOT NULL,           -- as in fact_orders (BR-ORD-09)
@@ -383,6 +386,34 @@ BEGIN
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
 
         CONSTRAINT PK_fact_ad_spend_daily PRIMARY KEY (date_key, campaign_key)
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_SEARCH_DAILY
+-- One row represents one day per Google search type
+-- (Search Console site totals, unpaid search results only)
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_search_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_search_daily (
+
+        date_key INT NOT NULL,
+        search_type NVARCHAR(20) NOT NULL, -- web, image, ...; positions differ a lot, so filter on one type
+
+        clicks INT NOT NULL,
+        impressions INT NOT NULL,
+        avg_position FLOAT NOT NULL,       -- of this day, 1 = top; never sum or average it
+        weighted_position FLOAT NOT NULL,  -- avg_position × impressions; period average = SUM ÷ SUM(impressions) (D60)
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_search_daily PRIMARY KEY (date_key, search_type)
 
     );
 

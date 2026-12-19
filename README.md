@@ -151,6 +151,7 @@ Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten)
 | `fact_order_items` | eine Bestellposition | Positions-ID |
 | `fact_web_daily` | ein Tag pro Kanal (GA4-Besuche) | Tag + Kanal |
 | `fact_ad_spend_daily` | ein Tag pro Kampagne (Kosten, Klicks, Impressionen) | Tag + Kampagne |
+| `fact_search_daily` | ein Tag pro Google-Suchtyp (Search Console: Klicks, Impressionen, Position) | Tag + Suchtyp |
 
 Bestellungen und Besuche teilen sich `dim_date` und `dim_channel`: Beide werden erst pro Tag und Kanal summiert und
 dann verglichen. Ein direkter Join würde jede Bestellung pro Besuchszeile wiederholen und den Umsatz vervielfachen.

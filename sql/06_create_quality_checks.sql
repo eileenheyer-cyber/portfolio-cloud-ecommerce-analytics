@@ -129,6 +129,7 @@ BEGIN
         UNION ALL SELECT 'raw.ga4_audience',                   COUNT(*), MAX(loaded_at) FROM raw.ga4_audience
         UNION ALL SELECT 'raw.ga4_google_ads_daily',           COUNT(*), MAX(loaded_at) FROM raw.ga4_google_ads_daily
         UNION ALL SELECT 'raw.gsc_search_performance',         COUNT(*), MAX(loaded_at) FROM raw.gsc_search_performance
+        UNION ALL SELECT 'raw.gsc_daily_totals',               COUNT(*), MAX(loaded_at) FROM raw.gsc_daily_totals
         UNION ALL SELECT 'raw.dhl_parcels',                    COUNT(*), MAX(loaded_at) FROM raw.dhl_parcels;
 
         -- Empty table (e.g. a copy step failed after emptying it)
@@ -276,6 +277,14 @@ BEGIN
         FROM (SELECT COALESCE(SUM(ad_cost), 0) AS v FROM staging.ga4_google_ads_daily) AS s
         CROSS JOIN (SELECT COALESCE(SUM(ad_cost), 0) AS v FROM mart.fact_ad_spend_daily) AS m;
 
+        -- Reconciliation: Search Console clicks and impressions, staging = mart
+        INSERT INTO #results
+        SELECT 'search_totals', 'mart.fact_search_daily', 'error',
+               CASE WHEN s.c <> m.c OR s.i <> m.i THEN 1 ELSE 0 END, ABS(m.c - s.c) + ABS(m.i - s.i), 0,
+               CONCAT('clicks: staging ', s.c, ', mart ', m.c, '; impressions: staging ', s.i, ', mart ', m.i)
+        FROM (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM staging.gsc_daily_totals) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM mart.fact_search_daily) AS m;
+
         -- Paid orders without a known campaign (ROAS would miss them, BR-MKT-04)
         INSERT INTO #results
         SELECT 'paid_order_without_campaign', 'mart.fact_orders', 'warning',
@@ -314,6 +323,24 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without a product in dim_product'
         FROM mart.fact_order_items AS f
         WHERE NOT EXISTS (SELECT 1 FROM mart.dim_product AS d WHERE d.product_key = f.product_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_order_items.channel_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without a channel in dim_channel'
+        FROM mart.fact_order_items AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_channel AS d WHERE d.channel_key = f.channel_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_order_items.campaign_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without a campaign in dim_campaign'
+        FROM mart.fact_order_items AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_campaign AS d WHERE d.campaign_key = f.campaign_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_search_daily.date_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'search rows without a day in dim_date'
+        FROM mart.fact_search_daily AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_date AS d WHERE d.date_key = f.date_key);
 
         INSERT INTO #results
         SELECT 'orphan_keys', 'mart.fact_orders.customer_key', 'error',
