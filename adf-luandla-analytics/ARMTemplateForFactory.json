@@ -25,6 +25,148 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/pl_copy_costs_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Loads the operating costs from the Data Lake (raw/costs/operating_costs.csv) into raw.operating_costs. Full refresh: deletes all rows, then copies the CSV written on the Mac by scripts/operating_costs.py. One row per cost invoice or cost without invoice.",
+				"activities": [
+					{
+						"name": "copy_operating_costs_csv_to_sql",
+						"description": "CSV from the lake → raw.operating_costs (full refresh via pre-copy DELETE)",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:30:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 60,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.operating_costs",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "document_id"
+										},
+										"sink": {
+											"name": "document_id"
+										}
+									},
+									{
+										"source": {
+											"name": "invoice_date"
+										},
+										"sink": {
+											"name": "invoice_date"
+										}
+									},
+									{
+										"source": {
+											"name": "supplier"
+										},
+										"sink": {
+											"name": "supplier"
+										}
+									},
+									{
+										"source": {
+											"name": "invoice_number"
+										},
+										"sink": {
+											"name": "invoice_number"
+										}
+									},
+									{
+										"source": {
+											"name": "category"
+										},
+										"sink": {
+											"name": "category"
+										}
+									},
+									{
+										"source": {
+											"name": "net_amount"
+										},
+										"sink": {
+											"name": "net_amount"
+										}
+									},
+									{
+										"source": {
+											"name": "vat_amount"
+										},
+										"sink": {
+											"name": "vat_amount"
+										}
+									},
+									{
+										"source": {
+											"name": "spread_months"
+										},
+										"sink": {
+											"name": "spread_months"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_csv_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "costs",
+									"file_name": "operating_costs.csv"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "operating_costs"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_csv_lake')]",
+				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/pl_copy_dhl_to_raw')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -563,7 +705,7 @@
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Loads Google Search Console search performance from the Data Lake (raw/gsc/search_performance/search_performance_<load_date>.json) into raw.gsc_search_performance. Full refresh: deletes all rows, then copies the file written by the Function App (function_app/extract/gsc.py). One row per day, query, page, country, device and search type.",
+				"description": "Loads the two Google Search Console reports from the Data Lake (raw/gsc) into raw.gsc_search_performance (one row per day, query, page, country, device and search type) and raw.gsc_daily_totals (site totals, one row per day and search type). Full refresh: deletes all rows, then copies the files written by the Function App (function_app/extract/gsc.py).",
 				"activities": [
 					{
 						"name": "copy_gsc_search_performance_json_to_sql",
@@ -714,6 +856,130 @@
 								"parameters": {
 									"schema_name": "raw",
 									"table_name": "gsc_search_performance"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_gsc_daily_totals_json_to_sql",
+						"description": "JSON from the lake → raw.gsc_daily_totals (full refresh via pre-copy DELETE)",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_gsc_search_performance_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:30:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 60,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.gsc_daily_totals",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"path": "$['report_date']"
+										},
+										"sink": {
+											"name": "report_date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['search_type']"
+										},
+										"sink": {
+											"name": "search_type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"path": "$['clicks']"
+										},
+										"sink": {
+											"name": "clicks",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"path": "$['impressions']"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"path": "$['ctr']"
+										},
+										"sink": {
+											"name": "ctr",
+											"type": "Double"
+										}
+									},
+									{
+										"source": {
+											"path": "$['position']"
+										},
+										"sink": {
+											"name": "position",
+											"type": "Double"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "gsc/daily_totals",
+									"file_name": {
+										"value": "@concat('daily_totals_', pipeline().parameters.load_date, '.json')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "gsc_daily_totals"
 								}
 							}
 						]
@@ -2273,12 +2539,37 @@
 						}
 					},
 					{
+						"name": "run_costs",
+						"description": "Loads the operating costs (CSV written on the Mac by scripts/operating_costs.py) from the lake into the raw table. Runs only if DHL succeeded.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "run_dhl",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_copy_costs_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
 						"name": "check_raw",
 						"description": "Data quality checks on raw and staging (empty tables, freshness, row count drop, duplicates). Fails on an error-level check, so the mart is not reloaded and keeps the previous state. Results in dq.check_results.",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "run_dhl",
+								"activity": "run_costs",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -2398,6 +2689,7 @@
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_ga4_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_gsc_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_dhl_to_raw')]",
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_costs_to_raw')]",
 				"[concat(variables('factoryId'), '/linkedServices/ls_azure_sql')]"
 			]
 		},
