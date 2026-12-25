@@ -45,6 +45,9 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **Stock per variant:** `variations.py` also reads the stock, new column in the pipeline and in raw, `variation_key` in the mart;
   19 variants with their own stock
 - 85 automated tests (formulas, pages, agent) with made-up data and a simulated Claude
+- **Charts with round corners:** columns, bars and every block of a stacked column (`ui.stacked`)
+- The app can load private pages listed in `private/pages.json`; the file and the pages are not in the repository
+- Pull requests #6, #7 and #8 merged into `main`
 
 **Decisions**
 - D136: app layout with one page per agent; the Analytics agent opens on the dashboards – see decisions.md
@@ -59,11 +62,22 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 **Problems & solutions**
 - Payment fees 88 vs 97 EUR → Power BI adds the fees of all orders, also failed, pending and cancelled ones. They
   were never charged, so the app leaves them out (D139)
+- Plotly only rounds the end of a stacked column → each block gets its own start value and is drawn separately. Clicking the
+  legend no longer hides a part, because it would leave a gap
 
 **Open / next steps**
 - [x] Finish the design of the app
+
+*Tomorrow (2026-12-26)*
+- [ ] Check the first automatic night run with the new stock tables: new day in `fact_stock_daily` with variants, checks
+  `stock_units` and `stock_without_cost`, net sales and refunds unchanged
+- [ ] Price agent: mockup of the page (calculations with fixed formulas first, Claude explains later)
+
+*Soon*
+- [ ] Azure upgrade of the subscription on Sunday, 2026-12-27 (deadline: before 2027-01-01)
+
+*Later*
 - [ ] Connect the Claude API, then compare the models with 20 test questions; no real answer has been tested yet
-- [ ] Check the night run: new day in `fact_stock_daily`, checks `stock_units` and `stock_without_cost`
 - [ ] Purchasing: delivery time per supplier, purchase list (open orders); purchase prices of 4 Bugaia products
 - [ ] Own read-only database user for the app before hosting (today: own Entra ID login)
 - [ ] Docker image and hosting (D126); business log and saved insights (schema `agent`, D128)
