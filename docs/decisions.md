@@ -123,7 +123,7 @@ guides. Business rules (`BR-…`) are in the private repository; this file only 
 | D67 | 2026-12-12 | **No fact column that other columns give exactly** | Price per piece and revenue before discount are measures. Exceptions: `gross_margin`, `shop_paid_shipping_net` (NULL when the cost is missing). | active |
 | D68 | 2026-12-12 | **`total_users` not in the mart** | Cannot be added up across days. | active |
 | D69 | 2026-12-07 | **Main category = most assignments** (BR-CAT-03); labels skipped, tie → lowest ID | Products are assigned inconsistently; the rule gives the same result on every full refresh. | active |
-| D70 | 2026-12-11 | **`main_category` as a column in `dim_product`; `dim_category` not linked** | A second relationship would be a snowflake; one product has one main category. | active |
+| D70 | 2026-12-11 | **`main_category` as a column in `dim_product`; `dim_category` not linked** | All facts are at product level and every product has one main category, so the column gives the same numbers with one table and one relationship less (star schema). Alternative checked: `category_key` in `dim_product` → `dim_category` (snowflake); valid, but no gain today. **Switch when** there are facts per category (e.g. sales targets) or reports need subcategories (then a rule is needed for products with several). Confirmed 2026-12-19 while building the Power BI model. | active |
 | D71 | 2026-12-09 | **Variations are a lookup only** (no `dim_variation`) | The mart procedure reads their cost from staging; no variation level in the frontend. | active |
 | D72 | 2026-12-08 | **Channel names = GA4 names** (BR-MKT-07) | Orders and sessions comparable per channel without joining facts. | active |
 | D73 | 2026-12-11 | **`email_campaign` instead of `utm_campaign`** | For paid search the column only repeated `campaign_key`; the newsletter name is the only new information. | active |
@@ -208,8 +208,10 @@ Full wording in the business rules (`BR-…`, private repository).
 
 | ID | Date | Decision | Why | Status |
 |---|---|---|---|---|
-| D108 | 2026-12-12 | **Streamlit as the main frontend, Power BI optional later** ([agent_platform_plan.md](agent_platform_plan.md)) | Own AI chat next to the charts; runs on a Mac (Power BI Desktop needs Windows). Confirmed 2026-12-17 against the BI proposal (which named Power BI). | planned |
-| D109 | 2026-12-12 | **Agents read only, see no personal data, and only suggest** ([agent_platform_plan.md](agent_platform_plan.md)) | Own read-only database user for the mart; a person decides. | planned |
+| D109 | 2026-12-12 | **Agents read only, see no personal data, and only suggest** ([agent_platform_plan.md](agent_platform_plan.md)) | Own database user that can only read the mart; a person decides. The only exception is their own insights table (D128). | planned |
+| D126 | 2026-12-18 | **Hosting: Azure Container Apps**; the app is built as a Docker image from the start; login with Microsoft; managed identity to the mart (no password). Optional public demo on Streamlit Community Cloud with sample data only | Scales to zero: about 0–5 EUR/month for a few visits a week (App Service B1 about 12–13 EUR, always on). Stays inside Azure (Key Vault, firewall, read-only access). Streamlit Community Cloud would need a wide-open database firewall and keep the password outside Azure. Cost: 20–30 s start after a pause. | planned |
+| D127 | 2026-12-18 | **Power BI for the dashboard pages, Streamlit for agents, insights and business log** ([agent_platform_plan.md](agent_platform_plan.md)) | The dashboard design can be changed by drag and drop, without code; the star schema fits Power BI; a Windows PC is available. Desktop and publishing to the own workspace are free. Rejected: Tableau Cloud (900 USD/year), Streamlit charts (every design change needs code). Downside: two tools, ratios also in DAX. | planned |
+| D128 | 2026-12-18 | **Power BI and the agents are connected through the database**: shared KPI views; agents save insights in a table of their own schema `agent`, which Power BI shows; links in both directions | Same numbers in both tools, no extra licence. `mart` stays read-only for the app. Embedding the report in Streamlit stays possible later (Power BI Pro, about 14 USD per viewer and month). Downside: new insights appear only after a Power BI refresh. | planned |
 
 ---
 
@@ -231,3 +233,4 @@ Kept so the project log still makes sense.
 | R10 | 2026-12-08 | Free returns cost shipping (open) | D89 (2026-12-10) | Decided: return labels are shipping cost. |
 | R11 | 2026-12-08 | Revenue counts `completed` orders only (D76, BR-ORD-02) | D117 (2026-12-17) | Revenue less refunds in the period recorded (BI proposal) needs refunded orders in the revenue and refunds as their own records. |
 | R12 | 2026-12-07 | Full refunds excluded by status; partial refunds added when the first one occurs (D79) | D113, D118 (2026-12-17) | Refunds are extracted and deducted in the refund period as their own records. |
+| R13 | 2026-12-12 | Streamlit as the main frontend, Power BI optional later (D108) | D127 (2026-12-18) | The dashboard should be designed without code; a Windows PC for Power BI Desktop is available. Streamlit stays for the agents. |

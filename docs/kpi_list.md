@@ -30,7 +30,7 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | O6 | **Delivery rate, delivery time** – ✅ left out 2026-12-17 (D114) | Delivered orders, time to delivery | DHL invoices have no delivery data; tracking numbers are not stored (BR-PRV-01) | a) drop; b) DHL tracking API (needs tracking numbers → privacy decision) |
 | O7 | **Returns** – ✅ decided 2026-12-17: return = refund (BR-ORD-09) | Returned orders / units | WooCommerce has no return records; return labels are only a cost (BR-CST-12) | a) return = refund (with O2); b) manual returns log; c) drop |
 | O8 | **Qualified visit** – ✅ dropped 2026-12-17 (D115): engagement rate covers it | Qualified sessions / sessions | Not defined | Define (e.g. engaged session with a product page, or ≥ 2 pages) |
-| O9 | **Platform** – ✅ frontend = Streamlit (D108, confirmed 2026-12-17) | PostgreSQL, Power BI, Notion, Meta Ads, accounting | Azure SQL, Streamlit planned (D108), docs in the repo, Google Ads only | Proposal wording or architecture to be aligned |
+| O9 | **Platform** – ✅ dashboard = Power BI, agents = Streamlit (D127, 2026-12-18) | PostgreSQL, Power BI, Notion, Meta Ads, accounting | Azure SQL, Power BI and Streamlit planned (D127), docs in the repo, Google Ads only | Proposal wording or architecture to be aligned |
 | O10 | **Revenue base** – ✅ decided 2026-12-17 (BR-ORD-02, D117) | Revenue less refunds; cancelled orders excluded | Revenue = `completed` only (BR-ORD-02); refunds not extracted (BR-ORD-05) | Which statuses carry revenue now that refunds are deducted separately (D113)? Proposal: `completed`, `processing`, `on-hold`, `refunded` (not `cancelled`), refunds deducted on their date. Changes BR-ORD-02 and BR-ORD-05 |
 
 ---
