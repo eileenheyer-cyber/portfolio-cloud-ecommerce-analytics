@@ -14,7 +14,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Betrieb** | Läuft seit 2026-12-06 täglich automatisch in Azure |
-| **Umfang pro Lauf** | 4 Quellen → 11 JSON-Dateien + 1 CSV (DHL) → 15 Raw-Tabellen → 11 Mart-Tabellen |
+| **Umfang pro Lauf** | 4 Quellen → 14 JSON-Dateien + 3 CSV (DHL, Betriebskosten, Newsletter) → 21 Raw-Tabellen → 19 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
 | **Datenqualität** | 61 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
@@ -152,7 +152,11 @@ Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten)
 | `fact_web_daily` | ein Tag pro Kanal (GA4-Besuche) | Tag + Kanal |
 | `fact_ad_spend_daily` | ein Tag pro Kampagne (Kosten, Klicks, Impressionen) | Tag + Kampagne |
 | `fact_search_daily` | ein Tag pro Google-Suchtyp (Search Console: Klicks, Impressionen, Position) | Tag + Suchtyp |
+| `fact_landing_page_daily` | ein Tag pro Einstiegsseite (Besuche aus GA4, Verkäufe aus WooCommerce) | Tag + Seite |
+| `dim_funnel_step` | ein Schritt des Kauf-Funnels (Besuch → Warenkorb → Checkout → Bestellung) | feste Nummer = Reihenfolge |
+| `fact_funnel_daily` | ein Tag pro Kanal und Funnel-Schritt (Sitzungen aus GA4, Bestellungen aus WooCommerce) | Tag + Kanal + Schritt |
 | `fact_operating_costs` | ein Kostenbeleg pro Monat (Software, Verpackung, Ausstattung, Sonstiges) | Beleg + Monat |
+| `fact_email_campaigns` | ein Newsletter mit E-Mail-Funnel (versendet, geöffnet, geklickt aus MailPoet; Besuche aus GA4; Bestellungen aus WooCommerce) | Kampagnen-Slug |
 
 Bestellungen und Besuche teilen sich `dim_date` und `dim_channel`: Beide werden erst pro Tag und Kanal summiert und
 dann verglichen. Ein direkter Join würde jede Bestellung pro Besuchszeile wiederholen und den Umsatz vervielfachen.

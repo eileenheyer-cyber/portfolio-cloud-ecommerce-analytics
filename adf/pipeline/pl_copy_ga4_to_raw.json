@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_ga4_to_raw",
 	"properties": {
-		"description": "Copies the six GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
+		"description": "Copies the seven GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
 		"activities": [
 			{
 				"name": "copy_daily_traffic_json_to_sql",
@@ -382,6 +382,71 @@
 						"parameters": {
 							"schema_name": "raw",
 							"table_name": "ga4_google_ads_daily"
+						}
+					}
+				]
+			},
+			{
+				"name": "copy_funnel_sessions_json_to_sql",
+				"description": "Loads the GA4 funnel sessions report from the JSON file (raw/ga4/funnel_sessions) into raw.ga4_funnel_sessions\n",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "copy_google_ads_daily_json_to_sql",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.ga4_funnel_sessions",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_json_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "ga4/funnel_sessions",
+							"file_name": {
+								"value": "@concat('funnel_sessions_', pipeline().parameters.load_date, '.json')\n",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "ga4_funnel_sessions"
 						}
 					}
 				]

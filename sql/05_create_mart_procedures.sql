@@ -69,6 +69,20 @@ BEGIN
 
 
     -- ========================================================
+    -- DIM_FUNNEL_STEP: purchase funnel steps in order (D111)
+    -- ========================================================
+
+    TRUNCATE TABLE mart.dim_funnel_step;
+
+    INSERT INTO mart.dim_funnel_step (funnel_step_key, funnel_step, source, ga4_event_name)
+    VALUES
+        (1, N'Visit',            N'GA4 sessions',       N'session_start'),
+        (2, N'Add to cart',      N'GA4 sessions',       N'add_to_cart'),
+        (3, N'Checkout started', N'GA4 sessions',       N'begin_checkout'),
+        (4, N'Order',            N'WooCommerce orders', NULL);
+
+
+    -- ========================================================
     -- DIM_CAMPAIGN: Google Ads campaigns from the ad cost data
     -- ========================================================
 
@@ -561,6 +575,98 @@ BEGIN
 
 
     -- ========================================================
+    -- FACT_LANDING_PAGE_DAILY: GA4 visits and WooCommerce sales
+    -- per day and first page of the visit. Both sources are brought to
+    -- the same path (no domain, no query string, no trailing slash).
+    -- Orders without a saved first page count as (not set).
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_landing_page_daily;
+
+    WITH visits_and_sales AS (
+        SELECT
+            CAST(CONVERT(CHAR(8), report_date, 112) AS INT) AS date_key,
+            landing_page AS page,
+            sessions,
+            engaged_sessions,
+            0 AS sales_orders,
+            CAST(0 AS DECIMAL(10,2)) AS net_revenue
+        FROM staging.ga4_landing_pages
+
+        UNION ALL
+
+        SELECT
+            o.order_date_key,
+            CASE WHEN m.session_entry LIKE 'http%'             -- https://luandla.de/... → /...
+                 THEN SUBSTRING(m.session_entry, CHARINDEX('/', m.session_entry + '/', 9), 400)
+                 ELSE LEFT(m.session_entry, 400) END,
+            0, 0, 1, o.net_revenue
+        FROM mart.fact_orders AS o
+        LEFT JOIN staging.woocommerce_order_meta AS m
+            ON m.order_id = o.order_id
+        WHERE o.is_sale = 1
+    )
+    INSERT INTO mart.fact_landing_page_daily
+        (date_key, landing_page, is_shop_page, sessions, engaged_sessions, sales_orders, net_revenue)
+    SELECT
+        v.date_key,
+        p.landing_page,
+        CASE WHEN p.landing_page = N'(not set)' OR p.landing_page LIKE '/wp-%' THEN 0 ELSE 1 END,
+        SUM(v.sessions),
+        SUM(v.engaged_sessions),
+        SUM(v.sales_orders),
+        SUM(v.net_revenue)
+    FROM visits_and_sales AS v
+    CROSS APPLY (SELECT LEFT(v.page, CHARINDEX('?', v.page + '?') - 1) AS path) AS a
+    CROSS APPLY (SELECT CASE
+            WHEN COALESCE(a.path, '') IN ('', '(not set)') THEN N'(not set)'
+            WHEN a.path LIKE '/checkout/order-pay/%' THEN N'/checkout/order-pay'    -- without the order number
+            WHEN LEN(a.path) > 1 AND RIGHT(a.path, 1) = '/' THEN LEFT(a.path, LEN(a.path) - 1)
+            ELSE a.path END AS landing_page) AS p
+    GROUP BY v.date_key, p.landing_page;
+
+
+    -- ========================================================
+    -- FACT_FUNNEL_DAILY: sessions per funnel step from GA4 and
+    -- valid orders from WooCommerce, per day and channel (D111).
+    -- From 2026-01-26: before that day add_to_cart and
+    -- begin_checkout were not tracked, the funnel would be wrong.
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_funnel_daily;
+
+    DECLARE @funnel_start_key INT = 20260126;
+
+    WITH steps AS (
+        SELECT                                              -- steps 1–3: GA4 sessions with the event
+            CAST(CONVERT(CHAR(8), f.report_date, 112) AS INT) AS date_key,
+            COALESCE(ch.channel_key, -1) AS channel_key,    -- unknown GA4 group → Unassigned
+            fs.funnel_step_key,
+            f.sessions AS step_count
+        FROM staging.ga4_funnel_sessions AS f
+        INNER JOIN mart.dim_funnel_step AS fs
+            ON f.event_name = fs.ga4_event_name
+        LEFT JOIN mart.dim_channel AS ch
+            ON f.session_default_channel_group = ch.channel
+
+        UNION ALL
+
+        SELECT                                              -- step 4: valid orders by order date (D110)
+            order_date_key,
+            channel_key,
+            4,
+            1
+        FROM mart.fact_orders
+        WHERE is_valid_order = 1
+    )
+    INSERT INTO mart.fact_funnel_daily (date_key, channel_key, funnel_step_key, step_count)
+    SELECT date_key, channel_key, funnel_step_key, SUM(step_count)
+    FROM steps
+    WHERE date_key >= @funnel_start_key
+    GROUP BY date_key, channel_key, funnel_step_key;
+
+
+    -- ========================================================
     -- FACT_SHIPPING_MONTHLY: DHL cost by drop-off month vs.
     -- shipping paid by customers by order month (BR-CST-08/09/10)
     -- ========================================================
@@ -637,6 +743,57 @@ BEGIN
         ON cc.source_category = c.category;
 
 
+    -- ========================================================
+    -- FACT_EMAIL_CAMPAIGNS (D134): one row per newsletter from
+    -- the MailPoet CSV, GA4 Email sessions or Email orders;
+    -- matched on the utm_campaign slug
+    -- ========================================================
+
+    TRUNCATE TABLE mart.fact_email_campaigns;
+
+    WITH web AS (
+        SELECT LOWER(TRIM(session_campaign_name)) AS campaign, SUM(sessions) AS sessions
+        FROM staging.ga4_daily_traffic
+        WHERE session_default_channel_group = N'Email'
+          AND session_campaign_name NOT LIKE N'(%'          -- (not set), (direct): no newsletter name
+        GROUP BY LOWER(TRIM(session_campaign_name))
+    ),
+    orders AS (
+        SELECT LOWER(TRIM(email_campaign)) AS campaign,
+               SUM(CAST(is_valid_order AS INT)) AS valid_orders,
+               SUM(CAST(is_sale AS INT)) AS sales_orders,
+               SUM(CASE WHEN is_sale = 1 THEN net_revenue ELSE 0 END) AS net_revenue
+        FROM mart.fact_orders
+        WHERE email_campaign IS NOT NULL
+        GROUP BY LOWER(TRIM(email_campaign))
+    ),
+    campaigns AS (
+        SELECT campaign FROM staging.email_campaigns
+        UNION SELECT campaign FROM web
+        UNION SELECT campaign FROM orders
+    )
+    INSERT INTO mart.fact_email_campaigns
+        (campaign, send_date_key, sent, tracked, opened, clicked, sessions, valid_orders, sales_orders, net_revenue)
+    SELECT
+        n.campaign,
+        CAST(CONVERT(CHAR(8), e.send_date, 112) AS INT),
+        e.sent,
+        e.tracked,
+        e.opened,
+        e.clicked,
+        COALESCE(w.sessions, 0),
+        COALESCE(o.valid_orders, 0),
+        COALESCE(o.sales_orders, 0),
+        COALESCE(o.net_revenue, 0)
+    FROM campaigns AS n
+    LEFT JOIN staging.email_campaigns AS e
+        ON e.campaign = n.campaign
+    LEFT JOIN web AS w
+        ON w.campaign = n.campaign
+    LEFT JOIN orders AS o
+        ON o.campaign = n.campaign;
+
+
     COMMIT TRANSACTION;
 
 END;
@@ -661,9 +818,13 @@ UNION ALL SELECT 'fact_refunds', COUNT(*) FROM mart.fact_refunds
 UNION ALL SELECT 'fact_web_daily', COUNT(*) FROM mart.fact_web_daily
 UNION ALL SELECT 'fact_ad_spend_daily', COUNT(*) FROM mart.fact_ad_spend_daily
 UNION ALL SELECT 'fact_search_daily', COUNT(*) FROM mart.fact_search_daily
+UNION ALL SELECT 'fact_landing_page_daily', COUNT(*) FROM mart.fact_landing_page_daily
+UNION ALL SELECT 'dim_funnel_step', COUNT(*) FROM mart.dim_funnel_step
+UNION ALL SELECT 'fact_funnel_daily', COUNT(*) FROM mart.fact_funnel_daily
 UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly
 UNION ALL SELECT 'dim_cost_category', COUNT(*) FROM mart.dim_cost_category
-UNION ALL SELECT 'fact_operating_costs', COUNT(*) FROM mart.fact_operating_costs;
+UNION ALL SELECT 'fact_operating_costs', COUNT(*) FROM mart.fact_operating_costs
+UNION ALL SELECT 'fact_email_campaigns', COUNT(*) FROM mart.fact_email_campaigns;
 
 -- Check: net revenue of sales, refunds deducted (BR-ORD-02, BR-ORD-05)
 SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue,

@@ -135,12 +135,36 @@
 				}
 			},
 			{
+				"name": "run_email",
+				"description": "Loads the MailPoet newsletter totals (CSV written by the Function App, extract/mailpoet.py) from the lake into the raw table. Runs only if the costs succeeded.",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "run_costs",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "pl_copy_email_to_raw",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
 				"name": "check_raw",
 				"description": "Data quality checks on raw and staging (empty tables, freshness, row count drop, duplicates). Fails on an error-level check, so the mart is not reloaded and keeps the previous state. Results in dq.check_results.",
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "run_costs",
+						"activity": "run_email",
 						"dependencyConditions": [
 							"Succeeded"
 						]

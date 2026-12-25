@@ -128,12 +128,15 @@ BEGIN
         UNION ALL SELECT 'raw.ga4_page_events',                COUNT(*), MAX(loaded_at) FROM raw.ga4_page_events
         UNION ALL SELECT 'raw.ga4_audience',                   COUNT(*), MAX(loaded_at) FROM raw.ga4_audience
         UNION ALL SELECT 'raw.ga4_google_ads_daily',           COUNT(*), MAX(loaded_at) FROM raw.ga4_google_ads_daily
+        UNION ALL SELECT 'raw.ga4_funnel_sessions',            COUNT(*), MAX(loaded_at) FROM raw.ga4_funnel_sessions
         UNION ALL SELECT 'raw.gsc_search_performance',         COUNT(*), MAX(loaded_at) FROM raw.gsc_search_performance
         UNION ALL SELECT 'raw.gsc_daily_totals',               COUNT(*), MAX(loaded_at) FROM raw.gsc_daily_totals
         UNION ALL SELECT 'raw.dhl_parcels',                    COUNT(*), MAX(loaded_at) FROM raw.dhl_parcels;
 
         -- raw.operating_costs is left out on purpose: it holds only checked invoices and may be
         -- empty or shrink; that must not stop the mart (warning no_operating_costs instead)
+        -- raw.email_campaigns is left out too: its extract may fail without stopping
+        -- the run (warning email_campaign_not_in_csv shows missing ones)
 
         -- Empty table (e.g. a copy step failed after emptying it)
         INSERT INTO #results
@@ -280,6 +283,21 @@ BEGIN
         FROM (SELECT COALESCE(SUM(ad_cost), 0) AS v FROM staging.ga4_google_ads_daily) AS s
         CROSS JOIN (SELECT COALESCE(SUM(ad_cost), 0) AS v FROM mart.fact_ad_spend_daily) AS m;
 
+        -- Reconciliation: funnel from 2026-01-26, GA4 sessions = staging, orders = valid orders
+        INSERT INTO #results
+        SELECT 'funnel_steps', 'mart.fact_funnel_daily', 'error',
+               CASE WHEN s.v <> m.v OR o.v <> m.o THEN 1 ELSE 0 END, ABS(m.v - s.v) + ABS(m.o - o.v), 0,
+               CONCAT('GA4 sessions: staging ', s.v, ', mart ', m.v, '; orders: fact_orders ', o.v, ', mart ', m.o)
+        FROM (SELECT COALESCE(SUM(f.sessions), 0) AS v
+              FROM staging.ga4_funnel_sessions AS f
+              INNER JOIN mart.dim_funnel_step AS fs ON f.event_name = fs.ga4_event_name
+              WHERE f.report_date >= '2026-01-26') AS s
+        CROSS JOIN (SELECT COUNT(*) AS v FROM mart.fact_orders
+                    WHERE is_valid_order = 1 AND order_date_key >= 20260126) AS o
+        CROSS JOIN (SELECT COALESCE(SUM(CASE WHEN funnel_step_key < 4 THEN step_count END), 0) AS v,
+                           COALESCE(SUM(CASE WHEN funnel_step_key = 4 THEN step_count END), 0) AS o
+                    FROM mart.fact_funnel_daily) AS m;
+
         -- Reconciliation: Search Console clicks and impressions, staging = mart
         INSERT INTO #results
         SELECT 'search_totals', 'mart.fact_search_daily', 'error',
@@ -287,6 +305,22 @@ BEGIN
                CONCAT('clicks: staging ', s.c, ', mart ', m.c, '; impressions: staging ', s.i, ', mart ', m.i)
         FROM (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM staging.gsc_daily_totals) AS s
         CROSS JOIN (SELECT COALESCE(SUM(clicks), 0) AS c, COALESCE(SUM(impressions), 0) AS i FROM mart.fact_search_daily) AS m;
+
+        -- Reconciliation: landing pages, GA4 sessions = staging and sales = fact_orders
+        INSERT INTO #results
+        SELECT 'landing_page_sessions', 'mart.fact_landing_page_daily', 'error',
+               CASE WHEN s.v <> m.v THEN 1 ELSE 0 END, m.v - s.v, 0,
+               CONCAT('staging ', s.v, ', mart ', m.v)
+        FROM (SELECT COALESCE(SUM(sessions), 0) AS v FROM staging.ga4_landing_pages) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(sessions), 0) AS v FROM mart.fact_landing_page_daily) AS m;
+
+        INSERT INTO #results
+        SELECT 'landing_page_sales', 'mart.fact_landing_page_daily', 'error',
+               CASE WHEN o.n <> m.n OR ABS(o.v - m.v) > @tolerance THEN 1 ELSE 0 END, m.v - o.v, @tolerance,
+               CONCAT('fact_orders ', o.n, ' sales, ', o.v, ' EUR; landing pages ', m.n, ' sales, ', m.v, ' EUR')
+        FROM (SELECT COUNT(*) AS n, COALESCE(SUM(net_revenue), 0) AS v FROM mart.fact_orders WHERE is_sale = 1) AS o
+        CROSS JOIN (SELECT COALESCE(SUM(sales_orders), 0) AS n, COALESCE(SUM(net_revenue), 0) AS v
+                    FROM mart.fact_landing_page_daily) AS m;
 
         -- Reconciliation: operating costs, staging = mart (a month outside dim_date would drop out)
         INSERT INTO #results
@@ -309,6 +343,24 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'cost rows without a known category'
         FROM mart.fact_operating_costs
         WHERE cost_category_key = -1;
+
+        -- Reconciliation: email orders, fact_orders = fact_email_campaigns
+        INSERT INTO #results
+        SELECT 'email_orders', 'mart.fact_email_campaigns', 'error',
+               CASE WHEN o.v <> m.v THEN 1 ELSE 0 END, m.v - o.v, 0,
+               CONCAT('fact_orders ', o.v, ' valid email orders, email campaigns ', m.v)
+        FROM (SELECT COUNT(*) AS v FROM mart.fact_orders
+              WHERE email_campaign IS NOT NULL AND is_valid_order = 1) AS o
+        CROSS JOIN (SELECT COALESCE(SUM(valid_orders), 0) AS v FROM mart.fact_email_campaigns) AS m;
+
+        -- Newsletters with visits or orders but no MailPoet totals: MailPoet
+        -- extract failed, or the newsletter links have no or another utm_campaign
+        INSERT INTO #results
+        SELECT 'email_campaign_not_in_csv', 'mart.fact_email_campaigns', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0,
+               LEFT(CONCAT('newsletters without MailPoet totals: ', STRING_AGG(campaign, ', ')), 400)
+        FROM mart.fact_email_campaigns
+        WHERE sent IS NULL;
 
         -- Paid orders without a known campaign (ROAS would miss them, BR-MKT-04)
         INSERT INTO #results
@@ -360,6 +412,12 @@ BEGIN
                CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'lines without a campaign in dim_campaign'
         FROM mart.fact_order_items AS f
         WHERE NOT EXISTS (SELECT 1 FROM mart.dim_campaign AS d WHERE d.campaign_key = f.campaign_key);
+
+        INSERT INTO #results
+        SELECT 'orphan_keys', 'mart.fact_landing_page_daily.date_key', 'error',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'landing page rows without a day in dim_date'
+        FROM mart.fact_landing_page_daily AS f
+        WHERE NOT EXISTS (SELECT 1 FROM mart.dim_date AS d WHERE d.date_key = f.date_key);
 
         INSERT INTO #results
         SELECT 'orphan_keys', 'mart.fact_search_daily.date_key', 'error',

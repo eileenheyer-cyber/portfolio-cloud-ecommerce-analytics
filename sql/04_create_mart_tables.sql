@@ -1,6 +1,6 @@
 -- ============================================================
 -- MART TABLES
--- Star schema for Power BI (stage 1c: sales, refunds, channels, web traffic, ad cost).
+-- Star schema for Power BI (stage 1c: sales, refunds, channels, web traffic, ad cost, funnel, email).
 --
 -- Rules for the mart layer:
 --   * tables, filled by mart.usp_load_mart (05) as a full refresh
@@ -19,9 +19,12 @@
 
 DROP TABLE IF EXISTS mart.fact_refund_items;   -- replaced by fact_refunds (2026-12-17)
 DROP TABLE IF EXISTS mart.fact_refunds;
+DROP TABLE IF EXISTS mart.fact_funnel_daily;
+DROP TABLE IF EXISTS mart.fact_email_campaigns;
 DROP TABLE IF EXISTS mart.fact_operating_costs;
 DROP TABLE IF EXISTS mart.fact_shipping_monthly;
 DROP TABLE IF EXISTS mart.fact_search_daily;
+DROP TABLE IF EXISTS mart.fact_landing_page_daily;
 DROP TABLE IF EXISTS mart.fact_ad_spend_daily;
 DROP TABLE IF EXISTS mart.fact_web_daily;
 DROP TABLE IF EXISTS mart.fact_order_items;
@@ -32,6 +35,7 @@ DROP TABLE IF EXISTS mart.dim_category;
 DROP TABLE IF EXISTS mart.dim_campaign;
 DROP TABLE IF EXISTS mart.dim_channel;
 DROP TABLE IF EXISTS mart.dim_cost_category;
+DROP TABLE IF EXISTS mart.dim_funnel_step;
 DROP TABLE IF EXISTS mart.dim_date;
 
 
@@ -423,6 +427,86 @@ END;
 
 
 -- ============================================================
+-- MART.FACT_LANDING_PAGE_DAILY
+-- One row represents one day per landing page (first page of a
+-- visit): visits from GA4, sales from WooCommerce by order date
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_landing_page_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_landing_page_daily (
+
+        date_key INT NOT NULL,
+        landing_page NVARCHAR(400) NOT NULL,  -- path without domain, e.g. /brand/taith; (not set) = unknown
+        is_shop_page BIT NOT NULL,            -- 0 = WordPress login or unknown page: leave out when comparing pages
+
+        sessions INT NOT NULL,                -- GA4, only visitors who accepted cookies
+        engaged_sessions INT NOT NULL,
+        sales_orders INT NOT NULL,            -- sales only (BR-ORD-02)
+        net_revenue DECIMAL(10,2) NOT NULL,   -- net sales before sales returns
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_landing_page_daily PRIMARY KEY (date_key, landing_page)
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.DIM_FUNNEL_STEP
+-- One row represents one step of the purchase funnel (D111):
+-- visit → add to cart → checkout started from GA4, order from WooCommerce
+-- ============================================================
+
+IF OBJECT_ID('mart.dim_funnel_step', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.dim_funnel_step (
+
+        funnel_step_key INT PRIMARY KEY,   -- fixed numbers = order of the steps (sort by this)
+        funnel_step NVARCHAR(50) NOT NULL, -- label for reports
+        source NVARCHAR(50) NOT NULL,      -- what is counted: GA4 sessions or WooCommerce orders
+        ga4_event_name NVARCHAR(100) NULL, -- GA4 event behind the step; NULL = WooCommerce
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_FUNNEL_DAILY
+-- One row represents one day per channel and funnel step.
+-- Starts 2026-01-26, the first day all GA4 steps were tracked.
+-- GA4 steps count consenting visitors only, the order step counts
+-- every order: on single days orders can exceed checkout sessions
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_funnel_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_funnel_daily (
+
+        date_key INT NOT NULL,
+        channel_key INT NOT NULL,          -- GA4 channel group / order attribution → dim_channel (BR-MKT-07)
+        funnel_step_key INT NOT NULL,      -- → dim_funnel_step
+
+        step_count INT NOT NULL,           -- sessions with the step (GA4) or valid orders (WooCommerce, D110)
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_funnel_daily PRIMARY KEY (date_key, channel_key, funnel_step_key)
+
+    );
+
+END;
+
+
+-- ============================================================
 -- MART.FACT_SHIPPING_MONTHLY
 -- One row represents one month: DHL cost vs. shipping paid by
 -- customers (BR-CST-08); orders by order month
@@ -505,6 +589,41 @@ BEGIN
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
 
         CONSTRAINT PK_fact_operating_costs PRIMARY KEY (document_id, month_key)
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_EMAIL_CAMPAIGNS
+-- One row represents one newsletter (utm_campaign slug) with its
+-- email funnel: sent → opened → clicked (MailPoet
+-- endpoint) → visits (GA4) → orders (WooCommerce), D134.
+-- Totals only, no subscriber data (BR-PRV-01)
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_email_campaigns', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_email_campaigns (
+
+        campaign NVARCHAR(255) PRIMARY KEY,    -- utm_campaign slug, lower case; mailpoet-<id> = no slug
+        send_date_key INT NULL,                -- refers to dim_date; NULL = not in the MailPoet CSV
+
+        -- MailPoet totals; NULL = newsletter not in the MailPoet CSV
+        sent INT NULL,                         -- recipients
+        tracked INT NULL,                      -- recipients sent with tracking: base for open and click rate
+        opened INT NULL,                       -- unique opens (too high: Apple Mail opens every mail)
+        clicked INT NULL,                      -- unique clicks: the reliable email step
+
+        -- From the shop side
+        sessions INT NOT NULL,                 -- GA4 sessions, Email channel (consenting visitors only)
+        valid_orders INT NOT NULL,             -- orders that count (D110)
+        sales_orders INT NOT NULL,             -- orders with revenue (BR-ORD-02)
+        net_revenue DECIMAL(10,2) NOT NULL,    -- EUR, net revenue of the sales, before sales returns
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );
 

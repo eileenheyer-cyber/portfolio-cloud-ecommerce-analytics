@@ -518,6 +518,29 @@ FROM raw.ga4_google_ads_daily;
 GO
 
 
+-- ============================================================
+-- STAGING.GA4_FUNNEL_SESSIONS
+-- One row represents one day per channel and funnel event
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.ga4_funnel_sessions AS
+SELECT
+
+    -- Day of the sessions
+    CONVERT(date, report_date, 112) AS report_date,
+
+    -- Traffic origin and funnel event
+    session_default_channel_group,
+    event_name,
+
+    -- Sessions with the event (each session once) and how often it fired
+    sessions,
+    event_count
+
+FROM raw.ga4_funnel_sessions;
+GO
+
+
 
 -- ############################################################
 -- GOOGLE SEARCH CONSOLE
@@ -678,4 +701,31 @@ SELECT
     spread_months
 
 FROM raw.operating_costs;
+GO
+
+
+-- ############################################################
+-- EMAIL CAMPAIGNS
+-- ############################################################
+
+
+-- ============================================================
+-- STAGING.EMAIL_CAMPAIGNS
+-- One row represents one MailPoet newsletter with its totals
+-- (already checked by extract/mailpoet.py)
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.email_campaigns AS
+SELECT
+
+    LOWER(TRIM(campaign)) AS campaign,
+    send_date,
+
+    -- Totals from MailPoet (tracked = recipients that can be measured)
+    sent,
+    tracked,
+    opened,
+    clicked
+
+FROM raw.email_campaigns;
 GO
