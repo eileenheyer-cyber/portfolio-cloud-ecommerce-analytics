@@ -268,7 +268,8 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ Sales returns from the WooCommerce refunds (2026-12-17)
 - ✅ Search Console totals, operating costs and landing pages in the mart (2026-12-19)
 - ✅ Purchase funnel and email funnel in the mart (2026-12-25)
-- ✅ Four dashboards in Streamlit, design tested in Power BI before ([app](app/README.md), 2026-12-25)
+- ✅ Daily stock per product and variant in the mart (2026-12-25)
+- ✅ Five dashboards in Streamlit, design tested in Power BI before ([app](app/README.md), 2026-12-25)
 - ⏳ AI agents in the same app: Analytics agent built, Claude API not connected yet ([plan](docs/agent_platform_plan.md))
 
 **After that – reliability and operations**
