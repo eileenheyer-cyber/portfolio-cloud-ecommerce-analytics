@@ -263,8 +263,11 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ E-mail alert when the pipeline fails, via Terraform (2026-12-08)
 - ✅ Web traffic and ad cost in the mart: conversion rate and ROAS (2026-12-08)
 - ✅ Mart stage 2 (costs): purchase prices from WooCommerce, DHL shipping costs from the monthly invoices (2026-12-11)
-- ⏳ Returns table from the WooCommerce refunds
-- ⏳ Power BI report with a semantic model
+- ✅ Sales returns from the WooCommerce refunds (2026-12-17)
+- ✅ Search Console totals, operating costs and landing pages in the mart (2026-12-19)
+- ✅ Purchase funnel and email funnel in the mart (2026-12-25)
+- ⏳ Power BI report with a semantic model (mart tables connected, measures and dashboards still to come)
+- ⏳ Streamlit app with AI agents ([plan](docs/agent_platform_plan.md))
 
 **After that – reliability and operations**
 

@@ -267,8 +267,11 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ E-Mail-Alarm bei fehlgeschlagener Pipeline, per Terraform (2026-12-08)
 - ✅ Web-Traffic und Werbekosten im Mart: Conversion-Rate und ROAS (2026-12-08)
 - ✅ Mart Stufe 2 (Kosten): Einkaufspreise aus WooCommerce, DHL-Versandkosten aus den Monatsrechnungen (2026-12-11)
-- ⏳ Retourentabelle aus den WooCommerce-Erstattungen
-- ⏳ Power BI-Bericht mit semantischem Modell
+- ✅ Retouren aus den WooCommerce-Erstattungen (2026-12-17)
+- ✅ Search-Console-Summen, Betriebskosten und Landingpages im Mart (2026-12-19)
+- ✅ Kauf-Funnel und E-Mail-Funnel im Mart (2026-12-25)
+- ⏳ Power BI-Bericht mit semantischem Modell (Mart-Tabellen angebunden, Measures und Dashboards folgen)
+- ⏳ Streamlit-App mit KI-Agenten ([Plan](docs/agent_platform_plan.md))
 
 **Danach – Zuverlässigkeit und Betrieb**
 
