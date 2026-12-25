@@ -918,7 +918,7 @@
 			},
 			{
 				"name": "copy_variations_json_to_sql",
-				"description": "Loads the variations of variable products (own purchase price, BR-CST-01) from the lake into raw.woocommerce_variations (table emptied first). Used as a cost lookup in staging.",
+				"description": "Loads the variations of variable products (own purchase price, BR-CST-01) from the lake into raw.woocommerce_variations (table emptied first). Used for the purchase price and the stock per variant (D142).",
 				"type": "Copy",
 				"dependsOn": [
 					{
@@ -1047,6 +1047,15 @@
 								"sink": {
 									"name": "cost_of_goods_sold",
 									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['stock_quantity']"
+								},
+								"sink": {
+									"name": "stock_quantity",
+									"type": "Int32"
 								}
 							},
 							{

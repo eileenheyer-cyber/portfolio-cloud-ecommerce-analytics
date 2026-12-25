@@ -32,13 +32,14 @@ def mart():
         ["order_id", "order_date", "customer_key", "channel_key", "is_sale", "net_revenue"]
     ].copy()
     items["product_key"] = [10, 11, 10, 11]
+    items["variation_key"] = 0
     items["quantity"] = [2, 1, 1, 1]
     items["is_shipped"] = items["is_sale"]
     items["cogs_net"] = [60.0, 30.0, 90.0, 20.0]
     items["gross_margin"] = items["net_revenue"] - items["cogs_net"]
     refund = {
         "order_id": 2, "refund_date": D("2026-12-03"), "customer_key": 2, "channel_key": 3,
-        "product_key": 11, "line_type": "product", "is_revenue_deduction": True, "is_return": True,
+        "product_key": 11, "variation_key": 0, "line_type": "product", "is_revenue_deduction": True, "is_return": True,
         "quantity": 1, "net_refund": 50.0, "cogs_net": 30.0,
     }  # fmt: skip
     shipping = {
@@ -122,6 +123,18 @@ def mart():
                 "step_count": [30, 6, 3, 1],
             }
         ),
+        # 10: sold out after its sale; 11: only sold and returned, back in stock; 12: slow, cost entered late
+        "fact_stock_daily": pd.DataFrame(
+            [
+                ("2026-11-30", 10, 1, 60.0, 119.0),
+                ("2026-11-30", 11, 0, 30.0, 59.5),
+                ("2026-11-30", 12, 4, None, 35.7),
+                ("2026-12-19", 10, 0, 60.0, 119.0),
+                ("2026-12-19", 11, 1, 30.0, 59.5),
+                ("2026-12-19", 12, 3, 20.0, 35.7),
+            ],
+            columns=["date", "product_key", "stock_quantity", "unit_cost", "price"],
+        ).assign(date=lambda d: pd.to_datetime(d["date"]), variation_key=0, variant=None),
         "fact_email_campaigns": pd.DataFrame(
             {
                 "campaign": ["x-mas"],

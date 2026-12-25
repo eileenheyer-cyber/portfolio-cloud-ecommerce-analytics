@@ -158,6 +158,7 @@ Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten)
 | `fact_funnel_daily` | ein Tag pro Kanal und Funnel-Schritt (Sitzungen aus GA4, Bestellungen aus WooCommerce) | Tag + Kanal + Schritt |
 | `fact_operating_costs` | ein Kostenbeleg pro Monat (Software, Verpackung, Ausstattung, Sonstiges) | Beleg + Monat |
 | `fact_email_campaigns` | ein Newsletter mit E-Mail-Funnel (versendet, geöffnet, geklickt aus MailPoet; Besuche aus GA4; Bestellungen aus WooCommerce) | Kampagnen-Slug |
+| `fact_stock_daily` | ein Produkt oder eine Variante im Shop an einem Tag (Bestand, Einkaufspreis, Verkaufspreis); behält seine Historie | Tag + Produkt + Variante |
 
 Bestellungen und Besuche teilen sich `dim_date` und `dim_channel`: Beide werden erst pro Tag und Kanal summiert und
 dann verglichen. Ein direkter Join würde jede Bestellung pro Besuchszeile wiederholen und den Umsatz vervielfachen.

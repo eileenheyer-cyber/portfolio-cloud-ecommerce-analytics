@@ -6,7 +6,7 @@ Describes every table and column in the `mart` schema (star schema for the Strea
 schema (results of the data quality checks, [below](#schema-dq--data-quality)). First, a short overview of the raw
 tables ([source overview](#raw-layer--source-overview)).
 
-- **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views.
+- **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views. Only `fact_stock_daily` keeps its history (D141).
 - **Key -1:** "unknown" (e.g. a deleted product, an order without an e-mail). This way every fact row finds a partner
   in the dimension.
 - **Amounts:** in EUR. "Net" = without VAT.
@@ -242,6 +242,7 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | order_date_key | INT | Order date (refers to `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Customer (refers to `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = product was deleted, the line still counts towards revenue | 987666 | BR-PRD-04 |
+| variation_key | BIGINT | Variant (e.g. size); 0 = no variant | 993964 | D142 |
 | channel_key | INT | Channel of the order (refers to `dim_channel`), same value as in `fact_orders` | 3 | BR-MKT-07 |
 | campaign_key | BIGINT | Google Ads campaign of the order (refers to `dim_campaign`), same value as in `fact_orders`; -1 = no campaign | 24548357986 | BR-MKT-04 |
 | is_sale | BIT | as in `fact_orders` | 1 | BR-ORD-02 |
@@ -297,6 +298,7 @@ All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 | customer_key | INT | Customer of the order (refers to `dim_customer`) | 26 | BR-CUS-01 |
 | channel_key | INT | Channel of the order (refers to `dim_channel`) | 1 | BR-MKT-07 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = deleted product, shipping or other | 987683 | BR-PRD-04 |
+| variation_key | BIGINT | Variant (e.g. size); 0 = no variant | 993964 | D142 |
 | refund_type | NVARCHAR(20) | `full` or `partial` (as WooCommerce stores it) | full | – |
 | is_revenue_deduction | BIT | 1 = the order has revenue (`is_sale`), so the refund is deducted; 0 = e.g. cancelled order, nothing to deduct | 1 | BR-ORD-05 |
 | is_return | BIT | 1 = the order was shipped (`completed` or `refunded`), so the refund is a return | 1 | BR-ORD-09 |
@@ -512,6 +514,29 @@ consent or not (as in `fact_funnel_daily`).
 
 ---
 
+## mart.fact_stock_daily
+
+One row = one product or variant in the shop on one day (D141, D142). **The only mart table that keeps its history:** the nightly
+load replaces the current day only. Starts on 2026-12-02; 2026-12-03 and 2026-12-04 are missing (no product file).
+Variants (sock size, pot colour) are recorded since 2026-12-25; variants that share one stock number are one row
+(`variation_key` 0).
+Lost days can be reloaded from the lake with `scripts/stock_history.py`.
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| date_key | INT | Day of the product file (refers to `dim_date`) | 20261225 | D141 |
+| product_key | BIGINT | Product (refers to `dim_product`) | 987682 | – |
+| variation_key | BIGINT | WooCommerce variation ID; 0 = no variant | 993964 | D142 |
+| variant | NVARCHAR(100) | Name of the variant; empty = no variant | 36-40 | D142 |
+| stock_quantity | INT | Units in stock; empty = stock not managed in WooCommerce | 2 | – |
+| unit_cost | DECIMAL(12,4) | Purchase price per unit on that day, net; empty = not filled in | 20.0000 | BR-CST-01 |
+| price | DECIMAL(10,2) | Selling price of the day incl. VAT (sale price if on sale) | 39.00 | – |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+**Read with care:** more units than the day before = delivery, return or manual correction; the table cannot tell them apart.
+
+---
+
 ## Relationships
 
 | From (many) | To (one) |
@@ -543,6 +568,8 @@ consent or not (as in `fact_funnel_daily`).
 | fact_operating_costs.month_key | dim_date.date_key |
 | fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
 | fact_email_campaigns.send_date_key | dim_date.date_key |
+| fact_stock_daily.date_key | dim_date.date_key |
+| fact_stock_daily.product_key | dim_product.product_key |
 
 ---
 
@@ -555,7 +582,7 @@ Script: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-One row = one check in one run (94 per night: 57 raw, 37 mart).
+One row = one check in one run (57 raw and 42 mart per night).
 
 | Column | Type | Description | Example |
 |---|---|---|---|
@@ -617,6 +644,8 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | vat_free_order | mart | Orders without VAT that the correction rule does not cover (new country or real tax exemption?) | warning | 0 |
 | orphan_keys | mart | Every fact row has its partner (product, customer, channel, campaign, day, order; refunds: product) – the mart has no foreign keys | error | 0 |
 | missing_cost | mart | Sold lines (of existing products) without a purchase price – enter it in WooCommerce | warning | 0 |
+| stock_units | mart | Units in stock on the latest day: staging = mart | error | 0 difference |
+| stock_without_cost | mart | Products in stock without a purchase price (missing in the stock value) – enter it in WooCommerce | warning | 0 |
 | missing_payment_fee | mart | Paid orders (completed or refunded) without a payment fee – look it up at the provider | warning | 0 |
 | parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |

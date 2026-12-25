@@ -31,6 +31,7 @@ TABLES = [
     "fact_refunds",
     "fact_search_daily",
     "fact_shipping_monthly",
+    "fact_stock_daily",
     "fact_web_daily",
 ]
 DATE_KEYS = [

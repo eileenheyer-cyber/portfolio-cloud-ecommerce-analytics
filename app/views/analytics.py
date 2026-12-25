@@ -1,4 +1,4 @@
-"""Analytics agent: the four dashboards, a question bar and the answers next to them."""
+"""Analytics agent: the dashboards, a question bar and the answers next to them."""
 
 from html import escape
 
@@ -6,19 +6,21 @@ import streamlit as st
 
 import agent
 import ui
-from views import customers, marketing, overview, products
+from views import customers, marketing, overview, products, purchasing
 
 DASHBOARDS = {
     "Overview": overview.render,
     "Products": products.render,
     "Marketing": marketing.render,
     "Customers": customers.render,
+    "Purchasing": purchasing.render,
 }
 SUGGESTIONS = {
     "Overview": ["Why is the margin so low?", "What changed compared with last month?"],
     "Products": ["Which products lose money, and why?", "What did not sell, and what should I do?"],
     "Marketing": ["Did the Google Ads pay off?", "Where do we lose visitors before the order?"],
     "Customers": ["Which channel brings the best customers?", "Who comes back, and who does not?"],
+    "Purchasing": ["What should I reorder now?", "Which stock should I sell off?"],
 }
 SETUP = """**The agent is not connected yet.** It needs a Claude API account with prepaid credit:
 

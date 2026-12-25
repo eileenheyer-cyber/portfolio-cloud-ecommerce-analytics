@@ -11,6 +11,7 @@ show(
     [
         "Sales, product cost and gross margin",
         "Break-even rule: purchase price × 1.19, plus payment fee",
+        "Stock and selling prices per day since 2 December 2026 (variants since 25 December)",
     ],
-    ["Current selling prices and price history in the mart", "Stock", "Competitor prices"],
+    ["Competitor prices"],
 )

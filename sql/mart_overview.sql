@@ -22,6 +22,7 @@ SELECT TOP 5 * FROM mart.fact_orders           ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_refunds          ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_search_daily     ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_shipping_monthly ORDER BY 1;
+SELECT TOP 5 * FROM mart.fact_stock_daily      ORDER BY 1;
 SELECT TOP 5 * FROM mart.fact_web_daily        ORDER BY 1;
 
 -- Row count per mart table

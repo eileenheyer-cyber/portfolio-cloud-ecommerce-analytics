@@ -10,6 +10,13 @@ import pandas as pd
 
 INACTIVE_DAYS = 180
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+VAT = 0.19
+# Stock rules (D141)
+STOCK_DAYS = (
+    90  # sales of this many days show how fast a product sells; an order covers the same time
+)
+DELIVERY_DAYS = 30  # assumption until the delivery times of the suppliers are known
+SEASONAL = "Weihnacht|Advent|Kalenderkerze|X-Mas|Silvester"
 ROAS_STATUS = ["completed", "processing", "on-hold"]  # BR-MKT-08
 
 Selector = Callable[[pd.Series], pd.Series]
@@ -119,6 +126,18 @@ class Shop:
         self.landing = mart["fact_landing_page_daily"].query("is_shop_page")
         self.funnel = mart["fact_funnel_daily"].merge(channels, on="channel_key", how="left")
         self.emails = mart["fact_email_campaigns"]
+        stock = mart["fact_stock_daily"].merge(products, on="product_key", how="left")
+        stock = stock[stock["stock_quantity"].notna()].sort_values("date")
+        # One item = one product, or one variant (e.g. a sock size) with its own stock (D142)
+        stock["item"] = stock["product_key"].astype(str) + "-" + stock["variation_key"].astype(str)
+        named = stock["variant"].notna()
+        stock.loc[named, "product_name"] += " (" + stock.loc[named, "variant"].astype(str) + ")"
+        self.variants_since = stock.loc[stock["variation_key"] > 0, "date"].min()  # NaT = none yet
+        # Days before the cost was entered in WooCommerce get the first known cost
+        stock["unit_cost"] = stock.groupby("item")["unit_cost"].bfill()
+        stock["unit_cost"] = stock.groupby("item")["unit_cost"].ffill()
+        stock["value"] = stock["stock_quantity"] * stock["unit_cost"]
+        self.stock = stock
 
     # ---------- sales ----------
 
@@ -324,3 +343,84 @@ class Shop:
         if channel:
             f = f[f["channel"] == channel]
         return [int(f.loc[f["funnel_step_key"] == k, "step_count"].sum()) for k in (1, 2, 3, 4)]
+
+    # ---------- stock per product and variant (D141, D142) ----------
+
+    def stock_added(self, brand=None) -> pd.DataFrame:
+        """Every increase of stock: deliveries, but also returns and corrections. The first day has no comparison,
+        and neither has the first day of the variants: they were in stock before, only not recorded."""
+        df = self.stock if brand is None else self.stock[self.stock["brand"] == brand]
+        if df.empty:
+            return df.assign(units=0.0, before=0.0)
+        # A product that was hidden for some days keeps its last stock level
+        levels = df.pivot(index="date", columns="item", values="stock_quantity").ffill()
+        before = levels.shift()
+        if self.variants_since in before.index:
+            before.loc[self.variants_since] = before.loc[self.variants_since].fillna(
+                levels.loc[self.variants_since]
+            )
+        before = before.fillna(0)
+        added = pd.DataFrame({"units": (levels - before).stack(), "before": before.stack()})
+        added = added[added["units"] > 0].drop(index=levels.index[0], level="date", errors="ignore")
+        df = df.merge(added.reset_index(), on=["date", "item"])
+        df["value"] = df["units"] * df["unit_cost"]
+        return df.sort_values(["date", "value"], ascending=False)
+
+    def stock_today(self, brand=None) -> pd.DataFrame:
+        """Stock of the latest day with units sold in the last 90 days and a suggested order."""
+        df = self.stock[self.stock["date"] == self.stock["date"].max()]
+        if brand:
+            df = df[df["brand"] == brand]
+        recent = between(self.as_of - pd.Timedelta(days=STOCK_DAYS - 1), self.as_of)
+        items, refunds = self.sales_rows(recent)
+        # Returned units are back in stock, so they are no demand
+        columns = ["product_key", "variation_key", "quantity", "cogs_net"]
+        back = refunds[columns].assign(
+            quantity=-refunds["quantity"].where(refunds["is_return"], 0),
+            cogs_net=-refunds["cogs_net"].astype(float),
+        )
+        sales = pd.concat([items[columns], back])
+        # Variants with their own stock get their own sales, all other rows those of the whole product
+        own = sales[sales["variation_key"] > 0]
+        keys = pd.concat(
+            [
+                sales["product_key"].astype(str) + "-0",
+                own["product_key"].astype(str) + "-" + own["variation_key"].astype(str),
+            ]
+        )
+        sales = pd.concat([sales, own]).groupby(keys.to_numpy())[["quantity", "cogs_net"]].sum()
+        df = df.assign(
+            sold=df["item"].map(sales["quantity"]).fillna(0).clip(lower=0),
+            cogs=df["item"].map(sales["cogs_net"]).fillna(0),
+        )
+        net_price = df["price"] / (1 + VAT)
+        df["margin_pct"] = (net_price - df["unit_cost"]) / net_price
+        # New in stock: came back from zero in the last 90 days, too early to call it slow
+        added = self.stock_added(brand)
+        new = added.loc[recent(added["date"]) & (added["before"] <= 0), "item"]
+        df["idle"] = (df["sold"] == 0) & (df["stock_quantity"] > 0) & ~df["item"].isin(new)
+        df["reorder"] = (
+            (df["sold"] > 0)
+            & (df["stock_quantity"] <= df["sold"] * DELIVERY_DAYS / STOCK_DAYS)
+            & ~df["product_name"].str.contains(SEASONAL, na=False)
+        )
+        df["order_units"] = (df["sold"] - df["stock_quantity"]).where(df["reorder"])
+        df["order_value"] = df["order_units"] * df["unit_cost"]
+        return df.sort_values(["sold", "value"], ascending=False)
+
+    def stock_totals(self, brand=None) -> dict:
+        df = self.stock_today(brand)
+        order = df[df["reorder"] & ~(df["margin_pct"] <= 0)]  # not below cost at the price of today
+        value = df["value"].sum()
+        return {
+            "value": value,
+            "units": df["stock_quantity"].sum(),
+            "products": len(df),
+            "sold_out": int((df["stock_quantity"] <= 0).sum()),
+            "low": int(df["reorder"].sum()),
+            "months": ratio(value, df["cogs"].sum() / (STOCK_DAYS / 30)),
+            "idle_products": int(df["idle"].sum()),
+            "idle_value": df.loc[df["idle"], "value"].sum(),
+            "order_products": len(order),
+            "order_value": order["order_value"].sum(),
+        }

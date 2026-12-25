@@ -157,6 +157,7 @@ Star schema in Azure SQL, stage 1 (sales, channels, web traffic, ad cost):
 | `fact_funnel_daily` | one day per channel and funnel step (sessions from GA4, orders from WooCommerce) | day + channel + step |
 | `fact_operating_costs` | one cost document per month (software, packaging, equipment, other) | document + month |
 | `fact_email_campaigns` | one newsletter with its email funnel (sent, opened, clicked from MailPoet; visits from GA4; orders from WooCommerce) | campaign slug |
+| `fact_stock_daily` | one product or variant in the shop on one day (stock, cost, price); keeps its history | day + product + variant |
 
 Orders and sessions share `dim_date` and `dim_channel`: both are summed per day and channel first, then compared. A
 direct join would repeat every order once per session row and multiply revenue.

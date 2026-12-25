@@ -9,12 +9,13 @@ import agent
 import data
 
 APP = str(Path(__file__).parents[1] / "streamlit_app.py")
-DASHBOARDS = ["Overview", "Products", "Marketing", "Customers"]
+DASHBOARDS = ["Overview", "Products", "Marketing", "Customers", "Purchasing"]
 SELECTIONS = [
     {},
     {"year": "All"},
     {"year": 2025},
     {"month": "Nov"},
+    {"brand": "C"},
     {"quarter": "Q2"},
     {"channel": "Paid Search", "category": "Kitchen"},
     {"year": 2025, "month": "Jan", "channel": "Unassigned", "category": "Scents"},
@@ -49,6 +50,23 @@ def test_other_pages_open(app, page):
     app.run()
     app.switch_page(f"views/{page}.py").run()
     assert not app.exception
+
+
+def test_purchasing_without_stock_data(app, mart):
+    mart["fact_stock_daily"] = mart["fact_stock_daily"].iloc[:0]
+    app.session_state["dashboard"] = "Purchasing"
+    app.run()
+    assert not app.exception
+    assert "No stock data yet" in html(app)
+
+
+def test_filters_survive_a_visit_to_purchasing(app):
+    app.session_state["month"] = "Nov"
+    app.run()
+    for dashboard in ("Purchasing", "Products"):
+        app.session_state["dashboard"] = dashboard
+        app.run()
+    assert app.session_state["month"] == "Nov"
 
 
 def test_product_names_are_escaped(app):

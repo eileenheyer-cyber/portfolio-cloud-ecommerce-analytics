@@ -138,7 +138,7 @@ def plural(n: int, word: str) -> str:
 
 # ---------- page parts ----------
 
-DASHBOARDS = ["Overview", "Products", "Marketing", "Customers"]
+DASHBOARDS = ["Overview", "Products", "Marketing", "Customers", "Purchasing"]
 
 
 def chat_open() -> bool:
@@ -152,6 +152,28 @@ def row(widths: list[float]) -> list:
     return st.columns(widths)
 
 
+def tabs(box):
+    box.segmented_control(
+        "Dashboard", DASHBOARDS, key="dashboard", required=True, label_visibility="collapsed"
+    )
+
+
+def header_today(title: str, subtitle, day: str, name: str, options: list[str]):
+    """Header of a page that shows today's state: tabs and one filter. `subtitle` is a function of the filter."""
+    # Streamlit forgets filters that are not on the page: keep them for the way back
+    for key in ("year", "quarter", "month"):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+    with st.container(key="header"):
+        cols = st.columns([3, 1.2] if chat_open() else [8, 1.2], vertical_alignment="bottom")
+        tabs(cols[0])
+        choice = cols[1].selectbox(name, ["All", *options], key=name.lower())
+        choice = None if choice == "All" else choice
+        st.html(f"<div class='sub'>{escape(subtitle(choice))}</div>")
+    st.session_state["screen"] = f"{title}, state of {day}, {name.lower()} {choice or 'all'}"
+    return choice
+
+
 def header(title: str, subtitle, as_of: pd.Timestamp, fourth: str, options: list[str]):
     """Tabs and four filters in one row, a summary below. `subtitle` is a function of (period, fourth filter);
     `title` tells the agent which dashboard is open."""
@@ -160,9 +182,7 @@ def header(title: str, subtitle, as_of: pd.Timestamp, fourth: str, options: list
             cols = [st.container(), *st.columns([1, 1, 1, 1.3])]
         else:
             cols = st.columns([5, 1, 1, 1, 1.2], vertical_alignment="bottom")
-        cols[0].segmented_control(
-            "Dashboard", DASHBOARDS, key="dashboard", required=True, label_visibility="collapsed"
-        )
+        tabs(cols[0])
         years = ["All", *range(as_of.year, 2024, -1)]
         st.session_state.setdefault("year", as_of.year)
         year = cols[1].selectbox("Year", years, key="year")

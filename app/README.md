@@ -1,6 +1,6 @@
 # LUANDLA app (Streamlit): dashboards and agents
 
-- **Analytics agent:** four dashboards (they replace the Power BI report, which was the design test, D137) and a question bar. Claude
+- **Analytics agent:** five dashboards: Overview, Products, Marketing, Customers (they replace the Power BI report, which was the design test, D137) and Purchasing and a question bar. Claude
   answers with the same KPI functions the dashboards use.
 - **Price, Marketing and Trend agent, Business log:** planned, each page shows what is still missing.
 
@@ -48,3 +48,5 @@ Tests: `.venv/bin/pip install pytest`, then `.venv/bin/python -m pytest tests`
 - **Payment fees** leave out failed, pending and cancelled orders: these were never charged (D139).
 - **Return on ad spend** leaves out orders that were refunded in full (BR-MKT-08).
 - **The funnel** starts on 2026-01-26 and counts cancelled orders as orders (D110, D133).
+- **Purchasing** shows the state of today, one line per product or variant (variants since 2026-12-25, D142). Reorder = stock lasts less than 30 days (assumed delivery time) at the
+  pace of the last 90 days, returned units deducted, Christmas goods left out. "Stock added" can also be a return or a correction (D141).

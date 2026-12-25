@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 from metrics import Period, Shop, between
@@ -61,3 +62,61 @@ def test_google_position_is_weighted_and_web_only(shop, year):
 def test_no_data_gives_zero_not_an_error(shop):
     t = shop.totals(between("2025-01-01", "2025-01-31"))
     assert t["net_sales"] == 0 and t["orders"] == 0
+
+
+def test_stock_value_reorder_and_slow_products(shop):
+    df = shop.stock_today().set_index("product_key")
+    assert df["sold"].to_dict() == {10: 1, 11: 0, 12: 0}  # the returned unit is no demand
+    assert df["reorder"].to_dict() == {10: True, 11: False, 12: False}
+    assert (df.loc[10, "order_units"], df.loc[10, "order_value"]) == (1, 60)
+    assert df.loc[10, "margin_pct"] == pytest.approx(0.4)
+    assert df["idle"].to_dict() == {10: False, 11: False, 12: True}  # 11 just came back
+    s = shop.stock_totals()
+    assert (s["value"], s["units"], s["sold_out"], s["idle_value"]) == (90, 4, 1, 60)
+    assert s["months"] == pytest.approx(90 / (90 / 3))
+
+
+def test_stock_history_uses_the_first_known_cost(shop):
+    assert shop.stock.groupby("date")["value"].sum().tolist() == [140, 90]
+    added = shop.stock_added()
+    assert added[["product_key", "units", "value"]].values.tolist() == [[11, 1, 30]]
+
+
+def test_products_below_cost_are_not_ordered(mart):
+    mart["fact_stock_daily"]["price"] = 50.0
+    s = Shop(mart).stock_totals()
+    assert (s["low"], s["order_products"], s["order_value"]) == (1, 0, 0)
+
+
+@pytest.fixture
+def with_variants(mart):
+    """Product 12 comes in two sizes, recorded from the second day on; one S was sold."""
+    stock = mart["fact_stock_daily"]
+    last = stock["date"].max()
+    stock = stock[stock["product_key"] != 12]
+    sizes = [(last, 12, 121, "S", 0, 20.0, 47.6), (last, 12, 122, "M", 3, 20.0, 47.6)]
+    columns = [
+        "date", "product_key", "variation_key", "variant", "stock_quantity", "unit_cost", "price",
+    ]  # fmt: skip
+    mart["fact_stock_daily"] = pd.concat([stock, pd.DataFrame(sizes, columns=columns)])
+    items = mart["fact_order_items"]
+    items.loc[items["order_id"] == 3, ["product_key", "variation_key"]] = [12, 121]
+    return Shop(mart)
+
+
+def test_variants_have_their_own_stock_and_sales(with_variants):
+    df = with_variants.stock_today().set_index("product_name")
+    assert df["sold"].to_dict() == {"Pot <b>": 0, "Candle": 0, "Umbrella (S)": 1, "Umbrella (M)": 0}
+    assert df["reorder"].to_dict()["Umbrella (S)"] and df["idle"].to_dict()["Umbrella (M)"]
+    assert with_variants.stock_totals()["value"] == 30 + 60
+
+
+def test_first_day_of_variants_is_no_delivery(with_variants):
+    assert with_variants.stock_added()["product_name"].tolist() == ["Candle"]
+
+
+def test_shared_stock_counts_the_sales_of_all_variants(mart):
+    items = mart["fact_order_items"]
+    items.loc[items["order_id"] == 3, "variation_key"] = 101
+    df = Shop(mart).stock_today().set_index("product_key")
+    assert df.loc[10, "sold"] == 1

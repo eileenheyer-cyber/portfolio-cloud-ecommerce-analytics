@@ -55,7 +55,7 @@ Every answer shows the numbers it used.
 | Agent | Job | Data available | Still missing |
 |---|---|---|---|
 | **Analytics** | What happened, and why? | complete mart | – |
-| **Price** | Products priced too low, price suggestions | sales, cost, margin; daily product files with prices since 2026-12-02 | price history and stock in the mart; competitor prices |
+| **Price** | Products priced too low, price suggestions | sales, cost, margin; stock, cost and price per day since 2026-12-02 (`fact_stock_daily`) | competitor prices |
 | **Marketing** | Channels, budget, campaigns, newsletter topics | visits, ad cost, orders per channel | Google search terms in the mart (today only in raw and staging); newsletter results |
 | **Trend** | Rising topics and seasons | own Google search terms, sales per month | outside sources (web search, Google Trends) |
 
@@ -105,7 +105,7 @@ Each step gives a usable result. The next step starts when the one before is che
 | 2. KPI functions ✅ | Python functions on the mart (`app/metrics.py`) | results match the Power BI report |
 | 3. Dashboards ✅ | Four Streamlit pages with real data and working filters | every number matches step 2 |
 | 4. Analytics agent 🟡 | Built; Claude API, saved insights and read-only database user still open | test questions answered correctly |
-| 5. Price agent | Price suggestions | price history and stock are in the mart |
+| 5. Price agent | Price suggestions | ✅ price history and stock are in the mart (D141) |
 | 6. Marketing agent | Marketing suggestions | search terms are in the mart |
 | 7. Trend agent | Trend report | outside sources are connected |
 | 8. Hosting | Streamlit app runs in **Azure Container Apps** (Docker image, scales to zero) with a Microsoft login (D126) | only approved users can open it |

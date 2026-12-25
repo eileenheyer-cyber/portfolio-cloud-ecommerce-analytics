@@ -19,6 +19,7 @@ INPUTS = {
     "marketing_summary": YEAR,
     "landing_pages": YEAR,
     "newsletters": {},
+    "stock_summary": {},
 }
 
 

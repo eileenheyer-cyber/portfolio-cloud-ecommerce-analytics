@@ -5,7 +5,8 @@
 # (raw/woocommerce/variations).
 # Data Factory (pl_copy_woocommerce_to_raw) loads them into
 #   raw.woocommerce_variations   (one row per variation)
-# Needed for the purchase price: variations have their own COGS (BR-CST-01).
+# Needed for the purchase price: variations have their own COGS (BR-CST-01),
+# and for the stock per variant (D142).
 # ============================================================
 
 import logging
@@ -17,7 +18,7 @@ from extract.woocommerce import as_text, get_all
 # Fields to read from the API (only what the raw table needs)
 FIELDS = (
     "id,sku,status,price,regular_price,sale_price,"
-    "date_created,date_modified,attributes,cost_of_goods_sold"
+    "date_created,date_modified,attributes,cost_of_goods_sold,manage_stock,stock_quantity"
 )
 
 
@@ -35,6 +36,10 @@ def main(load_date):
             cogs = variation.get("cost_of_goods_sold")
             if cogs:
                 cogs["total_value"] = as_text(cogs["total_value"])     # purchase price as text, like price
+            # manage_stock = "parent": the number belongs to the product (shared by all variations),
+            # so it must not be counted once per variation
+            if variation.pop("manage_stock", None) is not True:
+                variation["stock_quantity"] = None
             variations.append(variation)
 
     logging.info(f"Number of variations extracted: {len(variations)}")

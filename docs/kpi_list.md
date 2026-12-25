@@ -124,6 +124,9 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K58 | Order status development | – | `fact_orders.status` over time | P1 | ✅ |
 | K59 | Operating costs | Software, packaging, equipment, other | `SUM(net_cost)`, `fact_operating_costs` per month (D131) | P2 | ✅ table live (measure in Power BI open) |
 | K60 | Operating profit | Gross margin − shipping paid by the shop − ad cost − payment fees − operating costs | K07 − `shop_paid_shipping_net` − `ad_cost` − `payment_fee` − K59, per month | P2 | 🔶 all inputs live, measure open |
+| K61 | Stock value | Money tied up in stock, at cost | `SUM(stock_quantity × unit_cost)` of one day, `fact_stock_daily` (D141) | P2 | ✅ |
+| K62 | Months of stock | How long the stock lasts | K61 ÷ net COGS per month of the last 90 days | P2 | ✅ |
+| K63 | Slow stock | Stock value of products without a sale in 90 days | K61 of these products, new deliveries left out | P2 | ✅ |
 
 ---
 

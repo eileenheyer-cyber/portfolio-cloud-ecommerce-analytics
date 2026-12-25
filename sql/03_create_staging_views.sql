@@ -87,6 +87,7 @@ SELECT
 
     -- Inventory information
     stock_quantity,
+    CAST(loaded_at AS DATE) AS stock_date,       -- day of this stock level (one file per night)
 
     -- Product dates
     date_created,
@@ -102,7 +103,7 @@ GO
 -- ============================================================
 -- STAGING.WOOCOMMERCE_VARIATIONS
 -- One row represents one variation of a variable product
--- (the mart uses it only to find the purchase price of an order line)
+-- (the mart uses it for the purchase price of an order line and the stock per variant)
 -- ============================================================
 
 CREATE OR ALTER VIEW staging.woocommerce_variations AS
@@ -127,6 +128,9 @@ SELECT
 
     -- Purchase price, net (text → number; 0 = not filled in → NULL)
     NULLIF(CAST(NULLIF(cost_of_goods_sold, '') AS DECIMAL(12,4)), 0) AS cost_net,
+
+    -- Inventory information (NULL = managed on the product or not at all)
+    stock_quantity,
 
     -- Variation dates
     date_created,

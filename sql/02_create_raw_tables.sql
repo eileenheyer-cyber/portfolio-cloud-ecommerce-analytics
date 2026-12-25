@@ -330,12 +330,19 @@ BEGIN
         date_created DATETIME2,
         date_modified DATETIME2,
 
+        -- Units in stock (NULL = managed on the product or not at all)
+        stock_quantity INT,
+
         -- When the row was loaded
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 
     );
 
 END;
+
+-- Added 2026-12-25: stock per variant (D142)
+IF COL_LENGTH('raw.woocommerce_variations', 'stock_quantity') IS NULL
+    ALTER TABLE raw.woocommerce_variations ADD stock_quantity INT;
 
 
 -- ============================================================

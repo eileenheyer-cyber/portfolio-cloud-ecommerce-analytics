@@ -39,8 +39,12 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **Marketing page adapted:** funnel from `fact_funnel_daily` (visits → cart → checkout → orders), new tables for Google
   Ads and newsletters
 - **Analytics agent:** question bar under the dashboards, answers next to them with the numbers used and the cost. Claude
-  gets eight read-only KPI functions, no SQL. Price, Marketing and Trend agent and the business log are placeholder pages
-- 63 automated tests (formulas, pages, agent) with made-up data and a simulated Claude
+  gets nine read-only KPI functions, no SQL. Price, Marketing and Trend agent and the business log are placeholder pages
+- **Purchasing dashboard** (fifth tab): stock value, products to reorder, products without a sale, stock added, stock by brand.
+  New `mart.fact_stock_daily`, filled back to 2026-12-02 from the daily product files (`scripts/stock_history.py`); two new checks
+- **Stock per variant:** `variations.py` also reads the stock, new column in the pipeline and in raw, `variation_key` in the mart;
+  19 variants with their own stock
+- 85 automated tests (formulas, pages, agent) with made-up data and a simulated Claude
 
 **Decisions**
 - D136: app layout with one page per agent; the Analytics agent opens on the dashboards – see decisions.md
@@ -48,6 +52,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - D138: test orders are left out in staging; deployed and mart reloaded, 50 → 46 orders, no failed checks
 - D139: payment fees only for orders with revenue
 - D140: light "fresh" look for all pages (a dark version was tried first), new Overview layout, Marketing sorted by question (visits, funnel, sources, what paid off); the "What to do next" boxes are gone
+- D141: `fact_stock_daily` is the only mart table that keeps its history
+- D142: stock and sales per variant with `variation_key`, no own dimension
 - Claude is connected only when design and everything else are finished; the model is chosen then
 
 **Problems & solutions**
@@ -57,6 +63,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 **Open / next steps**
 - [x] Finish the design of the app
 - [ ] Connect the Claude API, then compare the models with 20 test questions; no real answer has been tested yet
+- [ ] Check the night run: new day in `fact_stock_daily`, checks `stock_units` and `stock_without_cost`
+- [ ] Purchasing: delivery time per supplier, purchase list (open orders); purchase prices of 4 Bugaia products
 - [ ] Own read-only database user for the app before hosting (today: own Entra ID login)
 - [ ] Docker image and hosting (D126); business log and saved insights (schema `agent`, D128)
 
