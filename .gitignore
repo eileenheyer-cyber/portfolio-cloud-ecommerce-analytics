@@ -40,4 +40,5 @@ ads-backfill/
 
 # Local scripts: own virtual environment, output files (DHL invoice lines)
 scripts/.venv/
+app/.venv/
 data/

@@ -26,6 +26,40 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-25 – Streamlit app: four dashboards and the Analytics agent (not connected to Claude yet)
+
+**Done**
+- **Streamlit app** in [`app/`](../app/README.md), reads the mart live (fixed `SELECT`s, Entra ID login, no password).
+  Runs locally on the Mac with a desktop icon (`app/make_desktop_app.sh`), reachable only from this computer
+- **Four dashboards** as in the Power BI report: Executive Overview, Products, Marketing & Channels, Customers. All KPI
+  formulas in one file (`app/metrics.py`)
+- **Checked against Power BI:** the state of the report screenshots (about 2026-12-18) rebuilt; the main figures of all
+  four pages match (e.g. net sales 1,823.73 EUR, gross margin 18.4 %, contribution margin −70 EUR); only engaged visits
+  differ by one
+- **Marketing page adapted:** funnel from `fact_funnel_daily` (visits → cart → checkout → orders), new tables for Google
+  Ads and newsletters
+- **Analytics agent:** question bar under the dashboards, answers next to them with the numbers used and the cost. Claude
+  gets eight read-only KPI functions, no SQL. Price, Marketing and Trend agent and the business log are placeholder pages
+- 63 automated tests (formulas, pages, agent) with made-up data and a simulated Claude
+
+**Decisions**
+- D136: app layout with one page per agent; the Analytics agent opens on the dashboards – see decisions.md
+- Claude is connected only when design and everything else are finished; the model is chosen then
+
+**Problems & solutions**
+- Payment fees 88 vs 97 EUR → Power BI adds the fees of all orders, also failed, pending and cancelled ones; kept the same
+  in the app so both tools match
+
+**Open / next steps**
+- [ ] Finish the design of the app
+- [ ] Connect the Claude API, then compare the models with 20 test questions; no real answer has been tested yet
+- [ ] Decide whether the Streamlit dashboards replace the Power BI report or run next to it (D127)
+- [ ] Payment fees of failed and cancelled orders: were they really charged?
+- [ ] Orders 994964, 994966, 994995 (same product, refunded on the same day): test orders? They raise order count and
+  return rate
+- [ ] Own read-only database user for the app before hosting (today: own Entra ID login)
+- [ ] Docker image and hosting (D126); business log and saved insights (schema `agent`, D128)
+
 ## 2026-12-25 – Purchase funnel and email funnel in the mart; linting set up
 
 **Done**

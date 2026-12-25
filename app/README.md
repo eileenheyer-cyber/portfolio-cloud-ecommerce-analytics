@@ -1,0 +1,50 @@
+# LUANDLA app (Streamlit): dashboards and agents
+
+- **Analytics agent:** four dashboards (same layout and formulas as the Power BI report) and a question bar. Claude
+  answers with the same KPI functions the dashboards use.
+- **Price, Marketing and Trend agent, Business log:** planned, each page shows what is still missing.
+
+The app only reads.
+
+## Start
+
+```bash
+cd app
+python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
+az login                                                                # if not signed in
+.venv/bin/streamlit run streamlit_app.py
+```
+
+The first start takes up to two minutes if the database is paused. The data is then kept for one hour.
+
+**Desktop icon (Mac):** `./make_desktop_app.sh` puts *LUANDLA Dashboard* on the desktop. Double-click starts the
+dashboard and opens the browser; *Quit* in the Dock stops it.
+
+## Connect the agent
+
+The dashboards work without it. The agent needs a Claude API account with prepaid credit
+([platform.claude.com](https://platform.claude.com)): put the key as `ANTHROPIC_API_KEY=...` into `.env` in the project folder,
+or sign in with `ant auth login` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)).
+
+What is sent to Claude: the question, the selected filters and the figures the answer needs. No names, e-mail or postal
+addresses (the mart has none). Opus 5.6 requires 30 days of data retention at Anthropic.
+
+## Files
+
+| File | Content |
+|---|---|
+| `data.py` | reads the mart tables (fixed `SELECT`s, Entra ID login, no password) |
+| `metrics.py` | all KPI formulas, one place per metric |
+| `agent.py` | the agent: instructions, the functions it may call, the conversation with Claude |
+| `ui.py` | colours, number format, cards, tables, chart defaults |
+| `views/` | one file per page |
+| `tests/` | formulas, pages and agent, with made-up data and a simulated Claude: no database, no key, no cost |
+
+Tests: `.venv/bin/pip install pytest`, then `.venv/bin/python -m pytest tests`
+
+## Good to know
+
+- **Contribution margin** = gross margin − payment fees − shipping paid by the shop − ads. Operating costs are not included.
+- **Payment fees** include failed, pending and cancelled orders, as in the Power BI report.
+- **Return on ad spend** leaves out orders that were refunded in full (BR-MKT-08).
+- **The funnel** starts on 2026-01-26 and counts cancelled orders as orders (D110, D133).

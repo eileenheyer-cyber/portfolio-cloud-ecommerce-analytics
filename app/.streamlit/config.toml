@@ -1,0 +1,18 @@
+[theme]
+base = "light"
+primaryColor = "#73A48A"
+backgroundColor = "#E3E7EC"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#222A33"
+font = "'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+# Only this computer can open the dashboard, nobody else in the Wi-Fi
+address = "localhost"
+headless = true
