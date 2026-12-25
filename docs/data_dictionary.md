@@ -491,13 +491,14 @@ but is not in the MailPoet CSV yet still gets a row, with `sent`, `tracked`, `op
 
 **Read with care:** only `tracked` recipients can be measured, so open and click rate = `opened` or `clicked` ÷ `tracked`
 (empty if `tracked` is 0), and with few tracked recipients the rates mean nothing: 2026-12-17 had 1 of 22. Newsletters
-without a slug (`mailpoet-<id>`) never have visits or orders; that does not mean there were none. `opened` is too high (Apple Mail opens every mail by itself), so `clicked` is the reliable email
+without a slug (`mailpoet-<id>`) are left out of this table and stay in `raw.email_campaigns` only, because no visits or orders
+can be matched to them (D135). Give every newsletter a `utm_campaign` slug, or it will not appear here. `opened` is too high (Apple Mail opens every mail by itself), so `clicked` is the reliable email
 step. `sessions` counts only visitors who accepted cookies, so it can be lower than `clicked`. Orders count every order,
 consent or not (as in `fact_funnel_daily`).
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
-| campaign | NVARCHAR(255) | `utm_campaign` slug of the newsletter, lower case; `mailpoet-<id>` = links without a slug | letzte-chance-weihnachten | D134 |
+| campaign | NVARCHAR(255) | `utm_campaign` slug of the newsletter, lower case; newsletters without a slug are left out | letzte-chance-weihnachten | D134, D135 |
 | send_date_key | INT | Send date (refers to `dim_date`); empty = not in the MailPoet CSV | 20261220 | – |
 | sent | INT | Recipients (MailPoet); empty = no MailPoet totals | 1204 | – |
 | tracked | INT | Recipients whose email was sent with tracking (MailPoet); base for the rates | 950 | D134 |

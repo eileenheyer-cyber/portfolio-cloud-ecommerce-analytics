@@ -39,23 +39,31 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - Email funnel: WordPress endpoint (`wordpress/email_stats_endpoint.php`) + `extract/mailpoet.py` (MailPoet totals, daily), `raw.email_campaigns`,
   `staging.email_campaigns`, `mart.fact_email_campaigns`, pipeline `pl_copy_email_to_raw` (after costs in
   `pl_daily_load`), checks `email_orders` and `email_campaign_not_in_csv`
+- **Live since 2026-12-25:** Function App deployed, Data Factory published, two full runs (7.0 and 6.6 min), 97 checks
+  (60 raw, 37 mart), 3 warnings: the two welcome emails have no MailPoet totals (expected), one unnamed payment method,
+  three orders without payment fee
+- `fact_email_campaigns` keeps only newsletters with a `utm_campaign` slug (D135): 3 rows instead of 13
+- `.env.example` lists all five local settings (`AZURE_SUBSCRIPTION_ID`, `DHL_INVOICE_DIR` were missing)
 
 **Decisions**
 - D133: funnel counts sessions, not events; one row per day × channel × step; starts 2026-01-26 – see decisions.md
 - D134: email funnel from an own read-only WordPress endpoint (free MailPoet has no statistics API); replaces the
   hand-filled CSV planned earlier the same day
+- D135: newsletters without a slug stay in raw only – no visits or orders can be matched to them
 
 **Problems & solutions**
 - GA4 shows more `begin_checkout` than `add_to_cart` events (65 vs 46) → count sessions with the event: 400 → 26 → 24
 - sqlfluff skipped every file over 20 KB (02, 03, 05, 06) without an error → `large_file_skip_byte_limit = 0`
+- First run of `extract.mailpoet` by hand failed: text typed into `mailpoet.py` by mistake (IndentationError), and
+  `python-dotenv` was missing in `function_app/.venv` → line restored, package installed locally
 
 **Open / next steps**
 - [x] Endpoint live in WPCode (995112), with `tracked`: blocked without the API key, all totals match the MailPoet page
 - [ ] Find out why MailPoet sent 21 of 22 emails without tracking on 2026-12-17
-- [ ] Deploy on one day, before the night run: merge to `main`; run 02 (new raw tables); `python -m extract.mailpoet`
-  once (first `raw/email/email_campaigns.csv`); publish Data Factory from `main`; deploy the Function App and start one
-  full run; then 03, 04, 05, 06 and a second full run. 06 comes last: its raw check stops the load while
-  `raw.ga4_funnel_sessions` is empty
+- [x] Deploy (2026-12-25): 02 → `extract.mailpoet` → publish Data Factory → deploy Function App → full run → 03–06 →
+  second full run
+- [ ] Name the payment method behind `unmapped_payment_method`; look up the three missing payment fees
+- [ ] Azure: upgrade the free trial before 2027-01-01, otherwise the services are switched off
 - [ ] Power BI: email funnel per newsletter on `fact_email_campaigns`
 - [ ] Power BI: funnel chart on `fact_funnel_daily`
 - [ ] Sort the 891 sqlfluff findings in the big scripts (mostly style)

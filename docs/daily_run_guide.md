@@ -263,7 +263,7 @@ Nothing to do by hand. The daily run reads sent, tracked, opened and clicked of 
 `/wp-json/wc-luandla/v1/email-stats` and replaces `raw/email/email_campaigns.csv` (D134).
 
 **For every newsletter:** all links need the same `utm_campaign` slug (`CONFIG.campaign` in the mail script), and a new
-slug per newsletter. Without a slug the newsletter is loaded as `mailpoet-<id>`, without visits and orders; with a slug used twice the totals
+slug per newsletter. Without a slug the newsletter is loaded into raw as `mailpoet-<id>`, but left out of the mart (D135); with a slug used twice the totals
 are added up.
 
 **If the extract fails** (e.g. after a MailPoet update): the run goes on, the last good file is loaded again, and

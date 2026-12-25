@@ -746,7 +746,9 @@ BEGIN
     -- ========================================================
     -- FACT_EMAIL_CAMPAIGNS (D134): one row per newsletter from
     -- the MailPoet CSV, GA4 Email sessions or Email orders;
-    -- matched on the utm_campaign slug
+    -- matched on the utm_campaign slug. Newsletters without a slug
+    -- (mailpoet-<id>) stay in raw only: no visits or orders can be
+    -- matched to them (D135)
     -- ========================================================
 
     TRUNCATE TABLE mart.fact_email_campaigns;
@@ -767,8 +769,12 @@ BEGIN
         WHERE email_campaign IS NOT NULL
         GROUP BY LOWER(TRIM(email_campaign))
     ),
+    newsletters AS (
+        SELECT * FROM staging.email_campaigns
+        WHERE campaign NOT LIKE 'mailpoet-%'
+    ),
     campaigns AS (
-        SELECT campaign FROM staging.email_campaigns
+        SELECT campaign FROM newsletters
         UNION SELECT campaign FROM web
         UNION SELECT campaign FROM orders
     )
@@ -786,7 +792,7 @@ BEGIN
         COALESCE(o.sales_orders, 0),
         COALESCE(o.net_revenue, 0)
     FROM campaigns AS n
-    LEFT JOIN staging.email_campaigns AS e
+    LEFT JOIN newsletters AS e
         ON e.campaign = n.campaign
     LEFT JOIN web AS w
         ON w.campaign = n.campaign
