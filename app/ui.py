@@ -8,60 +8,96 @@ import streamlit as st
 
 from metrics import MONTHS, Period
 
-GREEN, DEEP, PALE, TINT = "#73A48A", "#3A5F4B", "#D1E2D8", "#EDF4F0"
-GREY, SLATE, DARK = "#B8C0CA", "#5C6670", "#222A33"
-WARNING, GOLD, MUTED = "#B5461F", "#D9A441", "#5F6873"
-SERIF = "'Times New Roman', Times, serif"
-SANS = "'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif"
+# Fresh look (D140): white cards on light green grey. Green = focus, grey green = context, orange = warning only
+GREEN, DEEP, PALE = "#1F8A62", "#14694A", "#9FD5BC"
+GREY, SLATE = "#C2D0C8", "#7C9187"
+WARNING, GOLD = "#C94A1B", "#E6B84A"
+TEXT, MUTED = "#17251E", "#5D7067"
+PAGE, CARD, RAISED, LINE = "#F2F6F3", "#FFFFFF", "#E3EFE8", "#E2E9E5"
+CLEAR = "rgba(0,0,0,0)"
+SANS = "'Avenir Next', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif"
 
+# Colours and corners of buttons and fields come from .streamlit/config.toml
+SURFACE = f"background: {CARD}; border: 1px solid {LINE}; border-radius: 12px; box-shadow: 0 1px 2px rgba(30,50,40,.04), 0 6px 18px rgba(30,50,40,.05)"
 CSS = f"""<style>
-.stMainBlockContainer {{ padding: 3.6rem 1.4rem 2rem; max-width: 1700px; }}
-[data-testid="stVerticalBlock"] {{ gap: .8rem; }}
-.st-key-header {{ background: {DARK}; padding: 14px 22px; border-radius: 4px; }}
-.st-key-header h1 {{ color: #fff; font-size: 1.75rem; font-weight: 600; margin: 0; padding: 0; }}
-.st-key-header p.sub {{ color: #DDE2E8; font-size: 1.05rem; margin: 6px 0 0; }}
-.st-key-header [data-testid="stSelectbox"] {{ background: #fff; border-radius: 8px; padding: 6px 10px 10px; }}
-.st-key-header [data-testid="stSelectbox"] label p {{ font-family: {SERIF}; color: {MUTED}; font-size: .95rem; }}
-[class*="st-key-panel"] {{ background: #fff; border-radius: 8px; border: 1px solid #DCE1E7; padding: 14px 18px; }}
-.ptitle {{ font-family: {SERIF}; font-size: 1.18rem; color: {DARK}; line-height: 1.3; }}
-.psub {{ font-size: .86rem; color: {MUTED}; margin-top: 2px; }}
+.stMainBlockContainer {{ padding: 3.6rem 1.8rem 2rem; max-width: 1700px; }}
+.stMainBlockContainer [data-testid="stVerticalBlock"], .stMainBlockContainer [data-testid="stHorizontalBlock"] {{ gap: .7rem; }}
+[data-testid="stHeader"] {{ background: transparent; }}
+/* Tabs: text with a green line under the active one */
+[data-testid="stButtonGroup"] [role="radiogroup"] {{ gap: 1.2rem; }}
+[data-testid="stButtonGroup"] button {{ border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 2px; }}
+[data-testid="stButtonGroup"] button p {{ color: {MUTED}; font-size: .95rem; }}
+[data-testid="stButtonGroup"] button[aria-checked="true"] {{ box-shadow: inset 0 -1px 0 {GREEN}; }}
+[data-testid="stButtonGroup"] button[aria-checked="true"] p {{ color: {TEXT}; font-weight: 500; }}
+/* Filters in the row of the tabs, summary below */
+.st-key-header [data-testid="stSelectbox"] label p {{ color: {MUTED}; font-size: .75rem; }}
+.sub {{ color: {MUTED}; font-size: .95rem; }}
+/* Key figures */
 .kpibox {{ container-type: inline-size; }}
-.kpis {{ display: grid; grid-template-columns: 1.5fr 1.5fr 1fr 1fr 1fr 1fr; gap: 14px; }}
-.kpi {{ background: #fff; border: 1px solid #DCE1E7; border-radius: 8px; padding: 12px 16px; min-width: 0; }}
-.kpi .l {{ font-family: {SERIF}; font-size: 1.02rem; color: {MUTED}; }}
-.kpi .v {{ font-family: {SERIF}; font-size: 1.85rem; color: {DARK}; margin: 14px 0 2px; white-space: nowrap; }}
-.kpi .n {{ font-size: .86rem; color: {MUTED}; }}
-.kpi.main {{ background: {TINT}; border-color: {GREEN}; box-shadow: inset 8px 0 0 -2px {GREEN}; padding-left: 24px; }}
-.kpi.main .l {{ color: {DARK}; font-size: 1.12rem; }}
-.kpi.main .v {{ font-size: 2.5rem; margin-top: 4px; }}
-.todo {{ background: {TINT}; border-left: 5px solid {GREEN}; border-radius: 8px; padding: 8px 12px; margin-bottom: 9px; }}
-.todo b {{ font-family: {SERIF}; font-weight: 400; color: {DEEP}; font-size: 1.02rem; display: block; }}
-.todo span {{ font-size: .92rem; color: {DARK}; line-height: 1.35; display: block; }}
-.tbl {{ overflow: auto; }}
-.tbl table {{ width: 100%; border-collapse: collapse; font-size: .84rem; }}
-.tbl.dense table {{ font-size: .78rem; }} .tbl.dense th, .tbl.dense td {{ padding: 4px 5px; }}
-.tbl th {{ position: sticky; top: 0; background: #fff; z-index: 1; color: {MUTED}; font-weight: 400; text-align: right;
-  padding: 4px 8px; border-bottom: 1px solid #444; white-space: nowrap; }}
-.tbl td {{ text-align: right; padding: 3px 8px; border-bottom: 1px solid #E8EBEF; white-space: nowrap; color: {DARK}; }}
-.tbl th:first-child, .tbl td:first-child {{ text-align: left; }}
-.tbl td:first-child {{ overflow: hidden; text-overflow: ellipsis; border-right: 1px solid #444; }}
-.empty {{ color: {MUTED}; padding: 24px 0; }}
-.fun {{ font-family: {SERIF}; margin-bottom: 8px; }}
-.fun .r {{ display: flex; justify-content: space-between; font-size: 1rem; margin-bottom: 4px; }}
-.fun .b {{ height: 34px; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: .95rem; }}
-@container (max-width: 1050px) {{ .kpis {{ grid-template-columns: 1fr 1fr 1fr; }} .kpi.main .v {{ font-size: 1.85rem; margin-top: 14px; }} }}
+.kpis {{ display: grid; grid-template-columns: 1.5fr 1.5fr 1fr 1fr 1fr 1fr; gap: .7rem; }}
+.kpi {{ {SURFACE}; padding: 11px 15px; min-width: 0; }}
+.kpi .l {{ font-size: .84rem; color: {MUTED}; }}
+.kpi .v {{ font-size: 1.4rem; font-weight: 400; letter-spacing: -.01em; color: {TEXT}; margin: 2px 0 1px; white-space: nowrap; }}
+.kpi .n {{ font-size: .78rem; color: {MUTED}; }}
+.kpi.main .v {{ font-size: 1.75rem; line-height: 1.25; }}
+.bad {{ color: {WARNING} !important; }}
+@container (max-width: 1050px) {{ .kpis {{ grid-template-columns: 1fr 1fr 1fr; }} .kpi.main .v {{ font-size: 1.4rem; }} }}
 @container (max-width: 520px) {{ .kpis {{ grid-template-columns: 1fr 1fr; }} }}
-[data-testid="stSidebar"] {{ background: #fff; }}
-[data-testid="stSidebarNav"]::before {{ content: "LUANDLA"; display: block; padding: 0 1.2rem 1rem; font-size: 1.25rem;
-  font-weight: 600; letter-spacing: .08em; color: {DARK}; }}
+/* Overview: large net sales next to the other key figures */
+.hero {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }}
+.hero .l, .hero .n {{ color: {MUTED}; font-size: .84rem; }}
+.hero .v {{ font-size: 2.5rem; font-weight: 400; letter-spacing: -.02em; line-height: 1.2; color: {TEXT}; white-space: nowrap; }}
+.hero .up {{ text-align: right; }} .hero .up b {{ font-size: 1.2rem; font-weight: 500; color: {GREEN}; }}
+.tiles {{ display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: .7rem; height: 320px; }}
+.tiles .kpi {{ display: flex; flex-direction: column; justify-content: center; }}
+.tiles .kpi:first-child {{ grid-column: 1 / 3; }}
+/* Panels */
+[class*="st-key-panel"], .agent {{ {SURFACE}; padding: 14px 18px; }}
+.st-key-panel_hero {{ background: linear-gradient(135deg, #D3EFE1, #EAF7F0 45%, {CARD}); border-color: #CFE6DA; }}
+.kpi.warn {{ background: linear-gradient(135deg, #FDEBDD, {CARD} 75%); border-color: #F5DECD; }}
+.ptitle {{ font-size: .95rem; font-weight: 500; color: {TEXT}; line-height: 1.3; }}
+.ptitle.page {{ font-size: 1.4rem; font-weight: 400; }}
+.psub {{ font-size: .8rem; color: {MUTED}; margin-top: 2px; }}
+.tbl {{ overflow: auto; container-type: inline-size; }}
+.tbl table {{ width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }}
+.tbl.dense table {{ font-size: .78rem; }} .tbl.dense th, .tbl.dense td {{ padding: 5px 5px; }}
+.tbl th {{ position: sticky; top: 0; background: {CARD}; z-index: 1; color: {MUTED}; font-size: .75rem; font-weight: 500; text-align: right;
+  padding: 6px 8px; white-space: nowrap; box-shadow: inset 0 -1px 0 {GREY}; }}
+.tbl td {{ text-align: right; padding: 5px 8px; white-space: nowrap; color: {TEXT}; border-bottom: 1px solid {LINE}; }}
+.tbl th:first-child, .tbl td:first-child {{ text-align: left; }}
+.tbl td:first-child {{ overflow: hidden; text-overflow: ellipsis; }}
+@container (max-width: 440px) {{ .tbl table {{ font-size: .75rem; }} .tbl th {{ font-size: .68rem; }} .tbl th, .tbl td {{ padding: 5px 4px; }}
+  .tbl td:first-child {{ max-width: 135px !important; }} }}
+/* Ranking: name, bar, value, note */
+.rank {{ display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(30px, 1fr) auto 46px; gap: 7px 12px; align-items: center; font-size: .86rem; color: {TEXT}; }}
+.rank span {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.9; }}
+.rank i {{ height: 4px; border-radius: 2px; background: {GREY}; }} .rank i.first {{ background: {GREEN}; }}
+.rank em {{ font-style: normal; text-align: right; }} .rank .h, .rank em.m {{ color: {MUTED}; }} .rank .h {{ font-size: .75rem; }}
+.empty {{ color: {MUTED}; padding: 24px 0; }}
+/* Marketing: steps from visit to order, legend, list of figures */
+.steps {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }}
+.steps .l {{ font-size: .84rem; color: {MUTED}; }}
+.steps .c {{ font-size: 1.4rem; color: {TEXT}; }} .steps .c span {{ font-size: .84rem; color: {MUTED}; margin-left: 8px; }}
+.steps .bar {{ height: 4px; border-radius: 2px; background: {LINE}; margin-top: 4px; }} .steps i {{ display: block; height: 4px; border-radius: 2px; }}
+.key {{ font-size: .75rem; color: {MUTED}; }} .key i {{ display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 6px 0 16px; }}
+.key i:first-child {{ margin-left: 0; }} .key i.dot {{ width: 14px; height: 0; border-top: 1px dotted {SLATE}; border-radius: 0; vertical-align: middle; }}
+.facts div {{ display: flex; justify-content: space-between; font-size: .86rem; color: {TEXT}; padding: 5px 0; border-bottom: 1px solid {LINE}; }}
+.facts div span:first-child {{ color: {MUTED}; }} .facts div:last-child {{ border: 0; }} .facts div:last-child span:last-child {{ color: {GREEN}; }}
+[data-testid="stSidebar"] {{ border-right: 1px solid {LINE}; }}
+[data-testid="stSidebarNavLink"][aria-current="page"] {{ background: {RAISED}; box-shadow: inset 2px 0 0 {GREEN}; }}
+[data-testid="stSidebarNav"]::before {{ content: "LUANDLA"; display: block; padding: 0 1.2rem 1rem; font-size: 1.05rem;
+  font-weight: 500; letter-spacing: .2em; color: {DEEP}; }}
+/* Question bar */
+[data-testid="stChatInput"] {{ border: 1px solid {DEEP}; border-radius: 22px; }}
+[data-testid="stChatInput"] > div {{ border: 0; border-radius: 22px; }}
 /* The answers stay in view while the dashboard scrolls */
 [data-testid="stColumn"]:has(.st-key-chat) {{ position: sticky; top: 3.6rem; align-self: flex-start; }}
-.st-key-chat {{ max-height: calc(100vh - 250px); overflow-y: auto; flex-wrap: nowrap; background: #fff; border-radius: 8px; border: 1px solid #DCE1E7; padding: 14px 18px; }}
+.st-key-chat {{ max-height: calc(100vh - 250px); overflow-y: auto; flex-wrap: nowrap; {SURFACE}; padding: 16px 18px; }}
 .st-key-chat table {{ font-size: .82rem; }}
-.question {{ background: {DARK}; color: #fff; border-radius: 8px; padding: 8px 12px; font-size: .95rem; }}
-.agent {{ background: #fff; border: 1px solid #DCE1E7; border-radius: 8px; padding: 14px 18px; min-height: 150px; }}
-.badge {{ font-size: .75rem; border-radius: 10px; padding: 2px 9px; background: #E8EBEF; color: {MUTED}; margin-left: 8px; font-family: {SANS}; }}
-.badge.on {{ background: {GREEN}; color: #fff; }}
+.question {{ background: {RAISED}; color: {TEXT}; border-radius: 8px; padding: 7px 12px; font-size: .9rem; }}
+.agent {{ min-height: 125px; font-size: .9rem; }}
+.badge {{ font-size: .72rem; font-weight: 600; border-radius: 10px; padding: 2px 9px; background: {LINE}; color: {MUTED}; margin-left: 8px; vertical-align: middle; }}
+.badge.on {{ background: {GREEN}; color: {PAGE}; }}
 </style>"""
 
 
@@ -102,6 +138,8 @@ def plural(n: int, word: str) -> str:
 
 # ---------- page parts ----------
 
+DASHBOARDS = ["Overview", "Products", "Marketing", "Customers"]
+
 
 def chat_open() -> bool:
     return st.session_state.get("chat_open", False)
@@ -115,12 +153,16 @@ def row(widths: list[float]) -> list:
 
 
 def header(title: str, subtitle, as_of: pd.Timestamp, fourth: str, options: list[str]):
-    """Dark title bar with four filters. `subtitle` is a function of (period, fourth filter)."""
+    """Tabs and four filters in one row, a summary below. `subtitle` is a function of (period, fourth filter);
+    `title` tells the agent which dashboard is open."""
     with st.container(key="header"):
         if chat_open():
             cols = [st.container(), *st.columns([1, 1, 1, 1.3])]
         else:
-            cols = st.columns([5, 1, 1, 1, 1.2], vertical_alignment="center")
+            cols = st.columns([5, 1, 1, 1, 1.2], vertical_alignment="bottom")
+        cols[0].segmented_control(
+            "Dashboard", DASHBOARDS, key="dashboard", required=True, label_visibility="collapsed"
+        )
         years = ["All", *range(as_of.year, 2024, -1)]
         st.session_state.setdefault("year", as_of.year)
         year = cols[1].selectbox("Year", years, key="year")
@@ -138,9 +180,7 @@ def header(title: str, subtitle, as_of: pd.Timestamp, fourth: str, options: list
             None if month == "All" else MONTHS.index(month) + 1,
         )
         choice = None if choice == "All" else choice
-        cols[0].html(
-            f"<h1>{escape(title)}</h1><p class='sub'>{escape(subtitle(period, choice))}</p>"
-        )
+        st.html(f"<div class='sub'>{escape(subtitle(period, choice))}</div>")
     # What the owner sees now: the agent gets it together with a question
     st.session_state["screen"] = (
         f"{title}, period {period.label}, {fourth.lower()} {choice or 'all'}"
@@ -158,21 +198,44 @@ def kpis(cards: list[tuple[str, str, str]]):
     st.html(f"<div class='kpibox'><div class='kpis'>{html}</div></div>")
 
 
+def tiles(box, cards: list[tuple[str, str, str]], warn: bool):
+    """Key figures next to the large chart; the first one is wide, `warn` marks it."""
+    html = "".join(
+        f"<div class='kpi{' main' if i == 0 else ''}{' warn' if warn and i == 0 else ''}'><div class='l'>{escape(label)}</div>"
+        f"<div class='v{' bad' if warn and i == 0 else ''}'>{escape(value)}</div><div class='n'>{escape(note)}</div></div>"
+        for i, (label, value, note) in enumerate(cards)
+    )
+    box.html(f"<div class='tiles'>{html}</div>")
+
+
+def ranking(box, heads: tuple[str, str, str], rows: list[tuple[str, float, str]]):
+    """Name, bar, amount in EUR and a short note per row; the first row is in focus."""
+    if not rows:
+        return empty(box)
+    top = max(value for _, value, _ in rows)
+    html = f"<span class='h'>{heads[0]}</span><b></b><em class='h'>{heads[1]}</em><em class='h'>{heads[2]}</em>"
+    for i, (name, value, note) in enumerate(rows):
+        html += (
+            f"<span title='{escape(name)}'>{escape(name)}</span>"
+            f"<i class='{'first' if i == 0 else ''}' style='width:{value / top * 100:.0f}%'></i>"
+            f"<em>{eur(value)}</em><em class='m'>{escape(note)}</em>"
+        )
+    box.html(f"<div class='rank'>{html}</div>")
+
+
+def facts(box, items: list[tuple[str, str]], warn: bool):
+    """Name and value per line; the last line is the result, `warn` marks it as a loss."""
+    html = ""
+    for i, (name, value) in enumerate(items):
+        bad = " class='bad'" if warn and i == len(items) - 1 else ""
+        html += f"<div><span>{escape(name)}</span><span{bad}>{escape(value)}</span></div>"
+    box.html(f"<div class='facts'>{html}</div>")
+
+
 def panel(name: str, title: str, subtitle: str, height: int):
     box = st.container(key=f"panel_{name}", height=height, border=False)
     box.html(f"<div class='ptitle'>{escape(title)}</div><div class='psub'>{escape(subtitle)}</div>")
     return box
-
-
-def todo(box, items: list[tuple[str, str]]):
-    if not items:
-        return empty(box, "Nothing stands out in this period.")
-    box.html(
-        "".join(
-            f"<div class='todo'><b>{escape(head)}</b><span>{escape(text)}</span></div>"
-            for head, text in items
-        )
-    )
 
 
 def empty(box, text: str = "No data in this period."):
@@ -195,7 +258,7 @@ def table(
             text, style = escape(str(fmt(row[col]))), ""
             if col == bar and top > 0:
                 width = max(row[col], 0) / top * 100
-                style = f" style='background:linear-gradient(90deg,#BCD4C7 {width:.0f}%,transparent {width:.0f}%)'"
+                style = f" style='background:linear-gradient(90deg,rgba(31,138,98,.16) {width:.0f}%,transparent {width:.0f}%)'"
             if not cells:
                 style = f" style='max-width:{first}px'"
             cells.append(f"<td{style} title='{text}'>{text}</td>")
@@ -214,13 +277,13 @@ def figure(height: int, **layout) -> go.Figure:
     fig.update_layout(
         height=height,
         margin={"l": 0, "r": 0, "t": 24, "b": 0},
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        paper_bgcolor=CLEAR,
+        plot_bgcolor=CLEAR,
         separators=",.",
-        font={"family": SANS, "size": 13, "color": DARK},
+        font={"family": SANS, "size": 11, "color": TEXT},
         showlegend=False,
-        bargap=0.45,
-        hoverlabel={"bgcolor": "white"},
+        bargap=0.62,
+        hoverlabel={"bgcolor": DEEP, "bordercolor": GREEN, "font": {"color": "white"}},
         legend={"orientation": "h", "y": 1.12, "x": 0, "traceorder": "normal"},
     )
     fig.update_xaxes(
@@ -263,7 +326,7 @@ def bars(box, labels, values, fmt, key: str, height: int):
 
 def customers_chart(box, df: pd.DataFrame, key: str, height: int):
     x = [month_label(m).replace(" ", "<br>") for m in df["month"]]
-    fig = figure(height, barmode="stack", showlegend=True, bargap=0.5)
+    fig = figure(height, barmode="stack", showlegend=True, bargap=0.62)
     for name, color in [
         ("Inactive", GREY),
         ("Other active", PALE),
@@ -274,7 +337,7 @@ def customers_chart(box, df: pd.DataFrame, key: str, height: int):
             x=x,
             y=df[name],
             name=name,
-            marker={"color": color, "line": {"color": "white", "width": 2}},
+            marker={"color": color, "line": {"color": CARD, "width": 2}},
             hovertemplate=f"%{{x}}: %{{y}} {name.lower()}<extra></extra>",
         )
     fig.add_scatter(

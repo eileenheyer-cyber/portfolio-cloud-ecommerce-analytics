@@ -44,19 +44,19 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Decisions**
 - D136: app layout with one page per agent; the Analytics agent opens on the dashboards – see decisions.md
+- D137: Streamlit replaces Power BI, which was only used to test the design
+- D138: test orders are left out in staging; deployed and mart reloaded, 50 → 46 orders, no failed checks
+- D139: payment fees only for orders with revenue
+- D140: light "fresh" look for all pages (a dark version was tried first), new Overview layout, Marketing sorted by question (visits, funnel, sources, what paid off); the "What to do next" boxes are gone
 - Claude is connected only when design and everything else are finished; the model is chosen then
 
 **Problems & solutions**
-- Payment fees 88 vs 97 EUR → Power BI adds the fees of all orders, also failed, pending and cancelled ones; kept the same
-  in the app so both tools match
+- Payment fees 88 vs 97 EUR → Power BI adds the fees of all orders, also failed, pending and cancelled ones. They
+  were never charged, so the app leaves them out (D139)
 
 **Open / next steps**
-- [ ] Finish the design of the app
+- [x] Finish the design of the app
 - [ ] Connect the Claude API, then compare the models with 20 test questions; no real answer has been tested yet
-- [ ] Decide whether the Streamlit dashboards replace the Power BI report or run next to it (D127)
-- [ ] Payment fees of failed and cancelled orders: were they really charged?
-- [ ] Orders 994964, 994966, 994995 (same product, refunded on the same day): test orders? They raise order count and
-  return rate
 - [ ] Own read-only database user for the app before hosting (today: own Entra ID login)
 - [ ] Docker image and hosting (D126); business log and saved insights (schema `agent`, D128)
 

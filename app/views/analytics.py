@@ -104,14 +104,11 @@ else:
     left, right = st.container(), None
 
 with left:
-    st.segmented_control(
-        "Dashboard", list(DASHBOARDS), key="dashboard", required=True, label_visibility="collapsed"
-    )
     DASHBOARDS[name](shop)
 
 if right:
     with right, st.container(key="chat"):
-        top = st.columns([3, 1, 1], vertical_alignment="center")
+        top = st.columns([1.8, 1.3, 0.9], vertical_alignment="center")
         top[0].html("<div class='ptitle'>Analytics agent</div>")
         top[1].button("New", help="Start a new conversation", on_click=start_over)
         if top[2].button("", icon=":material/close:", help="Close the answers"):

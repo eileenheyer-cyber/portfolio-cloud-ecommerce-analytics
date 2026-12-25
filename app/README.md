@@ -1,6 +1,6 @@
 # LUANDLA app (Streamlit): dashboards and agents
 
-- **Analytics agent:** four dashboards (same layout and formulas as the Power BI report) and a question bar. Claude
+- **Analytics agent:** four dashboards (they replace the Power BI report, which was the design test, D137) and a question bar. Claude
   answers with the same KPI functions the dashboards use.
 - **Price, Marketing and Trend agent, Business log:** planned, each page shows what is still missing.
 
@@ -45,6 +45,6 @@ Tests: `.venv/bin/pip install pytest`, then `.venv/bin/python -m pytest tests`
 ## Good to know
 
 - **Contribution margin** = gross margin − payment fees − shipping paid by the shop − ads. Operating costs are not included.
-- **Payment fees** include failed, pending and cancelled orders, as in the Power BI report.
+- **Payment fees** leave out failed, pending and cancelled orders: these were never charged (D139).
 - **Return on ad spend** leaves out orders that were refunded in full (BR-MKT-08).
 - **The funnel** starts on 2026-01-26 and counts cancelled orders as orders (D110, D133).

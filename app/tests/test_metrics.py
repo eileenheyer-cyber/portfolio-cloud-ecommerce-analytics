@@ -28,10 +28,10 @@ def test_refund_counts_in_the_month_of_the_refund(shop):
     assert shop.totals(Period(shop.as_of, 2026, month=12))["net_sales"] == 30
 
 
-def test_contribution_counts_all_fees_and_names_missing_invoices(shop, year):
+def test_contribution_counts_charged_fees_and_names_missing_invoices(shop, year):
     c = shop.contribution(year)
-    assert c["fees"] == 8.5
-    assert c["contribution"] == pytest.approx(30 - 8.5 - 11 - 20)
+    assert c["fees"] == 7.5  # not the fee of the failed order
+    assert c["contribution"] == pytest.approx(30 - 7.5 - 11 - 20)
     assert [d.month for d in c["no_invoice"]] == [12]
 
 

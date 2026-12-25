@@ -4,7 +4,7 @@
 
 Automated batch data platform on Microsoft Azure for a real online shop for home and lifestyle products
 ([luandla.de](https://luandla.de/)). Orders, website traffic and Google search data are pulled through APIs every
-night, stored as raw files in a data lake, cleaned in Azure SQL and shaped into a star schema for Power BI.
+night, stored as raw files in a data lake, cleaned in Azure SQL and shaped into a star schema for a Streamlit app with dashboards.
 
 Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 
@@ -18,7 +18,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
 | **Data quality** | 61 automated checks per run; broken raw data never reaches the mart |
 | **Credentials** | no passwords or keys in the code – managed identity and Key Vault |
-| **Status** | raw, staging and mart implemented; Power BI planned ([roadmap](#roadmap)) |
+| **Status** | raw, staging and mart implemented; Streamlit dashboards run locally, AI agents in progress ([roadmap](#roadmap)) |
 
 ## Business questions
 
@@ -52,7 +52,7 @@ flowchart LR
         AI[Application Insights]
     end
 
-    PBI[Power BI<br/>planned]
+    APP[Streamlit app<br/>dashboards, agents]
 
     WC --> FN
     GA --> FN
@@ -66,7 +66,7 @@ flowchart LR
     STG -- usp_load_mart --> MART
     RAW -. checked .-> DQ
     MART -. checked .-> DQ
-    MART --> PBI
+    MART --> APP
     FN -. logs .-> AI
 ```
 
@@ -82,7 +82,8 @@ flowchart LR
 | Function App deployment | 🔧 manual (`func azure functionapp publish`) |
 | Data Factory deployment | 🔧 manual (save in the portal → Git, then publish) |
 | Infrastructure | 🟡 partly Terraform (Key Vault, roles); other resources created in the portal |
-| Power BI, CI/CD | ⏳ planned |
+| Dashboards (Streamlit) | 🟡 run locally, hosting in Azure planned |
+| CI/CD | ⏳ planned |
 
 The original concept from phase 1: [docs/architecture.png](docs/architecture.png)
 ([source](docs/architecture_concept.html)).
@@ -162,8 +163,8 @@ direct join would repeat every order once per session row and multiply revenue.
 
 **Semantic layer:** all business rules – what counts as a sale, how revenue is calculated, who is a customer, which
 main category a product gets – are applied once in the load procedure and documented with rule IDs (`BR-…`) in the
-data dictionary. Power BI and a later AI agent use the same definitions. A Power BI semantic model (measures) is
-planned.
+data dictionary. The dashboards and the AI agents build on them; ratios and other KPIs have one place in
+`app/metrics.py`.
 
 All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md)
 
@@ -190,7 +191,7 @@ The main ones; all decisions with their status: [docs/decisions.md](docs/decisio
 | **Raw data first as files** in the data lake | every day is kept and can be reloaded | one extra step compared with loading straight into SQL | – |
 | **JSON** instead of Parquet | as the APIs deliver it; readable in the portal; small files | larger and slower to read than Parquet | files grow large |
 | **Data Factory** for loading into SQL | monitoring, retries and connections without custom code | two places of orchestration (function and Data Factory) | pipelines get more complex or costs rise |
-| **Staging as views, mart as tables** | cleaning without storage; Power BI reads finished tables | views are recalculated on every read | staging queries become slow |
+| **Staging as views, mart as tables** | cleaning without storage; the app reads finished tables | views are recalculated on every read | staging queries become slow |
 | **Stored procedure** instead of dbt | no extra software; one procedure, one transaction | tests and dependencies built by hand (`dq`) instead of built in as in dbt | more models and tests are added |
 | **Checks as a gate before the mart** | broken raw data never overwrites a correct mart | on a false alarm the mart stays one day old | thresholds fire falsely too often |
 | **Azure SQL serverless** | pauses when unused and then costs only storage | first access is slower (retries needed) | queries run regularly during the day |
@@ -214,7 +215,7 @@ The main ones; all decisions with their status: [docs/decisions.md](docs/decisio
 | How many rows were loaded? | function log (count per source), Data Factory (rows per copy step), `dq.row_count_history` |
 | Is the data complete and consistent? | `dq.check_results` – result of every check with the Data Factory run ID |
 | How do I reload a day? | [daily_run_guide.md](docs/daily_run_guide.md) – manual start with `load_date` |
-| How do invoices (DHL, operating costs) get into the mart? | [invoice_costs_guide.md](docs/invoice_costs_guide.md) – from PDF to Power BI |
+| How do invoices (DHL, operating costs) get into the mart? | [invoice_costs_guide.md](docs/invoice_costs_guide.md) – from PDF to the mart |
 | Who notices a failure? | e-mail alert (Azure Monitor, hourly) as soon as a `pl_daily_load` run fails – including a failed `error` check |
 
 ## Known limitations
@@ -234,9 +235,9 @@ Stated openly – they are part of the [roadmap](#roadmap):
 ## Technologies
 
 **In use:** Python · Azure Functions (Flex Consumption) · Azure Data Lake Storage Gen2 · Azure Data Factory ·
-Azure SQL Database (serverless) · Azure Key Vault · Application Insights · Terraform
+Azure SQL Database (serverless) · Azure Key Vault · Application Insights · Terraform · Streamlit
 
-**Planned:** Power BI · GitHub Actions
+**Planned:** Claude API · Docker, Azure Container Apps · GitHub Actions
 
 ## Structure
 
@@ -266,8 +267,8 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ Sales returns from the WooCommerce refunds (2026-12-17)
 - ✅ Search Console totals, operating costs and landing pages in the mart (2026-12-19)
 - ✅ Purchase funnel and email funnel in the mart (2026-12-25)
-- ⏳ Power BI report with a semantic model (mart tables connected, measures and dashboards still to come)
-- ⏳ Streamlit app with AI agents ([plan](docs/agent_platform_plan.md))
+- ✅ Four dashboards in Streamlit, design tested in Power BI before ([app](app/README.md), 2026-12-25)
+- ⏳ AI agents in the same app: Analytics agent built, Claude API not connected yet ([plan](docs/agent_platform_plan.md))
 
 **After that – reliability and operations**
 

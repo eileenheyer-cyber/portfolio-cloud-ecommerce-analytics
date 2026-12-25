@@ -2,7 +2,7 @@
 
 🇩🇪 [Deutsche Version](data_dictionary_de.md)
 
-Describes every table and column in the `mart` schema (star schema for Power BI, stage 1c: sales, refunds, channels, web traffic, ad cost; shipping cost) and in the `dq`
+Describes every table and column in the `mart` schema (star schema for the Streamlit app, stage 1c: sales, refunds, channels, web traffic, ad cost; shipping cost) and in the `dq`
 schema (results of the data quality checks, [below](#schema-dq--data-quality)). First, a short overview of the raw
 tables ([source overview](#raw-layer--source-overview)).
 
@@ -143,7 +143,7 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 One row = one product category. The two-level category tree is flattened: every row carries its main category; a subcategory's own name is in `category_name` (level `sub`).
 Product types only: the labels Geschenke (with its 7 subcategories), Neuheiten and Uncategorized are not loaded
 (BR-CAT-02). 21 rows: 7 main and 13 subcategories plus -1. Source: `staging.woocommerce_categories`.
-**Not linked in Power BI:** products carry their main category as a column (`dim_product.main_category`); this table
+**Not linked to the sales tables:** products carry their main category as a column (`dim_product.main_category`); this table
 is kept for future facts at category level (e.g. targets or category page views per category).
 
 | Column | Type | Description | Example | Rule |
@@ -179,7 +179,7 @@ analysis: prices and stock are not here because they only show today's state (th
 
 One row = one customer. A customer is one billing e-mail address; the e-mail itself is not in the mart.
 Source: `staging.woocommerce_orders`. Only attributes for filtering and grouping: number of purchases and last purchase
-are measures in Power BI (from `fact_orders`), because they depend on the period looked at.
+are calculated in the app (from `fact_orders`), because they depend on the period looked at.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
@@ -512,7 +512,7 @@ consent or not (as in `fact_funnel_daily`).
 
 ---
 
-## Relationships (for Power BI)
+## Relationships
 
 | From (many) | To (one) |
 |---|---|

@@ -1,5 +1,5 @@
 streamlit==1.69.0
-plotly>=6,<7
+plotly==7.3.0
 pandas==3.1.2
 mssql-python==1.20.0
 azure-identity==1.27.1

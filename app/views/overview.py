@@ -1,4 +1,8 @@
+import pandas as pd
+import streamlit as st
+
 import ui
+from metrics import MONTHS, between
 from ui import change, eur, month_label, num, pct
 
 
@@ -20,162 +24,206 @@ def render(shop):
     now, before, name, previous = period.month_vs_previous()
     m, p = shop.totals(now, channel), shop.totals(before, channel)
     web = shop.traffic(period, channel)
-    again, customers = shop.repeat_rate()
+    c, c_now = shop.contribution(period), shop.contribution(now)
 
-    def versus(value, new, old):
-        diff = change(new, old)
-        return f"{name}: {value}" + (f", {diff} vs {previous}" if diff else "")
-
-    ui.kpis(
-        [
-            (
-                "Net sales",
-                eur(t["net_sales"], 2),
-                versus(eur(m["net_sales"], 2), m["net_sales"], p["net_sales"]),
-            ),
-            ("Gross margin %", pct(t["margin_pct"]), f"{name}: {pct(m['margin_pct'])}"),
-            ("Total orders", num(t["orders"]), versus(num(m["orders"]), m["orders"], p["orders"])),
-            ("Average order value", eur(t["aov"], 2), f"{name}: {eur(m['aov'], 2)}"),
-            (
-                "Purchase conversion rate",
-                pct(web["conversion"]),
-                f"{num(web['sessions'])} sessions",
-            ),
-            (
-                "Repeat purchase rate",
-                pct(again / customers),
-                f"{again} of {customers} customers, all time",
-            ),
-        ]
-    )
-
-    # ---------- sales over time, categories, channels ----------
-    left, middle, right = ui.row([1.6, 1, 1.15])
-
-    months = shop.monthly_contribution(period.last_month)
-    focus = months.tail(3)
-    profit = focus["contribution"].sum()
-    result = f"but {eur(-profit)} lost" if profit < 0 else f"{eur(profit)} left"
-    span = f"{month_label(focus['month'].iloc[0])} to {month_label(focus['month'].iloc[-1])}"
+    # ---------- net sales and key figures ----------
+    # Next to the answers there is no room for two columns
+    left, right = [st.container(), st.container()] if ui.chat_open() else ui.row([2.1, 1])
     with left:
-        box = ui.panel(
-            "trend",
-            f"{span}: {eur(focus['net_sales'].sum())} net sales, {result} after all costs",
-            "Whole shop. Columns: net sales. Red line: contribution margin, before operating costs",
-            430,
+        box = st.container(key="panel_hero", height=320, border=False)
+        diff = change(m["net_sales"], p["net_sales"])
+        side = f"<div class='up'><b>{diff}</b><div class='n'>{name} vs {previous}</div></div>"
+        box.html(
+            f"<div class='hero'><div><div class='l'>Net sales {period.label}</div>"
+            f"<div class='v'>{eur(t['net_sales'], 2)}</div></div>{side if diff else ''}</div>"
         )
-    x = [month_label(d).replace(" ", "<br>") for d in months["month"]]
-    fig = ui.figure(330)
-    fig.add_bar(
-        x=x,
-        y=months["net_sales"],
-        marker_color=[ui.GREY] * (len(x) - 3) + [ui.GREEN] * 3,
-        text=[eur(v) if v else "" for v in months["net_sales"]],
-        textposition="outside",
-        cliponaxis=False,
-        hovertemplate="%{x}: %{y:,.2f} € net sales<extra></extra>",
-    )
-    fig.add_scatter(
-        x=x,
-        y=months["contribution"],
-        mode="lines+markers+text",
-        line={"color": ui.WARNING, "width": 2},
-        marker={"size": 7},
-        text=[""] * (len(x) - 3) + [f"<b>{eur(v)}</b>" for v in focus["contribution"]],
-        textposition="bottom center",
-        textfont={"color": ui.WARNING},
-        cliponaxis=False,
-        hovertemplate="%{x}: %{y:,.2f} € contribution margin<extra></extra>",
-    )
-    low, high = min(months["contribution"].min(), 0), max(months["net_sales"].max(), 1)
-    fig.update_yaxes(range=[low - high * 0.14, high * 1.12])
-    with left:
-        ui.show(box, fig, "trend")
-
-    with middle:
-        df = shop.sales_by("main_category", period, channel).query("net_sales > 0").head(5)
-        box = ui.panel("categories", "Top categories", "Net sales", 430)
-        ui.bars(box, df["main_category"], df["net_sales"], eur, "categories", 330)
-
+        months = list(shop.last_months(period.last_month))
+        sales = [
+            shop.totals(between(d, d + pd.offsets.MonthEnd(0)), channel)["net_sales"]
+            for d in months
+        ]
+        ui.show(box, sales_curve(months, sales), "trend")
     with right:
-        df = shop.sales_by("channel", period, channel).query("net_sales > 0").head(5)
-        box = ui.panel("channels", "Top channels", "Net sales, top 5", 430)
-        ui.bars(box, df["channel"], df["net_sales"], eur, "channels", 330)
+        ui.tiles(
+            st.container(),
+            [
+                (
+                    "Contribution margin, whole shop",
+                    eur(c["contribution"], 2),
+                    f"{name}: {eur(c_now['contribution'], 2)}. Before operating costs",
+                ),
+                ("Gross margin %", pct(t["margin_pct"]), f"{name}: {pct(m['margin_pct'])}"),
+                ("Total orders", num(t["orders"]), f"{name}: {num(m['orders'])}"),
+                ("Average order value", eur(t["aov"], 2), f"{name}: {eur(m['aov'], 2)}"),
+                (
+                    "Purchase conversion",
+                    pct(web["conversion"]),
+                    f"{num(web['sessions'])} sessions",
+                ),
+            ],
+            warn=c["contribution"] < 0,
+        )
 
-    # ---------- costs, customers, next steps ----------
-    left, middle, right = ui.row([1.2, 1.05, 1.05])
-    c = shop.contribution(period)
+    # ---------- result by month, categories, channels ----------
+    left, middle, right = ui.row([1.25, 1, 1])
+    with left:
+        df = shop.monthly_contribution(period.last_month)
+        lost = int((df["contribution"] < -0.5).sum())
+        title = f"The shop lost money in {lost} of the last {len(df)} months"
+        box = ui.panel("margin", title, "Contribution margin by month, whole shop", 250)
+        ui.show(box, margin_line(df), "margin")
+    for column, field, title in (
+        (middle, "main_category", "Categories"),
+        (right, "channel", "Channels"),
+    ):
+        with column:
+            df = shop.sales_by(field, period, channel).query("net_sales > 0").head(6)
+            box = ui.panel(field, title, "Net sales and gross margin %", 250)
+            rows = [(r[field], r["net_sales"], pct(r["margin_pct"])) for _, r in df.iterrows()]
+            ui.ranking(box, ("", "Net sales", "Margin"), rows)
 
+    # ---------- costs, customers ----------
+    left, right = ui.row([1.15, 1])
     with left:
         note = "From net sales to contribution margin, whole shop"
         if c["no_invoice"]:
             note += f". No DHL invoice: {', '.join(month_label(d) for d in c['no_invoice'])}"
         share = c["net_cogs"] / c["net_sales"] if c["net_sales"] > 0 else None
-        box = ui.panel("waterfall", f"Product costs = {pct(share, 0)} of net sales", note, 450)
-        steps = [
-            ("Net sales", c["net_sales"], True),
-            ("Product<br>costs", -c["net_cogs"], False),
-            ("Gross<br>margin", c["gross_margin"], True),
-            ("Payment<br>fees", -c["fees"], False),
-            ("Shipping", -c["shipping"], False),
-            ("Ads", -c["ads"], False),
-            ("Contribution<br>margin", c["contribution"], True),
-        ]
-        fig, level = ui.figure(350), 0.0
-        for label, value, is_total in steps:
-            start = 0.0 if is_total else level
-            level = value if is_total else level + value
-            color = (ui.WARNING if value < 0 else ui.GREEN) if is_total else ui.GREY
-            fig.add_bar(x=[label], y=[value], base=[start], marker_color=color, hoverinfo="skip")
-            fig.add_annotation(
-                x=label, y=max(start, level), text=eur(value), showarrow=False, yshift=11
-            )
-        ui.show(box, fig, "waterfall")
-
-    with middle:
-        box = ui.panel(
-            "customers", "Customers by month", "Whole shop. Inactive: no purchase in 180 days", 450
-        )
-        ui.customers_chart(box, shop.customers_by_month(period.last_month), "customers", 350)
-
+        box = ui.panel("costs", f"Product costs take {pct(share, 0)} of net sales", note, 310)
+        ui.show(box, cost_steps(c), "costs")
     with right:
-        box = ui.panel("todo", "What to do next", "Whole shop, for the selected period", 450)
-        items = []
-        if c["contribution"] < 0:
-            costs = {"shipping": c["shipping"], "ads": c["ads"], "payment fees": c["fees"]}
-            advice = {
-                "shipping": "Review the free shipping limit.",
-                "ads": "Review the campaigns.",
-                "payment fees": "Compare the payment providers.",
-            }
-            top = max(costs, key=costs.get)
-            items.append(
-                (
-                    "Margin",
-                    f"Contribution margin is {eur(c['contribution'])}. "
-                    f"Largest deduction: {top} ({eur(costs[top])}). {advice[top]}",
-                )
-            )
-        whole = shop.totals(period)
-        if whole["returns"] > 0:
-            refunds = shop.sales_by("main_category", period).nlargest(1, "refunds").iloc[0]
-            share = whole["returns"] / whole["gross_sales"] if whole["gross_sales"] else None
-            items.append(
-                (
-                    "Products",
-                    f"Refunds took {eur(whole['returns'])} ({pct(share, 0)} of sales), "
-                    f"most in {refunds['main_category']}. Find out why.",
-                )
-            )
-        visits = shop.web[period(shop.web["date"])].groupby("channel")["sessions"].sum()
-        buyers = set(shop.orders.loc[period(shop.orders["order_date"]), "channel"])
-        idle = visits[~visits.index.isin(buyers)].nlargest(1)
-        if len(idle) and idle.iloc[0] >= 20:
-            items.append(
-                (
-                    "Traffic",
-                    f"{idle.index[0]}: {num(idle.iloc[0])} sessions and no tracked orders. "
-                    "Review its targeting and landing page.",
-                )
-            )
-        ui.todo(box, items)
+        box = ui.panel(
+            "customers", "Customers by month", "Whole shop. Inactive: no purchase in 180 days", 310
+        )
+        ui.customers_chart(box, shop.customers_by_month(period.last_month), "customers", 240)
+
+
+def sales_curve(months, sales):
+    """Smooth area; the months are the points, the curve between them is only drawn."""
+    xs, ys = [], []
+    for i in range(len(sales) - 1):
+        for step in range(20):
+            s = step / 20
+            xs.append(i + s)
+            ys.append(sales[i] + (sales[i + 1] - sales[i]) * s * s * (3 - 2 * s))
+    xs.append(len(sales) - 1)
+    ys.append(sales[-1])
+    fig = ui.figure(222, margin={"l": 18, "r": 28, "t": 20, "b": 0})
+    fig.add_scatter(
+        x=xs,
+        y=ys,
+        mode="lines",
+        line={"color": ui.GREEN, "width": 1.6},
+        fill="tozeroy",
+        fillgradient={
+            "type": "vertical",
+            "colorscale": [[0, "rgba(31,138,98,0)"], [1, "rgba(31,138,98,.32)"]],
+        },
+        hoverinfo="skip",
+    )
+    top = max(*sales, 1)
+    large = [v >= top * 0.35 for v in sales]  # only the peaks get a number, the rest on hover
+    fig.add_scatter(
+        x=list(range(len(sales))),
+        y=sales,
+        mode="markers+text",
+        marker={"size": 5, "color": ui.GREEN, "opacity": [1 if v else 0 for v in large]},
+        text=[eur(v) if keep else "" for v, keep in zip(sales, large, strict=True)],
+        # A low point between two higher months gets its number below the curve
+        textposition=[
+            "bottom center"
+            if 0 < i < len(sales) - 1 and v < min(sales[i - 1], sales[i + 1])
+            else "top center"
+            for i, v in enumerate(sales)
+        ],
+        customdata=[month_label(d) for d in months],
+        hovertemplate="%{customdata}: %{y:,.2f} € net sales<extra></extra>",
+        cliponaxis=False,
+    )
+    fig.update_xaxes(
+        tickvals=list(range(len(sales))),
+        ticktext=[
+            f"{MONTHS[d.month - 1]}<br>{d:%Y}" if d.month == 1 or i == 0 else MONTHS[d.month - 1]
+            for i, d in enumerate(months)
+        ],
+        range=[-0.2, len(sales) - 0.8],
+    )
+    fig.update_yaxes(range=[min(*sales, 0) * 1.2, top * 1.2])
+    return fig
+
+
+def label_side(values, i):
+    """Side of the point where the line does not run through the number."""
+    if i == len(values) - 1:
+        return "middle right"
+    steep = values[i] - values[i + 1] > 20
+    return "top center" if values[i] >= 0 or steep else "bottom center"
+
+
+def margin_line(df):
+    y = df["contribution"]
+    fig = ui.figure(180, margin={"l": 0, "r": 34, "t": 10, "b": 0})
+    fig.add_hline(y=0, line={"color": ui.GREY, "width": 1, "dash": "dot"})
+    fig.add_scatter(
+        x=[month_label(d) for d in df["month"]],
+        y=y,
+        mode="lines+markers+text",
+        line={"color": ui.SLATE, "width": 1.2},
+        marker={"size": 6, "color": [ui.WARNING if v < 0 else ui.GREEN for v in y]},
+        text=[eur(v) for v in y],
+        textposition=[label_side(list(y), i) for i in range(len(y))],
+        textfont={"size": 10, "color": [ui.WARNING if v < 0 else ui.GREEN for v in y]},
+        cliponaxis=False,
+        hovertemplate="%{x}: %{y:,.2f} € contribution margin<extra></extra>",
+    )
+    low, high = min(y.min(), 0), max(y.max(), 0)
+    space = max(high - low, 1) * 0.22
+    fig.update_yaxes(range=[low - space, high + space])
+    fig.update_xaxes(
+        tickangle=0,
+        tickvals=[month_label(d) for d in df["month"]],
+        ticktext=[MONTHS[d.month - 1] for d in df["month"]],
+    )
+    return fig
+
+
+def cost_steps(c):
+    """Horizontal waterfall."""
+    fig, level = ui.figure(240, margin={"l": 0, "r": 60, "t": 0, "b": 0}, bargap=0.6), 0.0
+    for label, value, is_total in [
+        ("Net sales", c["net_sales"], True),
+        ("Product costs", -c["net_cogs"], False),
+        ("Gross margin", c["gross_margin"], True),
+        ("Shipping", -c["shipping"], False),
+        ("Ads", -c["ads"], False),
+        ("Payment fees", -c["fees"], False),
+        ("Contribution margin", c["contribution"], True),
+    ]:
+        start = 0.0 if is_total else level
+        level = value if is_total else level + value
+        color = (ui.WARNING if value < 0 else ui.GREEN) if is_total else ui.GREY
+        fig.add_bar(
+            y=[label],
+            x=[value],
+            base=[start],
+            orientation="h",
+            marker_color=color,
+            hoverinfo="skip",
+        )
+        fig.add_annotation(
+            y=label,
+            x=max(start, level),
+            text=eur(value),
+            showarrow=False,
+            xanchor="left",
+            xshift=5,
+        )
+    fig.update_xaxes(visible=False)
+    fig.update_yaxes(
+        visible=True,
+        autorange="reversed",
+        automargin=True,
+        ticksuffix="  ",
+        tickfont={"color": ui.MUTED},
+    )
+    return fig

@@ -44,17 +44,17 @@ def render(shop):
         ]
     )
 
-    left, middle, right = ui.row([1.75, 1, 1.05])
+    left, right = ui.row([1.6, 1])
     with left:
         box = ui.panel(
             "status",
             f"{status['Total']} customers so far, {status['Inactive']} of them inactive",
             "Whole shop, last 12 months. Inactive: no purchase in 180 days",
-            500,
+            390,
         )
-        ui.customers_chart(box, months, "status", 400)
+        ui.customers_chart(box, months, "status", 305)
 
-    with middle:
+    with right:
         # Unassigned is no real channel: at a tie the known channel comes first
         by_channel = first["channel"].value_counts().rename_axis("channel").reset_index(name="n")
         by_channel["unknown"] = by_channel["channel"] == "Unassigned"
@@ -65,8 +65,8 @@ def render(shop):
             if len(by_channel)
             else "New customers"
         )
-        box = ui.panel("new", title, "New customers by channel of the first order", 500)
-        ui.bars(box, by_channel.index[:5], by_channel.to_numpy()[:5], num, "new", 400)
+        box = ui.panel("new", title, "New customers by channel of the first order", 390)
+        ui.bars(box, by_channel.index[:5], by_channel.to_numpy()[:5], num, "new", 305)
 
     # Net sales per customer in the period: orders minus refunds
     items, refunds = shop.sales_rows(period, channel)
@@ -86,48 +86,13 @@ def render(shop):
         first_items.groupby("main_category")["customer_key"].nunique().sort_values(ascending=False)
     )
 
-    with right:
-        box = ui.panel("todo", "What to do next", "For the selected period", 500)
-        todo = [
-            (
-                "Repeat buyers",
-                f"Only {again} of {customers} customers bought again. "
-                "Add a voucher for the next order to every parcel.",
-            )
-        ]
-        if status["Inactive"]:
-            todo.append(
-                (
-                    "Win back",
-                    f"{plural(status['Inactive'], 'customer')} not seen for over 180 days. "
-                    "Email those who signed up for your newsletter.",
-                )
-            )
-        if len(top) > 5:
-            todo.append(
-                (
-                    "Best customers",
-                    f"5 customers bring {pct(share, 0)} of net sales. "
-                    "Thank them personally and show them new products first.",
-                )
-            )
-        if len(start):
-            todo.append(
-                (
-                    "First purchase",
-                    f"{start.iloc[0]} of {len(first)} new customers started with {start.index[0]}. "
-                    "Suggest a matching product after the order.",
-                )
-            )
-        ui.todo(box, todo)
-
     left, middle, right = ui.row([1, 1, 1])
     with left:
         box = ui.panel(
             "top",
             f"Top 5 customers bring {pct(share, 0)} of net sales",
             "Customers who bought in the selected period",
-            430,
+            335,
         )
         ui.table(
             box,
@@ -138,7 +103,7 @@ def render(shop):
                 "orders": ("Orders", num),
                 "days": ("Days since last order", num),
             },
-            330,
+            255,
             bar="sales",
         )
 
@@ -147,7 +112,7 @@ def render(shop):
             "cohorts",
             f"{again} of {customers} customers came back",
             "By month of the first purchase. All time, filters do not apply",
-            430,
+            335,
         )
         ui.table(
             box,
@@ -159,7 +124,7 @@ def render(shop):
                 "share": ("Share", lambda v: pct(v, 0)),
                 "net_sales": ("Net sales so far", lambda v: eur(v, 2)),
             },
-            330,
+            255,
         )
 
     with right:
@@ -167,6 +132,6 @@ def render(shop):
             f"Most new customers start with {start.index[0]}" if len(start) else "First purchase"
         )
         box = ui.panel(
-            "start", title, "New customers by category of the first order. Some count twice", 430
+            "start", title, "New customers by category of the first order. Some count twice", 335
         )
-        ui.bars(box, start.index, start.to_numpy(), num, "start", 330)
+        ui.bars(box, start.index, start.to_numpy(), num, "start", 255)

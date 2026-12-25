@@ -16,7 +16,7 @@ st.set_page_config(
     page_title="LUANDLA",
     page_icon=":material/monitoring:",
     layout="wide",
-    initial_sidebar_state=230,
+    initial_sidebar_state=200,
 )
 st.html(ui.CSS)
 

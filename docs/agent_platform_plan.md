@@ -1,10 +1,9 @@
 # Agent Platform Plan
 
-Plan for the Luandla agent platform: a Power BI dashboard and a Streamlit app with AI agents,
-both on top of the mart.
+Plan for the Luandla agent platform: one Streamlit app with dashboards and AI agents on top of the mart.
 
-Status: **plan, not built yet** (2026-12-12, updated 2026-12-18). Decisions are listed in [`decisions.md`](decisions.md)
-(D109, D126–D128), their reasons in [`project_log.md`](project_log.md), the tables in [`data_dictionary.md`](data_dictionary.md).
+Status: **dashboards and Analytics agent built, Claude API not connected yet** (updated 2026-12-25). Decisions are listed in [`decisions.md`](decisions.md)
+(D109, D126, D128, D136–D139), their reasons in [`project_log.md`](project_log.md), the tables in [`data_dictionary.md`](data_dictionary.md).
 
 ---
 
@@ -12,65 +11,53 @@ Status: **plan, not built yet** (2026-12-12, updated 2026-12-18). Decisions are 
 
 One place to see the numbers of the shop, ask questions in natural language and get suggestions:
 
-- **Dashboard (Power BI):** three pages that answer the regular questions
-- **Agents (Streamlit):** four specialists that answer new questions and suggest what to do next
+- **Dashboards:** four pages that answer the regular questions
+- **Agents:** four specialists that answer new questions and suggest what to do next
 
 The analytics part (dashboard and analytics agent) has priority. The other agents follow one by one.
 
-## 2. Why two tools
+## 2. Why one tool
 
-| Requirement | Power BI | Streamlit |
-|---|---|---|
-| Change the dashboard design by drag and drop | **yes** | no, needs code |
-| Charts that filter each other | **yes, built in** | must be programmed |
-| Own AI chat and forms (agents, business log) | difficult; Copilot needs a paid plan | **yes** |
-| Where it runs | Power BI service; Desktop on the Windows PC | Azure Container Apps; locally on the Mac |
-
-Power BI shows the dashboard, Streamlit runs the agents (D127, replaces D108).
+Streamlit shows the dashboards and runs the agents (D137). Power BI was used to test the design; the four pages were then
+rebuilt in Streamlit. One tool means one place for the formulas, and questions stand next to the charts. The price: a
+design change needs code.
 
 ## 3. Architecture
 
 ```mermaid
 flowchart LR
-    MART[(Azure SQL<br/>mart)] --> KPI[Shared KPI views]
-    KPI --> PBI[Power BI<br/>dashboard]
-    KPI --> APP[Streamlit app<br/>agents, insights, business log]
-    APP <--> API[Claude API]
-    APP -->|writes| INS[(agent.agent_insights)]
-    INS --> PBI
-    PBI <-.->|links| APP
+    MART[(Azure SQL<br/>mart)] --> KPI[KPI functions<br/>app/metrics.py]
+    KPI --> DASH[Dashboards]
+    KPI --> AG[Agents]
+    AG <--> API[Claude API]
+    AG -->|planned| INS[(agent.agent_insights)]
+    LOG[Business log] -->|planned| INS
 ```
 
-- **One definition per metric:** KPI views in SQL, read by both tools. Ratios (e.g. gross margin %) are recalculated
-  for every filter, so they also exist in DAX and in Python; both are checked against the same SQL results.
-- **Agents use fixed functions on these views as tools.** They do not write their own SQL.
-- **Insights go back through the database** (D128): agents save them with date, period and status; Power BI shows them.
-- **Links in both directions:** a button in Power BI opens the agent, Streamlit opens the report.
-- **Power BI in Import mode:** it keeps a copy of the data, so the database can pause. New insights appear after the
-  next refresh.
-- **Embedding the report in Streamlit** is optional for later: Power BI Pro for every viewer, HTTPS address.
+- **One definition per metric:** dashboards and agents call the same Python functions, so they show the same numbers.
+- **Agents use these functions as tools.** They do not write their own SQL.
+- **Insights and business log** get their own schema `agent` in the database (D128); `mart` stays read-only.
 - **All agents share one structure.** They differ in their instructions and in the tools they may use.
 
 ## 4. Pages
 
-| Part | Page | Question or content |
-|---|---|---|
-| Power BI | Overview | Does the shop earn money? |
-| Power BI | Products | What should we sell more of? |
-| Power BI | Marketing | Where do buyers come from, and do the ads pay off? |
-| Streamlit | All agents | Newest findings, open suggestions, one chat for all agents |
-| Streamlit | One page per agent | Chat, suggestions, and what the agent can and cannot see |
+| Page | Content |
+|---|---|
+| Home | Key figures, all agents; later the newest findings and open suggestions |
+| Analytics agent | Four dashboards (Overview, Products, Marketing, Customers) with a question bar (D136) |
+| Price, Marketing, Trend agent | One page each: figures, suggestions, question bar |
+| Business log | Notes about events, so the agents can explain gaps and peaks |
 
-Every dashboard page shows the newest insights and links to the analytics agent. Every answer shows the numbers it used.
+Every answer shows the numbers it used.
 
 ## 5. Agents
 
 | Agent | Job | Data available | Still missing |
 |---|---|---|---|
 | **Analytics** | What happened, and why? | complete mart | – |
-| **Product and pricing** | Strong and weak products, price suggestions | sales, cost, margin; daily product files with prices since 2026-12-02 | price history and stock in the mart; competitor prices |
-| **Marketing strategy** | Channels, budget, campaigns, newsletter topics | visits, ad cost, orders per channel | Google search terms in the mart (today only in raw and staging); newsletter results |
-| **Trends** | Rising topics and seasons | own Google search terms, sales per month | outside sources (web search, Google Trends) |
+| **Price** | Products priced too low, price suggestions | sales, cost, margin; daily product files with prices since 2026-12-02 | price history and stock in the mart; competitor prices |
+| **Marketing** | Channels, budget, campaigns, newsletter topics | visits, ad cost, orders per channel | Google search terms in the mart (today only in raw and staging); newsletter results |
+| **Trend** | Rising topics and seasons | own Google search terms, sales per month | outside sources (web search, Google Trends) |
 
 ## 6. Rules for all agents
 
@@ -103,7 +90,6 @@ Every account gets only the rights its job needs. The app and the agents only re
 |---|---|---|
 | Admin login (Entra ID) | building and maintaining: scripts `02`–`06`, terminal | everything |
 | `app_reader` | Streamlit app and agents | `SELECT` on `mart`; from step 4 on also `SELECT` and `INSERT` on schema `agent` |
-| Power BI work account (Entra ID, no admin role) | building and refreshing the report | `SELECT` on `mart`; from step 4 on also on schema `agent` |
 | Data Factory / Function App identities | nightly load | what the load needs (unchanged) |
 
 The SQL server accepts Entra ID logins only, no database passwords (D20). In Azure the app therefore uses its managed
@@ -116,16 +102,15 @@ Each step gives a usable result. The next step starts when the one before is che
 | Step | Result | Done when |
 |---|---|---|
 | 1. KPI list | Formula, source columns and filters for every metric | all formulas approved |
-| 2. KPI views | SQL views on the mart, read-only database users | results match SQL checks |
-| 3. Dashboard | Three Power BI pages with real data and working filters | every number matches step 2 |
-| 4. Analytics agent | Streamlit chat; insights saved and shown in Power BI | test questions answered correctly |
-| 5. Product and pricing agent | Price suggestions | price history and stock are in the mart |
-| 6. Marketing strategy agent | Marketing suggestions | search terms are in the mart |
-| 7. Trends agent | Trend report | outside sources are connected |
+| 2. KPI functions ✅ | Python functions on the mart (`app/metrics.py`) | results match the Power BI report |
+| 3. Dashboards ✅ | Four Streamlit pages with real data and working filters | every number matches step 2 |
+| 4. Analytics agent 🟡 | Built; Claude API, saved insights and read-only database user still open | test questions answered correctly |
+| 5. Price agent | Price suggestions | price history and stock are in the mart |
+| 6. Marketing agent | Marketing suggestions | search terms are in the mart |
+| 7. Trend agent | Trend report | outside sources are connected |
 | 8. Hosting | Streamlit app runs in **Azure Container Apps** (Docker image, scales to zero) with a Microsoft login (D126) | only approved users can open it |
 
-Until step 8 the app runs locally on the Mac – from step 4 on as a Docker container, so the move to Azure needs no
-rebuild.
+Until step 8 the app runs locally on the Mac – the Docker image follows before step 8.
 
 ## 8. Claude API cost
 
@@ -163,7 +148,6 @@ them correctly is used. Each agent can use a different model.
 - [ ] Monthly budget for the API
 - [ ] Source for competitor prices (step 5)
 - [x] Hosting and login (step 8): Azure Container Apps + Microsoft login, managed identity to the mart (D126)
-- [ ] Does the free Power BI account accept the Azure business login? (needed only to publish)
-- [ ] Public version of the Power BI report with made-up data for the portfolio
+- [ ] Public version of the app with made-up data for the portfolio
 - [ ] Optional: public portfolio demo of the agents on Streamlit Community Cloud with made-up sample data (no database access)
 - [ ] Language of the app: German or English

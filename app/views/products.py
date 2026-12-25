@@ -53,7 +53,7 @@ def render(shop):
     def refund(value):
         return eur(value, 2) if value else ""
 
-    left, middle, right = ui.row([1.75, 1, 1.05])
+    left, right = ui.row([1.6, 1])
     with left:
         top5 = sales.head(5)["net_sales"].sum()
         share = top5 / t["net_sales"] if t["net_sales"] > 0 else None
@@ -61,7 +61,7 @@ def render(shop):
             "products",
             f"Top 5 products bring {pct(share, 0)} of net sales",
             "All sold products. Net of VAT, discounts and refunds",
-            500,
+            410,
         )
         ui.table(
             box,
@@ -74,17 +74,17 @@ def render(shop):
                 "margin_pct": ("Margin %", pct),
                 "refunds": ("Refunds", refund),
             },
-            400,
+            325,
             bar="net_sales",
         )
 
     losing = sales[sales["margin"] < -0.005].sort_values("margin")
-    with middle:
+    with right:
         box = ui.panel(
             "losing",
             f"{plural(len(losing), 'product')} below cost: {eur(losing['margin'].sum())}",
             "Net sales are lower than the product cost",
-            500,
+            410,
         )
         if losing.empty:
             ui.empty(box, "No product was sold below its cost.")
@@ -97,53 +97,9 @@ def render(shop):
                     "margin": ("Margin", lambda v: eur(v, 2)),
                     "margin_pct": ("Margin %", pct),
                 },
-                400,
+                325,
                 first=190,
             )
-
-    def short(name, length=34):
-        return name if len(name) <= length else name[: length - 1].rstrip() + "…"
-
-    with right:
-        box = ui.panel("todo", "What to do next", "For the selected period and category", 500)
-        items = []
-        if len(losing):
-            row = losing.iloc[0]
-            items.append(
-                (
-                    "Losing money",
-                    f"{short(row['product_name'])} loses the most ({eur(row['margin'])}). "
-                    "Check its price and purchase cost.",
-                )
-            )
-        best = sales[sales["margin"] > 0].nlargest(1, "margin")
-        if len(best):
-            row = best.iloc[0]
-            items.append(
-                (
-                    "Best earner",
-                    f"{short(row['product_name'])} earns the most ({eur(row['margin'])} margin). "
-                    "Show it on the home page.",
-                )
-            )
-        returned = sales[sales["refunds"] > 0].nlargest(1, "refunds")
-        if len(returned):
-            row = returned.iloc[0]
-            items.append(
-                (
-                    "Refunds",
-                    f"Most refunds: {short(row['product_name'])} ({eur(row['refunds'])}). Ask the customers why.",
-                )
-            )
-        if len(unsold):
-            items.append(
-                (
-                    "Not sold",
-                    f"{plural(len(unsold), 'product')} in the shop did not sell. "
-                    "Improve their photos and texts, or take them out.",
-                )
-            )
-        ui.todo(box, items)
 
     left, middle, right = ui.row([1, 1, 1])
     with left:
@@ -154,7 +110,7 @@ def render(shop):
         if len(by_category):
             first = by_category.iloc[0]
             title = f"{first['main_category']} sells the most: {eur(first['net_sales'])}"
-        box = ui.panel("months", title, "Net sales by month and category", 430)
+        box = ui.panel("months", title, "Net sales by month and category", 335)
         # Months of the selected year; without a year the last 12 months
         if period.year:
             months = pd.date_range(f"{period.year}-01-01", periods=12, freq="MS")
@@ -176,10 +132,10 @@ def render(shop):
                 "Küche & Tisch": ui.DEEP,
                 "Raumdüfte": ui.GREEN,
                 "Self Care": ui.GOLD,
-                "Wohnen & Deko": "#BCD4C7",
+                "Wohnen & Deko": "#9FD5BC",
             }
             x = [MONTHS[d.month - 1] for d in months]
-            fig = ui.figure(330, barmode="relative", showlegend=True)
+            fig = ui.figure(255, barmode="relative", showlegend=True)
             for cat in sorted(grid.index):
                 fig.add_bar(
                     x=x,
@@ -187,7 +143,7 @@ def render(shop):
                     name=cat,
                     marker={
                         "color": colors.get(cat, ui.SLATE),
-                        "line": {"color": "white", "width": 2},
+                        "line": {"color": ui.CARD, "width": 2},
                     },
                     hovertemplate=f"%{{x}}: %{{y:,.2f}} € {cat}<extra></extra>",
                 )
@@ -198,6 +154,7 @@ def render(shop):
                 mode="text",
                 text=[eur(v) if abs(v) > 0.5 else "" for v in total],
                 textposition="top center",
+                textfont={"size": 11},
                 showlegend=False,
                 hoverinfo="skip",
                 cliponaxis=False,
@@ -212,7 +169,7 @@ def render(shop):
         title = "Brands"
         if len(brands):
             title = f"{brands.iloc[0]['brand']} is the biggest brand, margin {pct(brands.iloc[0]['margin_pct'], 0)}"
-        box = ui.panel("brands", title, "Net sales, units and gross margin by brand", 430)
+        box = ui.panel("brands", title, "Net sales, units and gross margin by brand", 335)
         ui.table(
             box,
             brands,
@@ -222,7 +179,7 @@ def render(shop):
                 "units": ("Units", num),
                 "margin_pct": ("Margin %", pct),
             },
-            330,
+            255,
             bar="net_sales",
         )
 
@@ -231,7 +188,7 @@ def render(shop):
             "unsold",
             f"{len(unsold)} of {len(in_shop)} shop products did not sell",
             "Products in the shop without a sale in the selected period",
-            430,
+            335,
         )
         if unsold.empty:
             ui.empty(box, "Every product in the shop was sold.")
@@ -240,5 +197,5 @@ def render(shop):
                 box,
                 unsold.sort_values(["days", "product_name"], ascending=[False, True]),
                 {"product_name": ("Product", str), "days": ("Days in shop", num)},
-                330,
+                255,
             )

@@ -1,4 +1,4 @@
-"""KPI definitions of the dashboard: the same formulas as in the Power BI report.
+"""KPI definitions: the only place for the formulas of the dashboards and the agents.
 
 All amounts are net of VAT. Rule numbers (BR-…, D…) refer to the project docs.
 """
@@ -95,8 +95,8 @@ class Shop:
         self.products = mart["dim_product"]
         self.as_of = mart["fact_orders"]["loaded_at"].max().normalize()
 
-        self.all_orders = mart["fact_orders"].merge(channels, on="channel_key", how="left")
-        self.orders = self.all_orders[self.all_orders["is_sale"]]  # BR-ORD-02
+        orders = mart["fact_orders"].merge(channels, on="channel_key", how="left")
+        self.orders = orders[orders["is_sale"]]  # BR-ORD-02
 
         items = mart["fact_order_items"]
         self.items = (
@@ -192,8 +192,9 @@ class Shop:
     def contribution(self, select: Selector) -> dict:
         """From net sales to contribution margin. Shipping exists per month only (BR-CST-08)."""
         t = self.totals(select)
-        # As in Power BI: fees of all orders, also failed, pending and cancelled ones
-        fees = self.all_orders.loc[select(self.all_orders["order_date"]), "payment_fee"].sum()
+        # Failed, pending and cancelled orders carry a fee in the data, but it is never charged (D139).
+        # Refunded orders keep theirs (BR-CST-13)
+        fees = self.orders.loc[select(self.orders["order_date"]), "payment_fee"].sum()
         months = self.shipping[select(self.shipping["month"])]
         shipping = months["shop_paid_shipping_net"].sum()
         ads = self.ads.loc[select(self.ads["date"]), "ad_cost"].sum()

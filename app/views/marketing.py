@@ -1,3 +1,5 @@
+"""Marketing dashboard, one question per row: how many visits, where they stop, where they come from, what paid off."""
+
 import pandas as pd
 import streamlit as st
 
@@ -19,36 +21,60 @@ def render(shop):
 
     channels = sorted(shop.mart["dim_channel"]["channel"])
     period, channel = ui.header("Marketing & Channels", subtitle, shop.as_of, "Channel", channels)
-    web, ads, google = shop.traffic(period, channel), shop.ad_result(period), shop.google(period)
+    web, ads = shop.traffic(period, channel), shop.ad_result(period)
 
-    ui.kpis(
-        [
-            (
-                "Purchase conversion rate",
-                pct(web["conversion"]),
-                f"{plural(web['orders'], 'order')} from {plural(web['sessions'], 'visit')}",
-            ),
-            (
-                "Return on ad spend",
-                num(ads["roas"], 2),
-                f"{eur(ads['sales'])} sales for {eur(ads['cost'])} of ads"
-                if ads["cost"]
-                else "no ads in this period",
-            ),
-            ("Website visits", num(web["sessions"]), f"{num(web['new_users'])} new users"),
-            ("Search impressions", num(google["impressions"]), f"{num(google['clicks'])} clicks"),
-            ("Search CTR", pct(google["ctr"]), f"Average position {num(google['position'], 1)}"),
-            (
-                "Ad cost per order",
-                eur(ads["cost_per_order"], 2),
-                f"{plural(ads['orders'], 'order')} from ads",
-            ),
-        ]
-    )
+    # ---------- how many visits ----------
+    left, right = [st.container(), st.container()] if ui.chat_open() else ui.row([2.1, 1])
+    with left:
+        visits_panel(shop, period, channel, web)
+    with right:
+        ui.tiles(
+            st.container(),
+            [
+                (
+                    "Purchase conversion rate",
+                    pct(web["conversion"]),
+                    f"{plural(web['orders'], 'order')} from {plural(web['sessions'], 'visit')}",
+                ),
+                ("New users", num(web["new_users"]), "first visit to the shop"),
+                ("Orders", num(web["orders"]), period.label),
+                (
+                    "Return on ad spend",
+                    num(ads["roas"], 2),
+                    "sales per 1 € of ads" if ads["cost"] else "no ads",
+                ),
+                (
+                    "Ad cost per order",
+                    eur(ads["cost_per_order"], 2),
+                    f"{plural(ads['orders'], 'order')} from ads",
+                ),
+            ],
+            warn=False,
+        )
 
-    # ---------- visits over time ----------
+    # ---------- where they stop ----------
+    funnel_panel(shop.funnel_steps(period, channel))
+
+    # ---------- where they come from ----------
+    left, right = st.columns(2)
+    with left:
+        channels_panel(shop, period, channel)
+    with right:
+        landing_panel(shop, period)
+
+    # ---------- what paid off ----------
+    left, middle, right = ui.row([1, 1, 1])
+    with left:
+        ads_panel(shop, period, ads)
+    with middle:
+        google_panel(shop, period)
+    with right:
+        newsletter_panel(shop, period)
+
+
+def visits_panel(shop, period, channel, web):
     def windows(grain: str, last: pd.Timestamp):
-        """Start days of the shown bars, bar length and the shift to the earlier period."""
+        """Start and end days of the shown points and of the earlier period."""
         if grain == "Daily":
             starts = pd.date_range(end=last, periods=28, freq="D")
             return [(s, s, s - 28 * DAY, s - 28 * DAY) for s in starts]
@@ -69,326 +95,241 @@ def render(shop):
     days = visits.groupby("date")["sessions"].sum()
     in_period = shop.web.loc[period(shop.web["date"]), "date"]
 
-    left, middle, right = ui.row([1.75, 1, 1.05])
-    with left:
-        box = st.container(key="panel_visits", height=620, border=False)
-        if in_period.empty:
-            ui.empty(box)
-        else:
-            title_slot = box.empty()
-            grain = box.segmented_control(
-                "Interval",
-                ["Daily", "Weekly", "Monthly"],
-                default="Daily",
-                label_visibility="collapsed",
-            )
-            rows = windows(grain or "Daily", in_period.max())
-            value = [int(days.loc[a:b].sum()) for a, b, _, _ in rows]
-            first_day = shop.web["date"].min()
-            earlier = [int(days.loc[a:b].sum()) if a >= first_day else None for _, _, a, b in rows]
-            cost = [
-                shop.ads.loc[between(a, b)(shop.ads["date"]), "ad_cost"].sum()
-                for a, b, _, _ in rows
-            ]
+    box = st.container(key="panel_hero", height=320, border=False)
+    if in_period.empty:
+        ui.empty(box)
+        return
+    top_left, top_right = box.columns([3, 1])
+    grain = (
+        top_right.segmented_control(
+            "Interval",
+            ["Daily", "Weekly", "Monthly"],
+            default="Daily",
+            label_visibility="collapsed",
+        )
+        or "Daily"
+    )
+    rows = windows(grain, in_period.max())
+    value = [int(days.loc[a:b].sum()) for a, b, _, _ in rows]
+    first_day = shop.web["date"].min()
+    earlier = [int(days.loc[a:b].sum()) if a >= first_day else None for _, _, a, b in rows]
+    cost = [shop.ads.loc[between(a, b)(shop.ads["date"]), "ad_cost"].sum() for a, b, _, _ in rows]
 
-            a, b = between(rows[0][0], rows[-1][1]), between(rows[0][2], rows[-1][3])
-            new, old = shop.traffic(a, channel), shop.traffic(b, channel)
-            start, end = rows[0][0], rows[-1][1]
-            note = f"Visits, {day_label(start)} {start.year} to {day_label(end)} {end.year}."
-            if None not in earlier and old["sessions"]:
-                title = (
-                    f"Visits {change(new['sessions'], old['sessions'])} on the earlier period, orders from "
-                    f"{old['orders']} to {new['orders']}, conversion from {pct(old['conversion'])} "
-                    f"to {pct(new['conversion'])}"
-                )
-                note += f" Dashed line: {day_label(rows[0][2])} to {day_label(rows[-1][3])} {rows[-1][3].year}."
-            else:
-                title = f"{plural(new['sessions'], 'visit')}, {plural(new['orders'], 'order')}, conversion {pct(new['conversion'])}"
-                note += " Dashed line: earlier period, as far as there is data."
-            note += " Green: Google Ads ran."
-            title_slot.html(f"<div class='ptitle'>{title}</div><div class='psub'>{note}</div>")
+    span = f"{day_label(rows[0][0])} to {day_label(rows[-1][1])}"
+    note = f"{span}: {num(sum(value))} visits"
+    if None not in earlier and sum(earlier):
+        note += f", {change(sum(value), sum(earlier))} on the period before"
+    top_left.html(
+        f"<div class='hero'><div><div class='l'>Visits {period.label}</div>"
+        f"<div class='v'>{num(web['sessions'])}</div><div class='n'>{note}</div></div></div>"
+    )
 
-            x = [
-                f"{MONTHS[s.month - 1]} {s:%y}" if grain == "Monthly" else day_label(s)
-                for s, *_ in rows
-            ]
-            fig = ui.figure(460, bargap=0.35)
-            fig.add_bar(
-                x=x,
-                y=value,
-                marker_color=[ui.GREEN if c > 0 else ui.GREY for c in cost],
-                text=[num(v) for v in value],
-                textposition="outside",
-                cliponaxis=False,
-                customdata=[eur(c, 2) for c in cost],
-                hovertemplate="%{x}: %{y} visits, ad cost %{customdata}<extra></extra>",
-            )
-            fig.add_scatter(
-                x=x,
-                y=earlier,
-                mode="lines",
-                line={"color": ui.SLATE, "width": 2, "dash": "dash"},
-                hovertemplate="earlier period: %{y} visits<extra></extra>",
-            )
-            fig.update_xaxes(type="category", tickangle=-35 if grain != "Monthly" else 0)
-            ui.show(box, fig, "visits")
+    x = [f"{MONTHS[s.month - 1]} {s:%y}" if grain == "Monthly" else day_label(s) for s, *_ in rows]
+    fig = ui.figure(172, bargap=0.45, margin={"l": 0, "r": 0, "t": 16, "b": 0})
+    # Many narrow columns: only the highest one gets its number, the others on hover
+    top = max(value)
+    fig.add_bar(
+        x=x,
+        y=value,
+        name="Google Ads ran",
+        marker_color=[ui.GREEN if c > 0 else ui.GREY for c in cost],
+        text=[num(v) if grain != "Daily" or v == top else "" for v in value],
+        textposition="outside",
+        textfont={"size": 10},
+        constraintext="none",
+        cliponaxis=False,
+        customdata=[eur(c, 2) for c in cost],
+        hovertemplate="%{x}: %{y} visits, ad cost %{customdata}<extra></extra>",
+    )
+    fig.add_scatter(
+        x=x,
+        y=earlier,
+        mode="lines",
+        line={"color": ui.SLATE, "width": 1, "dash": "dot"},
+        opacity=0.7,
+        hovertemplate="period before: %{y} visits<extra></extra>",
+    )
+    ticks = x[::3] if grain == "Daily" else x
+    fig.update_xaxes(type="category", tickangle=0, tickvals=ticks)
+    ui.show(box, fig, "visits")
+    has_earlier = any(v is not None for v in earlier)
+    before = "same months a year earlier" if grain == "Monthly" else "period before"
+    box.html(
+        f"<div class='key'><i style='background:{ui.GREEN}'></i>with Google Ads"
+        f"<i style='background:{ui.GREY}'></i>without ads"
+        + (f"<i class='dot'></i>{before}" if has_earlier else "")
+        + "</div>"
+    )
 
-    # ---------- funnel ----------
-    steps = shop.funnel_steps(period, channel)
+
+def funnel_panel(steps):
+    title = (
+        f"1 in {num(steps[0] / steps[3])} visits becomes an order"
+        if steps[3]
+        else "From visit to order"
+    )
+    box = ui.panel(
+        "funnel",
+        title,
+        "Share of all visits. Tracked since 26 Jan 2026. Orders include cancelled ones",
+        138,
+    )
+    if not steps[0]:
+        ui.empty(box)
+        return
+    html = ""
     names = ["Visits", "Add to cart", "Checkout started", "Orders"]
-    with middle:
-        ratio_text = (
-            f"1 in {num(steps[0] / steps[3])} visits becomes an order"
-            if steps[3]
-            else "Visits to orders"
+    for i, (name, count) in enumerate(zip(names, steps, strict=True)):
+        share = count / steps[0]
+        color = ui.GREEN if i == 3 else ui.SLATE
+        html += (
+            f"<div><div class='l'>{name}</div><div class='c'>{num(count)}<span>{pct(share)}</span></div>"
+            f"<div class='bar'><i style='width:{max(min(share, 1) * 100, 0.8):.1f}%;background:{color}'></i></div></div>"
         )
-        box = ui.panel(
-            "funnel",
-            ratio_text,
-            "Shares of all visits. Tracked since 26 Jan 2026. Orders include cancelled ones",
-            620,
-        )
-        if not steps[0]:
-            ui.empty(box)
-        else:
-            colors = [ui.SLATE, "#8FB5A1", ui.GREEN, ui.DEEP]
-            html = (
-                f"<div class='fun'><div class='r'><span>Google impressions (whole shop)</span>"
-                f"<span>{num(google['impressions'])}</span></div>"
-                f"<div class='b' style='background:#CACFD8;color:{ui.DARK}'>Not to scale</div></div>"
-            )
-            for name, count, color in zip(names, steps, colors, strict=True):
-                share = count / steps[0]
-                inside, outside = (pct(share), "") if share > 0.2 else ("", pct(share))
-                html += (
-                    f"<div class='fun'><div class='r'><span>{name}</span><span>{num(count)}</span></div>"
-                    f"<div style='display:flex;justify-content:center;align-items:center;gap:8px;color:{ui.DEEP}'>"
-                    f"<div class='b' style='margin:0;width:{max(share * 78, 0.8):.1f}%;background:{color};color:#fff'>"
-                    f"{inside}</div>{outside}</div></div>"
-                )
-            box.html(html)
+    box.html(f"<div class='steps'>{html}</div>")
 
-    # ---------- next steps ----------
-    with right:
-        box = ui.panel("todo", "What to do next", "Whole shop, for the selected period", 620)
-        items = []
-        if len(in_period):
-            last = in_period.max()
-            sunday = last - pd.Timedelta(days=(last.day_of_week + 1) % 7)
-            a = shop.traffic(between(sunday - 27 * DAY, sunday))
-            b = shop.traffic(between(sunday - 55 * DAY, sunday - 28 * DAY))
-            if diff := change(a["sessions"], b["sessions"]):
-                text = (
-                    f"Last 4 full weeks: visits {diff}, orders from {b['orders']} to {a['orders']}."
-                )
-                if a["sessions"] > b["sessions"] and a["conversion"] < b["conversion"]:
-                    text += " More traffic, but a smaller share buys. Check where it comes from."
-                items.append(("Traffic quality", text))
-        whole = shop.funnel_steps(period)
-        if whole[1]:
-            lost = whole[1] - whole[2]
-            items.append(
-                (
-                    "Shopping cart",
-                    f"{num(lost)} of {num(whole[1])} visits with a cart did not start the checkout. "
-                    "Show shipping costs and payment methods earlier.",
-                )
-            )
-        if ads["cost"] > 0:
-            good = ads["margin"] >= ads["cost"]
-            items.append(
-                (
-                    "Ads",
-                    f"Ads cost {eur(ads['cost'])} and brought {eur(ads['margin'])} gross margin. "
-                    + (
-                        "They paid off."
-                        if good
-                        else "Check targeting and products before the next campaign."
-                    ),
-                )
-            )
-        orders = shop.orders[period(shop.orders["order_date"])]
-        unknown = int((orders["channel"] == "Unassigned").sum())
-        if unknown:
-            items.append(
-                (
-                    "Tracking",
-                    f"Orders without a known channel: {unknown} of {len(orders)}. "
-                    "Add UTM tags to your links.",
-                )
-            )
-        if google["impressions"] and google["position"] > 10:
-            items.append(
-                (
-                    "Google search",
-                    f"Average Google position is {num(google['position'], 1)}, so many results are on page 2. "
-                    "Improve the texts of your most shown pages.",
-                )
-            )
-        ui.todo(box, items)
 
-    # ---------- channels, landing pages, Google ----------
-    left, middle, right = ui.row([1, 1, 1])
-    with left:
-        w = shop.web[period(shop.web["date"])].groupby("channel")["sessions"].sum().rename("visits")
-        s = shop.sales_by("channel", period).set_index("channel")[["orders", "net_sales"]]
-        df = pd.concat([w, s], axis=1).fillna(0.0).rename_axis("channel").reset_index()
-        df["share"] = df["visits"] / max(df["visits"].sum(), 1)
-        # Unassigned orders and visits are not the same people: no rate (as in Power BI)
-        has_rate = (df["orders"] > 0) & (df["visits"] > 0) & (df["channel"] != "Unassigned")
-        df["conversion"] = (df["orders"] / df["visits"]).where(has_rate)
-        if channel:
-            df = df[df["channel"] == channel]
-        df = df.sort_values("visits", ascending=False)
-        title = "Channels"
-        if len(df):
-            title = f"{df.iloc[0]['channel']} brings {pct(df.iloc[0]['share'], 0)} of visits"
-        box = ui.panel("channels", title, "Visits, orders and net sales by channel", 430)
-        ui.table(
-            box,
-            df,
-            {
-                "channel": ("Channel", str),
-                "visits": ("Visits", num),
-                "share": ("Share", pct),
-                "orders": ("Orders", lambda v: num(v) if v else ""),
-                "conversion": ("Conversion", lambda v: "" if pd.isna(v) else pct(v)),
-                "net_sales": ("Net sales", lambda v: eur(v, 2) if v else ""),
-            },
-            330,
-            bar="visits",
-        )
+def channels_panel(shop, period, channel):
+    w = shop.web[period(shop.web["date"])].groupby("channel")["sessions"].sum().rename("visits")
+    s = shop.sales_by("channel", period).set_index("channel")[["orders", "net_sales"]]
+    df = pd.concat([w, s], axis=1).fillna(0.0).rename_axis("channel").reset_index()
+    share = df["visits"] / max(df["visits"].sum(), 1)
+    # Unassigned orders and visits are not the same people: no rate
+    has_rate = (df["orders"] > 0) & (df["visits"] > 0) & (df["channel"] != "Unassigned")
+    df["conversion"] = (df["orders"] / df["visits"]).where(has_rate)
+    df["share"] = share
+    if channel:
+        df = df[df["channel"] == channel]
+    df = df.sort_values("visits", ascending=False)
+    title = "Channels"
+    if len(df):
+        title = f"{df.iloc[0]['channel']} brings {pct(df.iloc[0]['share'], 0)} of visits"
+    box = ui.panel("channels", title, "Visits, orders and net sales by channel", 320)
+    ui.table(
+        box,
+        df,
+        {
+            "channel": ("Channel", str),
+            "visits": ("Visits", num),
+            "orders": ("Orders", lambda v: num(v) if v else ""),
+            "conversion": ("Conversion", lambda v: "" if pd.isna(v) else pct(v)),
+            "net_sales": ("Net sales", lambda v: eur(v, 2) if v else ""),
+        },
+        242,
+        bar="visits",
+    )
 
-    with middle:
-        df = shop.landing[period(shop.landing["date"])].groupby("landing_page", as_index=False)
-        df = df[["sessions", "sales_orders"]].sum().nlargest(10, "sessions")
-        df["conversion"] = (df["sales_orders"] / df["sessions"]).where(df["sessions"] > 0)
-        box = ui.panel(
-            "landing", "Top 10 landing pages", "First page of a visit, all channels together", 430
-        )
-        ui.table(
-            box,
-            df,
-            {
-                "landing_page": ("Landing page", str),
-                "sessions": ("Visits", num),
-                "sales_orders": ("Orders", num),
-                "conversion": ("Conversion", pct),
-            },
-            330,
-            bar="sessions",
-        )
 
-    with right:
-        box = ui.panel(
-            "google",
-            f"Google: {num(google['clicks'])} clicks, CTR {pct(google['ctr'])}",
-            "Columns: impressions. Green line: CTR, clicks per impression",
-            430,
-        )
-        s = shop.search[period(shop.search["date"])]
-        if s.empty:
-            ui.empty(box)
-        else:
-            g = s.groupby(s["date"].dt.to_period("M"))[["clicks", "impressions"]].sum().tail(12)
-            x = [f"{MONTHS[p.month - 1]}<br>{p.year % 100}" for p in g.index]
-            ctr, top = g["clicks"] / g["impressions"], g["impressions"].max()
-            fig = ui.figure(330)
-            fig.add_bar(
-                x=x,
-                y=g["impressions"],
-                marker_color=["#8D969F" if v == top else "#CACFD8" for v in g["impressions"]],
-                text=[num(v) for v in g["impressions"]],
-                textposition="outside",
-                textfont={"size": 11, "color": ui.MUTED},
-                hovertemplate="%{x}: %{y:,.0f} impressions<extra></extra>",
-            )
-            fig.add_scatter(
-                x=x,
-                y=ctr,
-                yaxis="y2",
-                mode="lines+markers+text",
-                line={"color": ui.GREEN, "width": 2},
-                text=[f"<b>{pct(v)}</b>" for v in ctr],
-                textposition="top center",
-                textfont={"size": 11, "color": ui.DEEP},
-                cliponaxis=False,
-                hoverinfo="skip",
-            )
-            # Columns use the lower part, the CTR line the upper part
-            fig.update_layout(
-                yaxis={"range": [0, top * 2.1]},
-                yaxis2={
-                    "overlaying": "y",
-                    "visible": False,
-                    "range": [-ctr.max() * 1.7, ctr.max() * 1.15],
-                },
-            )
-            ui.show(box, fig, "google")
+def landing_panel(shop, period):
+    df = shop.landing[period(shop.landing["date"])].groupby("landing_page", as_index=False)
+    df = df[["sessions", "sales_orders"]].sum().nlargest(10, "sessions")
+    df["conversion"] = (df["sales_orders"] / df["sessions"]).where(df["sessions"] > 0)
+    box = ui.panel(
+        "landing", "Top 10 landing pages", "First page of a visit, all channels together", 320
+    )
+    ui.table(
+        box,
+        df,
+        {
+            "landing_page": ("Landing page", lambda v: "Home page" if v == "/" else str(v)),
+            "sessions": ("Visits", num),
+            "sales_orders": ("Orders", lambda v: num(v) if v else ""),
+            "conversion": ("Conversion", lambda v: pct(v) if v else ""),
+        },
+        242,
+        bar="sessions",
+        first=300,
+    )
 
-    # ---------- ads and newsletters ----------
-    left, right = st.columns(2)
-    with left:
-        result = ads["margin"] - ads["cost"]
-        title = "Google Ads: no costs in this period"
-        if ads["cost"]:
-            title = f"Google Ads {'earned' if result >= 0 else 'lost'} {eur(abs(result))} after product and ad costs"
-        box = ui.panel(
-            "ads", title, "Orders from paid channels, without refunded orders (whole shop)", 250
-        )
-        df = pd.DataFrame([ads]) if ads["cost"] else pd.DataFrame()
-        if len(df):
-            a = shop.ads[period(shop.ads["date"])].merge(
-                shop.mart["dim_campaign"], on="campaign_key"
-            )
-            df["name"] = ", ".join(sorted(a.loc[a["ad_cost"] > 0, "campaign_name"].unique()))
-            df["ctr"] = df["clicks"] / df["impressions"]
-            df["cpc"] = df["cost"] / df["clicks"]
-        ui.table(
-            box,
-            df,
-            {
-                "name": ("Campaign", str),
-                "cost": ("Cost", lambda v: eur(v, 2)),
-                "impressions": ("Impressions", num),
-                "clicks": ("Clicks", num),
-                "ctr": ("CTR", pct),
-                "cpc": ("Cost per click", lambda v: eur(v, 2)),
-                "orders": ("Orders", num),
-                "sales": ("Sales", lambda v: eur(v, 2)),
-                "margin": ("Gross margin", lambda v: eur(v, 2)),
-            },
-            150,
-            first=170,
-        )
 
-    with right:
-        df = shop.emails
-        # Automatic welcome emails have no send date and are always shown
-        df = df[period(df["send_date"]) | df["send_date"].isna()].copy()
-        df["day"] = [f"{d:%d.%m.%Y}" if pd.notna(d) else "automatic" for d in df["send_date"]]
-        df["click_rate"] = (df["clicked"] / df["tracked"]).where(df["tracked"] > 0)
-        box = ui.panel(
-            "email",
-            f"Newsletters brought {plural(int(df['sales_orders'].sum()), 'order')}, "
-            f"{eur(df['net_revenue'].sum())} sales",
-            "Click rate = clicked ÷ tracked recipients. Automatic emails: all time, before refunds",
-            250,
-        )
-        ui.table(
-            box,
-            df.sort_values("net_revenue", ascending=False),
-            {
-                "campaign": ("Newsletter", str),
-                "day": ("Sent on", str),
-                "sent": ("Sent", num),
-                "tracked": ("Tracked", num),
-                "clicked": ("Clicked", num),
-                "click_rate": ("Click rate", pct),
-                "sessions": ("Visits", num),
-                "sales_orders": ("Orders", num),
-                "net_revenue": ("Sales", lambda v: eur(v, 2)),
-            },
-            150,
-            first=170,
-        )
+def ads_panel(shop, period, ads):
+    result = ads["margin"] - ads["cost"]
+    title = "Google Ads: no costs in this period"
+    note = "Whole shop, without refunded orders"
+    if ads["cost"]:
+        title = f"Google Ads {'earned' if result >= 0 else 'lost'} {eur(abs(result))}"
+        a = shop.ads[period(shop.ads["date"])].merge(shop.mart["dim_campaign"], on="campaign_key")
+        note = ", ".join(sorted(a.loc[a["ad_cost"] > 0, "campaign_name"].unique()))
+    box = ui.panel("ads", title, note, 285)
+    if not ads["cost"]:
+        ui.empty(box, "No ads ran.")
+        return
+    ui.facts(
+        box,
+        [
+            ("Clicks", num(ads["clicks"])),
+            ("Cost per click", eur(ads["cost"] / ads["clicks"] if ads["clicks"] else None, 2)),
+            ("Net sales from ads", eur(ads["sales"], 2)),
+            ("Gross margin", eur(ads["margin"], 2)),
+            ("Ad cost", eur(-ads["cost"], 2)),
+            ("Result", eur(result, 2)),
+        ],
+        warn=result < 0,
+    )
+
+
+def google_panel(shop, period):
+    google = shop.google(period)
+    box = ui.panel(
+        "google",
+        f"Google search: {num(google['clicks'])} clicks",
+        f"{num(google['impressions'])} impressions, CTR {pct(google['ctr'])}, "
+        f"average position {num(google['position'], 1)}",
+        285,
+    )
+    s = shop.search[period(shop.search["date"])]
+    if s.empty:
+        ui.empty(box)
+        return
+    g = s.groupby(s["date"].dt.to_period("M"))[["clicks", "impressions"]].sum().tail(12)
+    fig = ui.figure(205, margin={"l": 0, "r": 0, "t": 16, "b": 0})
+    top = g["clicks"].max()
+    fig.add_bar(
+        x=[f"{MONTHS[p.month - 1]} {p.year % 100}" for p in g.index],
+        y=g["clicks"],
+        marker_color=[ui.GREEN if v == top else ui.GREY for v in g["clicks"]],
+        text=[num(v) for v in g["clicks"]],
+        textposition="outside",
+        textfont={"size": 10},
+        constraintext="none",
+        cliponaxis=False,
+        customdata=[
+            f"{num(i)} impressions, CTR {pct(c / i if i else None)}"
+            for c, i in zip(g["clicks"], g["impressions"], strict=True)
+        ],
+        hovertemplate="%{x}: %{y} clicks, %{customdata}<extra></extra>",
+    )
+    fig.update_xaxes(
+        tickangle=0,
+        tickvals=[f"{MONTHS[p.month - 1]} {p.year % 100}" for p in g.index],
+        ticktext=[MONTHS[p.month - 1] for p in g.index],
+    )
+    ui.show(box, fig, "google")
+
+
+def newsletter_panel(shop, period):
+    df = shop.emails
+    # Automatic welcome emails have no send date and are always shown
+    df = df[period(df["send_date"]) | df["send_date"].isna()].copy()
+    df["day"] = [f"{d:%d.%m.%y}" if pd.notna(d) else "automatic" for d in df["send_date"]]
+    df["click_rate"] = (df["clicked"] / df["tracked"]).where(df["tracked"] > 0)
+    orders = plural(int(df["sales_orders"].sum()), "order")
+    box = ui.panel(
+        "email",
+        f"Newsletters: {orders}, {eur(df['net_revenue'].sum())} sales",
+        "Before refunds. Automatic emails: all time",
+        285,
+    )
+    ui.table(
+        box,
+        df.sort_values("net_revenue", ascending=False),
+        {
+            "campaign": ("Newsletter", str),
+            "day": ("Sent", str),
+            "click_rate": ("Clicked", lambda v: "" if pd.isna(v) else pct(v)),
+            "sales_orders": ("Orders", lambda v: num(v) if v else ""),
+            "net_revenue": ("Sales", lambda v: eur(v, 2) if v else ""),
+        },
+        195,
+        first=170,
+    )

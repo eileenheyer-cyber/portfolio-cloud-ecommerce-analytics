@@ -15,7 +15,7 @@ def note(new, old):
     return f"{diff} vs {previous}" if diff else f"vs {previous}: no comparison"
 
 
-st.html(f"<div class='ptitle' style='font-size:1.7rem'>Your shop in {name} {shop.as_of.year}</div>")
+st.html(f"<div class='ptitle page'>Your shop in {name} {shop.as_of.year}</div>")
 again, customers = shop.repeat_rate()
 ui.kpis(
     [

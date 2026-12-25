@@ -88,7 +88,7 @@ def test_every_tool_gives_valid_json(shop, name):
 def test_tools_give_the_dashboard_figures(shop):
     result = agent.run_tool(shop, "sales_summary", ALL)
     assert result["net_sales"] == 180
-    assert result["costs"]["contribution"] == pytest.approx(30 - 8.5 - 11 - 20)
+    assert result["costs"]["contribution"] == pytest.approx(30 - 7.5 - 11 - 20)
     part = agent.run_tool(shop, "sales_summary", {**ALL, "start_date": "2026-01-15"})
     assert "costs" not in part and "note" in part
 

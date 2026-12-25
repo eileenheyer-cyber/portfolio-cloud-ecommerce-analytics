@@ -137,6 +137,24 @@ GO
 
 
 -- ============================================================
+-- STAGING.TEST_ORDERS
+-- Test orders of the shop owner (D138): left out of orders,
+-- order lines and refunds, so no mart table counts them.
+-- Raw keeps them. Add a new test order here.
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.test_orders AS
+SELECT order_id
+FROM (VALUES
+    (CAST(994963 AS BIGINT)),
+    (994964),
+    (994966),
+    (994995)
+) AS t (order_id);
+GO
+
+
+-- ============================================================
 -- STAGING.WOOCOMMERCE_ORDERS
 -- One row represents one WooCommerce order,
 -- including the billing data of the customer
@@ -178,7 +196,8 @@ SELECT
     NULLIF(TRIM(billing_city), '')           AS billing_city,
     NULLIF(TRIM(billing_country), '')        AS billing_country
 
-FROM raw.woocommerce_orders;
+FROM raw.woocommerce_orders
+WHERE order_id NOT IN (SELECT order_id FROM staging.test_orders);
 GO
 
 
@@ -220,7 +239,8 @@ SELECT
     -- Purchase price stored by WooCommerce at order time (NULL on older orders; 0 → NULL)
     NULLIF(CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
-FROM raw.woocommerce_order_items;
+FROM raw.woocommerce_order_items
+WHERE order_id NOT IN (SELECT order_id FROM staging.test_orders);
 GO
 
 
@@ -313,7 +333,8 @@ SELECT
     -- Purchase cost taken back by WooCommerce (negative in raw → positive; 0 → NULL)
     NULLIF(-CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
-FROM raw.woocommerce_refunds;
+FROM raw.woocommerce_refunds
+WHERE order_id NOT IN (SELECT order_id FROM staging.test_orders);
 GO
 
 
@@ -349,7 +370,11 @@ SELECT
     -- Purchase cost taken back by WooCommerce (only on newer refunds; 0 → NULL)
     NULLIF(-CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
-FROM raw.woocommerce_refund_items;
+FROM raw.woocommerce_refund_items
+WHERE refund_id NOT IN (
+    SELECT refund_id FROM raw.woocommerce_refunds
+    WHERE order_id IN (SELECT order_id FROM staging.test_orders)
+);
 GO
 
 
