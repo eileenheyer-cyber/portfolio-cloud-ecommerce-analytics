@@ -1,0 +1,118 @@
+{
+	"name": "pl_copy_email_to_raw",
+	"properties": {
+		"description": "Loads the MailPoet newsletter totals from the Data Lake (raw/email/email_campaigns.csv) into raw.email_campaigns. Full refresh: deletes all rows, then copies the CSV written by the Function App (extract/mailpoet.py). One row per newsletter, totals only (D134).",
+		"activities": [
+			{
+				"name": "copy_email_campaigns_csv_to_sql",
+				"description": "CSV from the lake → raw.email_campaigns (full refresh via pre-copy DELETE)",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:30:00",
+					"retry": 2,
+					"retryIntervalInSeconds": 60,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.email_campaigns",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "campaign"
+								},
+								"sink": {
+									"name": "campaign"
+								}
+							},
+							{
+								"source": {
+									"name": "send_date"
+								},
+								"sink": {
+									"name": "send_date"
+								}
+							},
+							{
+								"source": {
+									"name": "sent"
+								},
+								"sink": {
+									"name": "sent"
+								}
+							},
+							{
+								"source": {
+									"name": "tracked"
+								},
+								"sink": {
+									"name": "tracked"
+								}
+							},
+							{
+								"source": {
+									"name": "opened"
+								},
+								"sink": {
+									"name": "opened"
+								}
+							},
+							{
+								"source": {
+									"name": "clicked"
+								},
+								"sink": {
+									"name": "clicked"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_csv_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "email",
+							"file_name": "email_campaigns.csv"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "email_campaigns"
+						}
+					}
+				]
+			}
+		],
+		"annotations": []
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

@@ -116,10 +116,11 @@ The timer uses six fields (with seconds), in UTC:
 | Copy pipeline | Raw tables |
 |---|---|
 | `pl_copy_woocommerce_to_raw` | `woocommerce_categories`, `woocommerce_products`, `woocommerce_product_categories`, `woocommerce_variations`, `woocommerce_orders`, `woocommerce_order_items`, `woocommerce_order_meta` |
-| `pl_copy_ga4_to_raw` | `ga4_daily_traffic`, `ga4_daily_events`, `ga4_landing_pages`, `ga4_page_events`, `ga4_audience`, `ga4_google_ads_daily` |
+| `pl_copy_ga4_to_raw` | `ga4_daily_traffic`, `ga4_daily_events`, `ga4_landing_pages`, `ga4_page_events`, `ga4_audience`, `ga4_google_ads_daily`, `ga4_funnel_sessions` |
 | `pl_copy_gsc_to_raw` | `gsc_search_performance`, `gsc_daily_totals` |
 | `pl_copy_dhl_to_raw` | `dhl_parcels` (from `raw/dhl/dhl_parcels.csv`, always the same file, no `load_date`) |
 | `pl_copy_costs_to_raw` | `operating_costs` (from `raw/costs/operating_costs.csv`, always the same file, no `load_date`) |
+| `pl_copy_email_to_raw` | `email_campaigns` (from `raw/email/email_campaigns.csv`, always the same file, no `load_date`) |
 
 **Typical durations (2026-12-11, before DHL):** WooCommerce 3 min, GA4 1 min 45 s, GSC 20 s, checks and mart about
 40 s; `pl_daily_load` 5 min 41 s.
@@ -253,6 +254,27 @@ and the lake keeps the previous CSV: a new invoice layout the parser does not kn
    It prints the number of costs, the total, and every invoice it did **not** load with the reason. With `--no-upload`
    it only writes the local CSV.
 5. The next night run loads it into `raw.operating_costs` and `mart.fact_operating_costs`.
+
+---
+
+## Part 8: Newsletter totals (email funnel)
+
+Nothing to do by hand. The daily run reads sent, tracked, opened and clicked of all sent newsletters from the WordPress endpoint
+`/wp-json/wc-luandla/v1/email-stats` and replaces `raw/email/email_campaigns.csv` (D134).
+
+**For every newsletter:** all links need the same `utm_campaign` slug (`CONFIG.campaign` in the mail script), and a new
+slug per newsletter. Without a slug the newsletter is loaded as `mailpoet-<id>`, without visits and orders; with a slug used twice the totals
+are added up.
+
+**If the extract fails** (e.g. after a MailPoet update): the run goes on, the last good file is loaded again, and
+Application Insights shows `MailPoet extract failed`. New newsletters then appear in the check
+`email_campaign_not_in_csv`.
+
+**The file must exist once** before `pl_copy_email_to_raw` runs for the first time, otherwise the copy step fails and
+stops `pl_daily_load`. From `function_app/`: `python -m extract.mailpoet`.
+
+**By hand, only if the endpoint is off for longer:** fill `data/email/email_stats.csv` (`tracked` = sent minus "not tracked" in MailPoet) and run
+`scripts/.venv/bin/python scripts/email_campaigns.py`. It writes the same file in the lake.
 
 ---
 

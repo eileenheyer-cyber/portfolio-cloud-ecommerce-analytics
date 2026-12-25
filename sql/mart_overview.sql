@@ -26,9 +26,9 @@ SELECT TOP 5 * FROM mart.fact_web_daily        ORDER BY 1;
 
 -- Row count per mart table
 SELECT t.name AS table_name, SUM(p.rows) AS row_count
-FROM sys.tables t
-JOIN sys.schemas s    ON s.schema_id = t.schema_id
-JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
+FROM sys.tables AS t
+INNER JOIN sys.schemas AS s    ON t.schema_id = s.schema_id
+INNER JOIN sys.partitions AS p ON t.object_id = p.object_id AND p.index_id IN (0, 1)
 WHERE s.name = 'mart'
 GROUP BY t.name
 ORDER BY t.name;

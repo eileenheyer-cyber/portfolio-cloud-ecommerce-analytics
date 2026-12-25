@@ -617,6 +617,42 @@ BEGIN
 END;
 
 
+-- ============================================================
+-- RAW.GA4_FUNNEL_SESSIONS
+-- One row represents one day per channel and funnel event
+-- (session_start, add_to_cart, begin_checkout): how many sessions
+-- had the event at least once (D111)
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.ga4_funnel_sessions', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.ga4_funnel_sessions (
+
+        -- Day of the sessions (text as delivered, e.g. 20261201, converted in staging)
+        report_date NVARCHAR(8) NOT NULL,
+
+        -- Traffic origin and funnel event (GA4 dimensions)
+        session_default_channel_group NVARCHAR(100) NOT NULL,
+        event_name NVARCHAR(100) NOT NULL,
+
+        -- Sessions with the event (each session once) and how often it fired
+        sessions INT,
+        event_count INT,
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        -- One row per day, channel and event
+        CONSTRAINT PK_ga4_funnel_sessions
+            PRIMARY KEY (report_date, session_default_channel_group, event_name)
+
+    );
+
+END;
+
+
 -- ############################################################
 -- GOOGLE SEARCH CONSOLE
 --
@@ -791,6 +827,44 @@ BEGIN
 
         -- Months the cost covers: 12 = yearly subscription, 1 = month of the invoice only
         spread_months INT NOT NULL,
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ############################################################
+-- EMAIL CAMPAIGNS
+-- ############################################################
+
+
+-- ============================================================
+-- RAW.EMAIL_CAMPAIGNS
+-- One row represents one MailPoet newsletter with its totals,
+-- from the CSV written by the Function App (extract/mailpoet.py).
+-- Totals only, no subscriber data (BR-PRV-01, D134)
+-- ============================================================
+
+IF OBJECT_ID('raw.email_campaigns', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.email_campaigns (
+
+        -- utm_campaign slug of the newsletter links (lower case),
+        -- mailpoet-<id> for newsletters without a slug
+        campaign NVARCHAR(255) PRIMARY KEY,
+
+        send_date DATE NOT NULL,
+
+        -- Totals from MailPoet: recipients, recipients sent with tracking
+        -- (only these can be measured), unique opens, unique clicks
+        sent INT NOT NULL,
+        tracked INT NOT NULL,
+        opened INT NOT NULL,
+        clicked INT NOT NULL,
 
         -- When the row was loaded
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()

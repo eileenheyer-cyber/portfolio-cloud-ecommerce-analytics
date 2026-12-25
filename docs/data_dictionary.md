@@ -48,6 +48,7 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | ga4_page_events | `ga4/page_events_<date>.json` | one day per page and event | report_date, page_path, event_name | 6,941 | Paths with and without a trailing slash; staging merges them |
 | ga4_audience | `ga4/audience_<date>.json` | one day per device and country | report_date, device_category, country | 592 | as above |
 | ga4_google_ads_daily | `ga4/google_ads_daily_<date>.json` | one day per Google Ads campaign | report_date, campaign_id | 15 | Imported from Google Ads into GA4 (link); cost with 6 decimals; campaign ID as text |
+| ga4_funnel_sessions | `ga4/funnel_sessions_<date>.json` | one day per channel and funnel event (`session_start`, `add_to_cart`, `begin_checkout`) | report_date, session_default_channel_group, event_name | – | `sessions` counts each session once per event, however often it fired (D111); event counts kept for comparison |
 | **Search Console** (API, Function App) | | | | | |
 | gsc_search_performance | `gsc/search_performance_<date>.json` | one day per query, page, country, device, search type | none | 23,226 | Some queries come twice in different Unicode forms → no key possible, staging merges them. Full URLs, staging turns them into paths. A few days delay |
 | gsc_daily_totals | `gsc/daily_totals_<date>.json` | one day per search type | report_date, search_type | 1,532 | Site totals with **all** searches. `gsc_search_performance` leaves out rare queries (only 516 of 1,342 web clicks, as of 2026-12-17), so use it for queries and pages, never for totals |
@@ -55,6 +56,8 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | dhl_parcels | PDFs on the Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (always the same file, monthly) | one parcel, monthly flat fee or late charge | none | 41 | Already cleaned by the script; no personal data; `is_parcel` 0 = flat fee or late charge |
 | **Operating costs** (accounting register, by hand) | | | | | |
 | operating_costs | Register on the Mac → `scripts/operating_costs.py` → `costs/operating_costs.csv` (always the same file) | one checked cost invoice or one cost without invoice | document_id | – | Software, packaging, equipment, other. Without goods, DHL, ads and payment fees (already in the mart). May be empty |
+| **Newsletters** (MailPoet statistics, own endpoint) | | | | | |
+| email_campaigns | own read-only WordPress endpoint (`wordpress/email_stats_endpoint.php`) → `function_app/extract/mailpoet.py` → `email/email_campaigns.csv` (always the same file) | one newsletter with its totals (sent, tracked, opened, clicked) | campaign | – | Key = `utm_campaign` slug of the newsletter links, `mailpoet-<id>` without a slug. Totals only, no subscriber data (BR-PRV-01, D134). May be empty |
 
 ---
 
@@ -388,6 +391,41 @@ in `(not set)`, so totals over all pages match `fact_orders`.
 
 ---
 
+## mart.dim_funnel_step
+
+One row = one step of the purchase funnel. Fixed values, set in `mart.usp_load_mart` (D111, D133).
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| funnel_step_key | INT | Fixed number = order of the steps; sort the funnel by this | 2 | – |
+| funnel_step | NVARCHAR(50) | Label: Visit, Add to cart, Checkout started, Order | Add to cart | – |
+| source | NVARCHAR(50) | What is counted: `GA4 sessions` or `WooCommerce orders` | GA4 sessions | D111 |
+| ga4_event_name | NVARCHAR(100) | GA4 event behind the step; NULL for the order step | add_to_cart | – |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
+
+---
+
+## mart.fact_funnel_daily
+
+One row = one day per channel and funnel step. Sources: `staging.ga4_funnel_sessions` (steps 1–3: sessions in which the
+event happened at least once) and `fact_orders` (step 4: valid orders by order date, D110). Starts on **2026-01-26**, the
+first day `add_to_cart` and `begin_checkout` were tracked (D133).
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| date_key | INT | Day of the session or of the order (refers to `dim_date`) | 20261206 | – |
+| channel_key | INT | GA4 channel group or order attribution (refers to `dim_channel`); unknown → -1 | 2 | BR-MKT-07 |
+| funnel_step_key | INT | Funnel step (refers to `dim_funnel_step`) | 3 | – |
+| step_count | INT | Sessions with the step (GA4) or valid orders (WooCommerce) | 4 | D110, D111 |
+| loaded_at | DATETIME2 | Load time (UTC) | | – |
+
+**Funnel chart:** `dim_funnel_step[funnel_step]` as the category, sorted by `funnel_step_key`, and the sum of
+`step_count` as the value. Steps 1–3 are sessions, step 4 is orders: GA4 counts only visitors who accepted cookies,
+WooCommerce counts every order, so the last step is too high compared with the others, and on single days or channels
+orders can exceed checkout sessions. Use it for trends over time (D111). Nov 27 – Dec 24, 2026: 400 → 26 → 24 sessions.
+
+---
+
 ## mart.fact_shipping_monthly
 
 One row = one month: DHL cost compared with the shipping paid by customers. Sources: `staging.dhl_parcels` (DHL
@@ -444,6 +482,35 @@ invoice month (packaging: month of purchase). Source: `staging.operating_costs`.
 
 ---
 
+## mart.fact_email_campaigns
+
+One row = one newsletter with its email funnel: sent → opened → clicked (MailPoet) → visits (GA4) → orders
+(WooCommerce). Matched on the `utm_campaign` slug of the newsletter links (D134). A newsletter that has visits or orders
+but is not in the MailPoet CSV yet still gets a row, with `sent`, `tracked`, `opened`, `clicked` empty (warning
+`email_campaign_not_in_csv`).
+
+**Read with care:** only `tracked` recipients can be measured, so open and click rate = `opened` or `clicked` ÷ `tracked`
+(empty if `tracked` is 0), and with few tracked recipients the rates mean nothing: 2026-12-17 had 1 of 22. Newsletters
+without a slug (`mailpoet-<id>`) never have visits or orders; that does not mean there were none. `opened` is too high (Apple Mail opens every mail by itself), so `clicked` is the reliable email
+step. `sessions` counts only visitors who accepted cookies, so it can be lower than `clicked`. Orders count every order,
+consent or not (as in `fact_funnel_daily`).
+
+| Column | Type | Description | Example | Rule |
+|---|---|---|---|---|
+| campaign | NVARCHAR(255) | `utm_campaign` slug of the newsletter, lower case; `mailpoet-<id>` = links without a slug | letzte-chance-weihnachten | D134 |
+| send_date_key | INT | Send date (refers to `dim_date`); empty = not in the MailPoet CSV | 20261220 | – |
+| sent | INT | Recipients (MailPoet); empty = no MailPoet totals | 1204 | – |
+| tracked | INT | Recipients whose email was sent with tracking (MailPoet); base for the rates | 950 | D134 |
+| opened | INT | Unique opens (MailPoet), too high because of Apple Mail | 480 | – |
+| clicked | INT | Unique clicks (MailPoet) | 31 | – |
+| sessions | INT | GA4 sessions in the Email channel with this campaign name | 24 | – |
+| valid_orders | INT | Orders that count (`is_valid_order`) with this `email_campaign` | 3 | D110 |
+| sales_orders | INT | Orders with revenue (`is_sale`) | 3 | BR-ORD-02 |
+| net_revenue | DECIMAL(10,2) | Net revenue of these sales in EUR, before sales returns | 142.86 | BR-ORD-03 |
+| loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
+
+---
+
 ## Relationships (for Power BI)
 
 | From (many) | To (one) |
@@ -468,9 +535,13 @@ invoice month (packaging: month of purchase). Source: `staging.operating_costs`.
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 | fact_search_daily.date_key | dim_date.date_key |
 | fact_landing_page_daily.date_key | dim_date.date_key |
+| fact_funnel_daily.date_key | dim_date.date_key |
+| fact_funnel_daily.channel_key | dim_channel.channel_key |
+| fact_funnel_daily.funnel_step_key | dim_funnel_step.funnel_step_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
 | fact_operating_costs.month_key | dim_date.date_key |
 | fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
+| fact_email_campaigns.send_date_key | dim_date.date_key |
 
 ---
 
@@ -533,9 +604,12 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | search_totals | mart | Search Console clicks and impressions: staging = mart | error | 0 difference |
 | landing_page_sessions | mart | GA4 sessions per landing page: staging = mart | error | 0 difference |
 | landing_page_sales | mart | Sales and net sales per landing page = `fact_orders` | error | 0 orders, 0.01 EUR |
+| funnel_steps | mart | Funnel from 2026-01-26: GA4 sessions per step = staging, orders = valid orders in `fact_orders` | error | 0 difference |
 | operating_costs | mart | Total operating costs: staging = mart | error | ≤ 0.01 EUR |
 | no_operating_costs | mart | No cost rows at all (profit would look too high) | warning | ≥ 1 row |
 | unmapped_cost_category | mart | Cost rows without a known category | warning | 0 |
+| email_orders | mart | Valid orders per newsletter add up to the valid email orders in `fact_orders` | error | 0 difference |
+| email_campaign_not_in_csv | mart | Newsletters with visits or orders but no MailPoet totals (extract failed, or the newsletter links have no or another `utm_campaign`) | warning | 0 |
 | paid_order_without_campaign | mart | Paid Search orders without a known campaign (missing from ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4 channel groups missing in `dim_channel` (land on Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Orders with a payment method code that has no readable name (new payment plugin) | warning | 0 |
@@ -546,5 +620,5 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
-Not checked because primary keys already prevent it: duplicate or empty keys in 17 of 19 raw tables and in all mart
+Not checked because primary keys already prevent it: duplicate or empty keys in 19 of 21 raw tables and in all mart
 tables.

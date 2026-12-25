@@ -88,8 +88,9 @@ function_app/
     categories.py       WooCommerce categories
     products.py         WooCommerce products
     orders.py           WooCommerce orders (only the order attribution meta_data)
-    ga4.py              six GA4 reports, including Google Ads cost
+    ga4.py              seven GA4 reports, including Google Ads cost and funnel sessions
     gsc.py              Search Console search performance
+    mailpoet.py         newsletter totals from our own WordPress endpoint (CSV)
 ```
 
 ### Two kinds of code
@@ -146,7 +147,7 @@ def daily_extract(timer: func.TimerRequest) -> None:
 - **CRON expression** `second minute hour day month weekday`: `0 0 3 * * *` = every day at 03:00:00.
   Azure counts in **UTC** (04:00 in German winter time, 05:00 in summer time).
 - **One `load_date`** for all files of a run, also if the run crosses midnight.
-- **If one script fails, the run stops** and is marked as failed in Application Insights. Data Factory is not started,
+- **If one script fails, the run stops** (exception: `mailpoet.py`, see D134) and is marked as failed in Application Insights. Data Factory is not started,
   so no half load reaches the database.
 - `run_on_startup=False` – no extra run after every deployment or restart.
 

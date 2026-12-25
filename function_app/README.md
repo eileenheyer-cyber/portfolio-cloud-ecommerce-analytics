@@ -18,12 +18,13 @@ to the Data Lake (`stluandlalake`, container `raw`). Data Factory then loads the
 | File | Purpose |
 |---|---|
 | `__init__.py` | Empty; makes `extract` a package, so `from extract import ...` works |
-| `lake.py` | `save_json()`: saves records as `raw/<folder>/<name>_<load_date>.json` |
+| `lake.py` | `save_json()`: saves records as `raw/<folder>/<name>_<load_date>.json`; `save_text()`: saves a ready text (CSV) |
 | `woocommerce.py` | `get_all()`: reads all pages of a WooCommerce endpoint (timeout, stops on errors) |
 | `google_auth.py` | `get_credentials()`: Google login from `GOOGLE_KEY_JSON` (Azure) or `GOOGLE_KEY_FILE` (local) |
 | `categories.py`, `products.py`, `orders.py` | WooCommerce extracts |
 | `ga4.py` | Six GA4 reports, including Google Ads cost |
 | `gsc.py` | Search Console search performance |
+| `mailpoet.py` | Newsletter totals (sent, opened, clicked) from our own WordPress endpoint, saved as CSV; may fail without stopping the run |
 
 Every extract script has `main(load_date)`, called by `function_app.py` with the same date for all files.
 

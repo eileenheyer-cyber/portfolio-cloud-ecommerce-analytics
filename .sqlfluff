@@ -1,0 +1,15 @@
+# SQL lint settings (sqlfluff). Run: sqlfluff lint sql/
+[sqlfluff]
+dialect = tsql
+max_line_length = 120
+# Lint big scripts too (default skips files over 20 KB, e.g. 05_create_mart_procedures.sql)
+large_file_skip_byte_limit = 0
+# LT01 (spacing) and LT02 (indentation) off: the scripts use deliberate alignment
+# CP02 (identifier case) off: SQL Server names like INFORMATION_SCHEMA and PK_... are uppercase by convention
+exclude_rules = LT01, LT02, CP02
+
+[sqlfluff:indentation]
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper

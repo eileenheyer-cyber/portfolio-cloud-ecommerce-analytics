@@ -26,6 +26,40 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-25 – Purchase funnel and email funnel in the mart; linting set up
+
+**Done**
+- GA4 report G1 (`funnel_sessions`): sessions per day, channel and funnel event (`session_start`, `add_to_cart`,
+  `begin_checkout`), tested read-only against the GA4 property: 628 rows from 2026-01-08
+- New tables: `raw.ga4_funnel_sessions`, `staging.ga4_funnel_sessions`, `mart.dim_funnel_step`,
+  `mart.fact_funnel_daily`; copy step in `pl_copy_ga4_to_raw`; check `funnel_steps` (and raw row count)
+- KPIs K34–K37 now have their data
+- Linting: ruff (Python) and sqlfluff (T-SQL) with project settings (`pyproject.toml`, `.sqlfluff`); a Claude Code
+  hook lints every file Claude edits. Fixed: `zip(strict=True)` in the GA4 extract, variable names in the DHL script
+- Email funnel: WordPress endpoint (`wordpress/email_stats_endpoint.php`) + `extract/mailpoet.py` (MailPoet totals, daily), `raw.email_campaigns`,
+  `staging.email_campaigns`, `mart.fact_email_campaigns`, pipeline `pl_copy_email_to_raw` (after costs in
+  `pl_daily_load`), checks `email_orders` and `email_campaign_not_in_csv`
+
+**Decisions**
+- D133: funnel counts sessions, not events; one row per day × channel × step; starts 2026-01-26 – see decisions.md
+- D134: email funnel from an own read-only WordPress endpoint (free MailPoet has no statistics API); replaces the
+  hand-filled CSV planned earlier the same day
+
+**Problems & solutions**
+- GA4 shows more `begin_checkout` than `add_to_cart` events (65 vs 46) → count sessions with the event: 400 → 26 → 24
+- sqlfluff skipped every file over 20 KB (02, 03, 05, 06) without an error → `large_file_skip_byte_limit = 0`
+
+**Open / next steps**
+- [x] Endpoint live in WPCode (995112), with `tracked`: blocked without the API key, all totals match the MailPoet page
+- [ ] Find out why MailPoet sent 21 of 22 emails without tracking on 2026-12-17
+- [ ] Deploy on one day, before the night run: merge to `main`; run 02 (new raw tables); `python -m extract.mailpoet`
+  once (first `raw/email/email_campaigns.csv`); publish Data Factory from `main`; deploy the Function App and start one
+  full run; then 03, 04, 05, 06 and a second full run. 06 comes last: its raw check stops the load while
+  `raw.ga4_funnel_sessions` is empty
+- [ ] Power BI: email funnel per newsletter on `fact_email_campaigns`
+- [ ] Power BI: funnel chart on `fact_funnel_daily`
+- [ ] Sort the 891 sqlfluff findings in the big scripts (mostly style)
+
 ## 2026-12-19 – Channel and campaign on order lines; Search Console in the mart
 
 **Done**

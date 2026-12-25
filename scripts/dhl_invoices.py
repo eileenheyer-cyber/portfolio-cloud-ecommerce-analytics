@@ -59,7 +59,7 @@ def header_value(lines, label):
             if value:
                 return value
             block = lines[i:i + 6]                          # labels first, then values
-            labels = [l for l in block if l.endswith(":")]
+            labels = [entry for entry in block if entry.endswith(":")]
             return block[len(labels) + labels.index(label + ":")].strip()
     raise ValueError(f"'{label}' not found")
 
@@ -68,14 +68,16 @@ def header_value(lines, label):
 
 def parse_invoice(path):
     text = "\n".join(page.extract_text() for page in pypdf.PdfReader(path).pages)
-    lines = [l.rstrip() for l in text.splitlines()]
+    lines = [line.rstrip() for line in text.splitlines()]
 
     invoice_number = header_value(lines, "Rechnungsnummer")
     invoice_date = to_iso(header_value(lines, "Rechnungsdatum"))
-    total_line = next(l for l in lines if l.startswith("Rechnungsbetrag (ohne Umsatzsteuer)"))
+    total_line = next(
+        line for line in lines if line.startswith("Rechnungsbetrag (ohne Umsatzsteuer)")
+    )
     invoice_total = to_decimal(re.findall(AMOUNT, total_line)[0])
-    vat_lines = [l for l in lines if l.startswith("Umsatzsteuer (")]   # one per VAT code
-    invoice_vat = round(sum(to_decimal(re.findall(AMOUNT, l)[-1]) for l in vat_lines), 2)
+    vat_lines = [line for line in lines if line.startswith("Umsatzsteuer (")]   # one per VAT code
+    invoice_vat = round(sum(to_decimal(re.findall(AMOUNT, line)[-1]) for line in vat_lines), 2)
 
     rows = []
     in_detail = in_summary = False

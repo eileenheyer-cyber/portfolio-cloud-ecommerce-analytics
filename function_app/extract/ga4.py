@@ -5,13 +5,21 @@
 # Data Factory (pl_copy_ga4_to_raw) loads them into
 #   raw.ga4_daily_traffic   raw.ga4_daily_events   raw.ga4_landing_pages
 #   raw.ga4_page_events     raw.ga4_audience        raw.ga4_google_ads_daily
+#   raw.ga4_funnel_sessions
 # ============================================================
 
 import logging
 from datetime import date
 
 from google.analytics.data_v1beta import BetaAnalyticsDataClient
-from google.analytics.data_v1beta.types import DateRange, Dimension, Metric, RunReportRequest
+from google.analytics.data_v1beta.types import (
+    DateRange,
+    Dimension,
+    Filter,
+    FilterExpression,
+    Metric,
+    RunReportRequest,
+)
 
 from extract.google_auth import get_credentials
 from extract.lake import save_json
@@ -26,9 +34,14 @@ END_DATE = "yesterday"
 # Metrics with decimals (all other metrics are whole numbers)
 DECIMAL_METRICS = {"advertiserAdCost"}
 
+# Funnel steps measured in GA4 (D111): sessions with each event.
+# The purchase step comes from WooCommerce orders, not from GA4.
+FUNNEL_EVENTS = ["session_start", "add_to_cart", "begin_checkout"]
 
-def run_report(client, dimensions, metrics):
+
+def run_report(client, dimensions, metrics, dimension_filter=None):
     # Run one GA4 report and return all rows as a list of dictionaries.
+    # dimension_filter (optional): keep only rows matching this GA4 filter.
     # GA4 returns at most 100,000 rows per request, so read page by page.
     rows = []
     offset = 0
@@ -39,15 +52,16 @@ def run_report(client, dimensions, metrics):
             date_ranges=[DateRange(start_date=START_DATE, end_date=END_DATE)],
             dimensions=[Dimension(name=name) for name in dimensions],
             metrics=[Metric(name=name) for name in metrics],
+            dimension_filter=dimension_filter,
             limit=100000,
             offset=offset
         ))
 
         for row in response.rows:
             record = {}
-            for name, value in zip(dimensions, row.dimension_values):
+            for name, value in zip(dimensions, row.dimension_values, strict=True):
                 record[name] = value.value
-            for name, value in zip(metrics, row.metric_values):
+            for name, value in zip(metrics, row.metric_values, strict=True):
                 if name in DECIMAL_METRICS:
                     record[name] = float(value.value)
                 else:
@@ -63,7 +77,7 @@ def run_report(client, dimensions, metrics):
 
 
 def main(load_date):
-    # Extract the six GA4 reports and save each one to the lake.
+    # Extract the seven GA4 reports and save each one to the lake.
     # (keep the values as delivered: dates stay text like "20260315" and are
     # converted in staging; only long texts are cut to the column length,
     # because Data Factory does not cut them)
@@ -161,6 +175,28 @@ def main(load_date):
         )
     ]
 
+    # Funnel: sessions per day, channel and funnel event (D111).
+    # "sessions" counts each session once per event, however often the event
+    # fired in it (event counts are kept for comparison).
+    funnel_records = [
+        {
+            "report_date": row["date"],
+            "session_default_channel_group": row["sessionDefaultChannelGroup"],
+            "event_name": row["eventName"],
+            "sessions": row["sessions"],
+            "event_count": row["eventCount"]
+        }
+        for row in run_report(
+            client,
+            ["date", "sessionDefaultChannelGroup", "eventName"],
+            ["sessions", "eventCount"],
+            FilterExpression(filter=Filter(
+                field_name="eventName",
+                in_list_filter=Filter.InListFilter(values=FUNNEL_EVENTS)
+            ))
+        )
+    ]
+
     # Report name = folder in the lake and table name raw.ga4_<report>
     reports = {
         "daily_traffic": traffic_records,
@@ -168,7 +204,8 @@ def main(load_date):
         "landing_pages": landing_page_records,
         "page_events": page_event_records,
         "audience": audience_records,
-        "google_ads_daily": google_ads_records
+        "google_ads_daily": google_ads_records,
+        "funnel_sessions": funnel_records
     }
 
     saved = []

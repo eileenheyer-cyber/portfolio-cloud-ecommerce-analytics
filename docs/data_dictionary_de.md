@@ -50,6 +50,7 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | ga4_page_events | `ga4/page_events_<Datum>.json` | ein Tag pro Seite und Ereignis | report_date, page_path, event_name | 6.941 | Pfade mit und ohne Schrägstrich am Ende; Staging führt sie zusammen |
 | ga4_audience | `ga4/audience_<Datum>.json` | ein Tag pro Gerät und Land | report_date, device_category, country | 592 | wie oben |
 | ga4_google_ads_daily | `ga4/google_ads_daily_<Datum>.json` | ein Tag pro Google-Ads-Kampagne | report_date, campaign_id | 15 | Aus Google Ads in GA4 importiert (Verknüpfung); Kosten mit 6 Nachkommastellen; Kampagnen-ID als Text |
+| ga4_funnel_sessions | `ga4/funnel_sessions_<Datum>.json` | ein Tag pro Kanal und Funnel-Ereignis (`session_start`, `add_to_cart`, `begin_checkout`) | report_date, session_default_channel_group, event_name | – | `sessions` zählt jede Sitzung einmal pro Ereignis, egal wie oft es ausgelöst wurde (D111); Ereignisanzahl zum Vergleich |
 | **Search Console** (API, Function App) | | | | | |
 | gsc_search_performance | `gsc/search_performance_<Datum>.json` | ein Tag pro Suchanfrage, Seite, Land, Gerät, Suchtyp | keiner | 23.226 | Manche Suchanfragen kommen doppelt in verschiedenen Unicode-Formen → kein Schlüssel möglich, Staging führt sie zusammen. Volle URLs, Staging macht Pfade daraus. Einige Tage Verzögerung |
 | gsc_daily_totals | `gsc/daily_totals_<Datum>.json` | ein Tag pro Suchtyp | report_date, search_type | 1.532 | Summen der ganzen Website mit **allen** Suchen. In `gsc_search_performance` fehlen seltene Suchanfragen (nur 516 von 1.342 Web-Klicks, Stand 2026-12-17), deshalb nur für Suchanfragen und Seiten nutzen, nie für Summen |
@@ -57,6 +58,8 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | dhl_parcels | PDFs auf dem Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (immer dieselbe Datei, monatlich) | ein Paket, eine Monatspauschale oder eine Nachbelastung | keiner | 41 | Vom Skript schon bereinigt; keine personenbezogenen Daten; `is_parcel` 0 = Pauschale oder Nachbelastung |
 | **Betriebskosten** (Buchhaltungsregister, von Hand) | | | | | |
 | operating_costs | Register auf dem Mac → `scripts/operating_costs.py` → `costs/operating_costs.csv` (immer dieselbe Datei) | eine geprüfte Kostenrechnung oder eine Ausgabe ohne Rechnung | document_id | – | Software, Verpackung, Ausstattung, Sonstiges. Ohne Waren, DHL, Werbung und Zahlungsgebühren (schon im Mart). Darf leer sein |
+| **Newsletter** (MailPoet-Statistik, eigener Endpunkt) | | | | | |
+| email_campaigns | eigener WordPress-Endpunkt, nur lesend (`wordpress/email_stats_endpoint.php`) → `function_app/extract/mailpoet.py` → `email/email_campaigns.csv` (immer dieselbe Datei) | ein Newsletter mit seinen Summen (versendet, messbar, geöffnet, geklickt) | campaign | – | Schlüssel = `utm_campaign`-Slug der Newsletter-Links, ohne Slug `mailpoet-<id>`. Nur Summen, keine Abonnentendaten (BR-PRV-01, D134). Darf leer sein |
 
 ---
 
@@ -396,6 +399,42 @@ gespeicherte erste Seite stehen unter `(not set)`, daher stimmen die Summen übe
 
 ---
 
+## mart.dim_funnel_step
+
+Eine Zeile = ein Schritt des Kauf-Funnels. Feste Werte, gesetzt in `mart.usp_load_mart` (D111, D133).
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| funnel_step_key | INT | Feste Nummer = Reihenfolge der Schritte; danach den Funnel sortieren | 2 | – |
+| funnel_step | NVARCHAR(50) | Bezeichnung: Visit, Add to cart, Checkout started, Order | Add to cart | – |
+| source | NVARCHAR(50) | Was gezählt wird: `GA4 sessions` oder `WooCommerce orders` | GA4 sessions | D111 |
+| ga4_event_name | NVARCHAR(100) | GA4-Ereignis hinter dem Schritt; NULL beim Bestellschritt | add_to_cart | – |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+---
+
+## mart.fact_funnel_daily
+
+Eine Zeile = ein Tag pro Kanal und Funnel-Schritt. Quellen: `staging.ga4_funnel_sessions` (Schritte 1–3: Sitzungen, in
+denen das Ereignis mindestens einmal vorkam) und `fact_orders` (Schritt 4: gültige Bestellungen nach Bestelldatum, D110).
+Beginnt am **26.01.2026**, dem ersten Tag mit Messung von `add_to_cart` und `begin_checkout` (D133).
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| date_key | INT | Tag der Sitzung bzw. der Bestellung (Verweis auf `dim_date`) | 20261206 | – |
+| channel_key | INT | GA4-Kanalgruppe bzw. Bestellzuordnung (Verweis auf `dim_channel`); unbekannt → -1 | 2 | BR-MKT-07 |
+| funnel_step_key | INT | Funnel-Schritt (Verweis auf `dim_funnel_step`) | 3 | – |
+| step_count | INT | Sitzungen mit dem Schritt (GA4) bzw. gültige Bestellungen (WooCommerce) | 4 | D110, D111 |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+**Funnel-Diagramm:** `dim_funnel_step[funnel_step]` als Kategorie, sortiert nach `funnel_step_key`, Summe von
+`step_count` als Wert. Schritte 1–3 sind Sitzungen, Schritt 4 Bestellungen: GA4 zählt nur Besucher mit
+Cookie-Zustimmung, WooCommerce jede Bestellung. Der letzte Schritt ist daher im Vergleich zu hoch, an einzelnen Tagen oder
+in einzelnen Kanälen kann es mehr Bestellungen als Checkout-Sitzungen geben. Für Trends über die Zeit nutzen (D111).
+27.11.–24.12.2026: 400 → 26 → 24 Sitzungen.
+
+---
+
 ## mart.fact_shipping_monthly
 
 Eine Zeile = ein Monat: DHL-Kosten gegenüber dem Versand, den die Kunden bezahlt haben. Quellen: `staging.dhl_parcels`
@@ -452,6 +491,36 @@ haben (Rest eines Abos).
 
 ---
 
+## mart.fact_email_campaigns
+
+Eine Zeile = ein Newsletter mit seinem E-Mail-Funnel: versendet → geöffnet → geklickt (MailPoet) → Besuche (GA4) →
+Bestellungen (WooCommerce). Verknüpft über den `utm_campaign`-Slug der Newsletter-Links (D134). Ein Newsletter mit
+Besuchen oder Bestellungen, der noch nicht in der MailPoet-CSV steht, bekommt trotzdem eine Zeile, mit leerem `sent`, `tracked`,
+`opened`, `clicked` (Warnung `email_campaign_not_in_csv`).
+
+**Vorsichtig lesen:** Messbar sind nur Empfänger in `tracked`, daher Öffnungs- und Klickrate = `opened` bzw. `clicked` ÷
+`tracked` (leer, wenn `tracked` 0 ist). Bei wenigen messbaren Empfängern sagen die Raten nichts aus: am 17.12.2026 waren es
+1 von 22. Newsletter ohne Slug (`mailpoet-<id>`) haben nie Besuche oder Bestellungen; das heißt nicht, dass es keine gab.
+`opened` ist zu hoch (Apple Mail öffnet jede Mail von selbst), deshalb ist `clicked` der
+verlässliche E-Mail-Schritt. `sessions` zählt nur Besucher mit Cookie-Zustimmung und kann daher unter `clicked` liegen.
+Bestellungen zählen alle, mit oder ohne Zustimmung (wie in `fact_funnel_daily`).
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| campaign | NVARCHAR(255) | `utm_campaign`-Slug des Newsletters, kleingeschrieben; `mailpoet-<id>` = Links ohne Slug | letzte-chance-weihnachten | D134 |
+| send_date_key | INT | Versanddatum (Verweis auf `dim_date`); leer = nicht in der MailPoet-CSV | 20261220 | – |
+| sent | INT | Empfänger (MailPoet); leer = keine MailPoet-Summen | 1204 | – |
+| tracked | INT | Empfänger, deren E-Mail mit Tracking versendet wurde (MailPoet); Basis für die Raten | 950 | D134 |
+| opened | INT | Eindeutige Öffnungen (MailPoet), wegen Apple Mail zu hoch | 480 | – |
+| clicked | INT | Eindeutige Klicks (MailPoet) | 31 | – |
+| sessions | INT | GA4-Sitzungen im Kanal Email mit diesem Kampagnennamen | 24 | – |
+| valid_orders | INT | Zählende Bestellungen (`is_valid_order`) mit dieser `email_campaign` | 3 | D110 |
+| sales_orders | INT | Bestellungen mit Umsatz (`is_sale`) | 3 | BR-ORD-02 |
+| net_revenue | DECIMAL(10,2) | Nettoumsatz dieser Verkäufe in EUR, vor Erlösschmälerungen | 142.86 | BR-ORD-03 |
+| loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
+
+---
+
 ## Beziehungen (für Power BI)
 
 | Von (viele) | Nach (eins) |
@@ -476,9 +545,13 @@ haben (Rest eines Abos).
 | fact_ad_spend_daily.campaign_key | dim_campaign.campaign_key |
 | fact_search_daily.date_key | dim_date.date_key |
 | fact_landing_page_daily.date_key | dim_date.date_key |
+| fact_funnel_daily.date_key | dim_date.date_key |
+| fact_funnel_daily.channel_key | dim_channel.channel_key |
+| fact_funnel_daily.funnel_step_key | dim_funnel_step.funnel_step_key |
 | fact_shipping_monthly.month_key | dim_date.date_key |
 | fact_operating_costs.month_key | dim_date.date_key |
 | fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
+| fact_email_campaigns.send_date_key | dim_date.date_key |
 
 ---
 
@@ -541,9 +614,12 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | search_totals | mart | Search-Console-Klicks und -Impressionen: Staging = Mart | error | 0 Abweichung |
 | landing_page_sessions | mart | GA4-Sitzungen pro Einstiegsseite: Staging = Mart | error | 0 Abweichung |
 | landing_page_sales | mart | Verkäufe und Nettoumsatz pro Einstiegsseite = `fact_orders` | error | 0 Bestellungen, 0,01 EUR |
+| funnel_steps | mart | Funnel ab 26.01.2026: GA4-Sitzungen pro Schritt = Staging, Bestellungen = gültige Bestellungen in `fact_orders` | error | 0 Abweichung |
 | operating_costs | mart | Betriebskosten gesamt: Staging = Mart | error | ≤ 0,01 EUR |
 | no_operating_costs | mart | Gar keine Kostenzeilen (der Gewinn sähe zu hoch aus) | warning | ≥ 1 Zeile |
 | unmapped_cost_category | mart | Kostenzeilen ohne bekannte Kategorie | warning | 0 |
+| email_orders | mart | Zählende Bestellungen je Newsletter ergeben die zählenden E-Mail-Bestellungen in `fact_orders` | error | 0 Differenz |
+| email_campaign_not_in_csv | mart | Newsletter mit Besuchen oder Bestellungen, aber ohne MailPoet-Summen (Abruf fehlgeschlagen oder Newsletter-Links ohne bzw. mit anderem `utm_campaign`) | warning | 0 |
 | paid_order_without_campaign | mart | Paid-Search-Bestellungen ohne bekannte Kampagne (fehlen im ROAS) | warning | 0 |
 | unmapped_channel | mart | GA4-Kanalgruppen, die in `dim_channel` fehlen (landen auf Unassigned) | warning | 0 |
 | unmapped_payment_method | mart | Bestellungen mit einem Zahlungsart-Kürzel ohne lesbaren Namen (neues Zahlungs-Plugin) | warning | 0 |
@@ -554,5 +630,5 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: mehr bis zur letzten abgerechneten Einlieferung versendete Bestellungen als Pakete (Bestellung fehlt auf der Rechnung?); ein nur teilweise abgerechneter Monat gibt keinen Fehlalarm; ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
-Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 17 von 19 Raw-Tabellen
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 19 von 21 Raw-Tabellen
 und in allen Mart-Tabellen.

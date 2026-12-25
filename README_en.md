@@ -13,7 +13,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Operation** | Running automatically in Azure every day since 2026-12-06 |
-| **Per run** | 4 sources → 13 JSON files + 2 CSV (DHL, operating costs) → 19 raw tables → 16 mart tables |
+| **Per run** | 4 sources → 14 JSON files + 3 CSV (DHL, operating costs, newsletters) → 21 raw tables → 19 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
 | **Data quality** | 61 automated checks per run; broken raw data never reaches the mart |
@@ -152,7 +152,10 @@ Star schema in Azure SQL, stage 1 (sales, channels, web traffic, ad cost):
 | `fact_ad_spend_daily` | one day per campaign (cost, clicks, impressions) | day + campaign |
 | `fact_search_daily` | one day per Google search type (Search Console: clicks, impressions, position) | day + search type |
 | `fact_landing_page_daily` | one day per landing page (visits from GA4, sales from WooCommerce) | day + page |
+| `dim_funnel_step` | one step of the purchase funnel (visit → cart → checkout → order) | fixed number = step order |
+| `fact_funnel_daily` | one day per channel and funnel step (sessions from GA4, orders from WooCommerce) | day + channel + step |
 | `fact_operating_costs` | one cost document per month (software, packaging, equipment, other) | document + month |
+| `fact_email_campaigns` | one newsletter with its email funnel (sent, opened, clicked from MailPoet; visits from GA4; orders from WooCommerce) | campaign slug |
 
 Orders and sessions share `dim_date` and `dim_channel`: both are summed per day and channel first, then compared. A
 direct join would repeat every order once per session row and multiply revenue.
