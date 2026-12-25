@@ -500,14 +500,15 @@ Besuchen oder Bestellungen, der noch nicht in der MailPoet-CSV steht, bekommt tr
 
 **Vorsichtig lesen:** Messbar sind nur Empfänger in `tracked`, daher Öffnungs- und Klickrate = `opened` bzw. `clicked` ÷
 `tracked` (leer, wenn `tracked` 0 ist). Bei wenigen messbaren Empfängern sagen die Raten nichts aus: am 17.12.2026 waren es
-1 von 22. Newsletter ohne Slug (`mailpoet-<id>`) haben nie Besuche oder Bestellungen; das heißt nicht, dass es keine gab.
+1 von 22. Newsletter ohne Slug (`mailpoet-<id>`) fehlen in dieser Tabelle und stehen nur in `raw.email_campaigns`, weil ihnen keine
+Besuche oder Bestellungen zugeordnet werden können (D135). Jeder Newsletter braucht einen `utm_campaign`-Slug, sonst erscheint er hier nicht.
 `opened` ist zu hoch (Apple Mail öffnet jede Mail von selbst), deshalb ist `clicked` der
 verlässliche E-Mail-Schritt. `sessions` zählt nur Besucher mit Cookie-Zustimmung und kann daher unter `clicked` liegen.
 Bestellungen zählen alle, mit oder ohne Zustimmung (wie in `fact_funnel_daily`).
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
-| campaign | NVARCHAR(255) | `utm_campaign`-Slug des Newsletters, kleingeschrieben; `mailpoet-<id>` = Links ohne Slug | letzte-chance-weihnachten | D134 |
+| campaign | NVARCHAR(255) | `utm_campaign`-Slug des Newsletters, kleingeschrieben; Newsletter ohne Slug fehlen | letzte-chance-weihnachten | D134, D135 |
 | send_date_key | INT | Versanddatum (Verweis auf `dim_date`); leer = nicht in der MailPoet-CSV | 20261220 | – |
 | sent | INT | Empfänger (MailPoet); leer = keine MailPoet-Summen | 1204 | – |
 | tracked | INT | Empfänger, deren E-Mail mit Tracking versendet wurde (MailPoet); Basis für die Raten | 950 | D134 |
