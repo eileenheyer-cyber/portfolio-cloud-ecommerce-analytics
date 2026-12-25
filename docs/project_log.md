@@ -26,6 +26,48 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-25 – Streamlit app: four dashboards and the Analytics agent (not connected to Claude yet)
+
+**Done**
+- **Streamlit app** in [`app/`](../app/README.md), reads the mart live (fixed `SELECT`s, Entra ID login, no password).
+  Runs locally on the Mac with a desktop icon (`app/make_desktop_app.sh`), reachable only from this computer
+- **Four dashboards** as in the Power BI report: Executive Overview, Products, Marketing & Channels, Customers. All KPI
+  formulas in one file (`app/metrics.py`)
+- **Checked against Power BI:** the state of the report screenshots (about 2026-12-18) rebuilt; the main figures of all
+  four pages match (e.g. net sales 1,823.73 EUR, gross margin 18.4 %, contribution margin −70 EUR); only engaged visits
+  differ by one
+- **Marketing page adapted:** funnel from `fact_funnel_daily` (visits → cart → checkout → orders), new tables for Google
+  Ads and newsletters
+- **Analytics agent:** question bar under the dashboards, answers next to them with the numbers used and the cost. Claude
+  gets nine read-only KPI functions, no SQL. Price, Marketing and Trend agent and the business log are placeholder pages
+- **Purchasing dashboard** (fifth tab): stock value, products to reorder, products without a sale, stock added, stock by brand.
+  New `mart.fact_stock_daily`, filled back to 2026-12-02 from the daily product files (`scripts/stock_history.py`); two new checks
+- **Stock per variant:** `variations.py` also reads the stock, new column in the pipeline and in raw, `variation_key` in the mart;
+  19 variants with their own stock
+- 85 automated tests (formulas, pages, agent) with made-up data and a simulated Claude
+
+**Decisions**
+- D136: app layout with one page per agent; the Analytics agent opens on the dashboards – see decisions.md
+- D137: Streamlit replaces Power BI, which was only used to test the design
+- D138: test orders are left out in staging; deployed and mart reloaded, 50 → 46 orders, no failed checks
+- D139: payment fees only for orders with revenue
+- D140: light "fresh" look for all pages (a dark version was tried first), new Overview layout, Marketing sorted by question (visits, funnel, sources, what paid off); the "What to do next" boxes are gone
+- D141: `fact_stock_daily` is the only mart table that keeps its history
+- D142: stock and sales per variant with `variation_key`, no own dimension
+- Claude is connected only when design and everything else are finished; the model is chosen then
+
+**Problems & solutions**
+- Payment fees 88 vs 97 EUR → Power BI adds the fees of all orders, also failed, pending and cancelled ones. They
+  were never charged, so the app leaves them out (D139)
+
+**Open / next steps**
+- [x] Finish the design of the app
+- [ ] Connect the Claude API, then compare the models with 20 test questions; no real answer has been tested yet
+- [ ] Check the night run: new day in `fact_stock_daily`, checks `stock_units` and `stock_without_cost`
+- [ ] Purchasing: delivery time per supplier, purchase list (open orders); purchase prices of 4 Bugaia products
+- [ ] Own read-only database user for the app before hosting (today: own Entra ID login)
+- [ ] Docker image and hosting (D126); business log and saved insights (schema `agent`, D128)
+
 ## 2026-12-25 – Purchase funnel and email funnel in the mart; linting set up
 
 **Done**
@@ -94,6 +136,24 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ] Landing pages: load in Power BI, link `date_key` to `dim_date`
 - [ ] Azure: upgrade the free trial before 2027-01-01, otherwise the services are switched off; then set a budget alert
 
+## 2026-12-19 – Power BI model: tables loaded, category modelling confirmed
+
+**Done**
+- **Power BI Desktop** (Windows PC) connected to the mart in Import mode: 5 dimensions, 6 facts, without `dim_category`.
+- **Login for Power BI:** own work account in Entra ID with `SELECT` on the schema `mart` only.
+
+**Decisions**
+- **Category stays a column in `dim_product`** (D70 confirmed): star schema instead of a snowflake through
+  `dim_category`. Switch when there are facts per category (e.g. targets) or reports need subcategories.
+
+**Problems & solutions**
+- Power BI refused the admin login → it is a personal Microsoft account (guest in the directory) → separate work
+  account. The SQL server accepts Entra ID logins only, so the planned users with passwords are not possible.
+
+**Open / next steps**
+- [ ] Check the 17 relationships in Power BI, then the first measure (net sales)
+- [ ] Choose the passwordless login for the Streamlit app when it runs locally
+
 ## 2026-12-18 – Night run checked; parcels check for months invoiced in part
 
 **Done**
@@ -120,8 +180,14 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 **Decisions**
 - Markdown figure (revenue given away by sale prices) postponed: today's `regular_price` turns later price increases
   into fake markdowns; it needs the price history from the daily product files in the lake (since 2026-12-02).
+- **Dashboard in Power BI, agents in Streamlit** (D127, replaces D108): design without code; Windows PC available.
+  Compared with Tableau Cloud, Looker Studio, Metabase and Streamlit charts.
+- **Connection through the database** (D128): shared KPI views, insights table in the schema `agent`, links both ways.
+- **Hosting of the Streamlit app:** Azure Container Apps with Docker (D126).
 
 **Open / next steps**
+- [ ] KPI views and read-only database users; then Power BI Desktop on the Windows PC (Import mode)
+- [ ] Power BI theme file (colours of the mockup)
 - [ ] Run time 9.6 min instead of about 6 min (WooCommerce copy 6.5 min) – watch the next runs
 
 ## 2026-12-17 – Refunds from WooCommerce to the mart; new revenue rule; KPI list

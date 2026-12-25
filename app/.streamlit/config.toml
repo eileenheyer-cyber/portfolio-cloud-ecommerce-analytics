@@ -1,0 +1,25 @@
+[theme]
+base = "light"
+primaryColor = "#1F8A62"
+backgroundColor = "#F2F6F3"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#17251E"
+baseRadius = "7px"
+baseFontSize = 14
+buttonRadius = "full"
+borderColor = "#E2E9E5"
+font = "'Avenir Next', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+# Only this computer can open the dashboard, nobody else in the Wi-Fi
+address = "localhost"
+headless = true
+
+[theme.sidebar]
+backgroundColor = "#F2F6F3"

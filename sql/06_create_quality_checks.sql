@@ -486,6 +486,27 @@ BEGIN
         FROM mart.fact_order_items
         WHERE is_sale = 1 AND product_key <> -1 AND cogs_net IS NULL;
 
+        -- Stock: units of the latest day, staging = mart (D141)
+        INSERT INTO #results
+        SELECT 'stock_units', 'mart.fact_stock_daily', 'error',
+               CASE WHEN s.v <> m.v THEN 1 ELSE 0 END, m.v - s.v, 0,
+               CONCAT('staging ', s.v, ' vs. mart ', m.v, ' units on the latest day')
+        FROM (SELECT (SELECT COALESCE(SUM(stock_quantity), 0) FROM staging.woocommerce_products
+                      WHERE status = 'publish')
+                   + (SELECT COALESCE(SUM(sv.stock_quantity), 0) FROM staging.woocommerce_variations AS sv
+                      JOIN staging.woocommerce_products AS p ON p.product_id = sv.product_id
+                      WHERE sv.status = 'publish' AND p.status = 'publish') AS v) AS s
+        CROSS JOIN (SELECT COALESCE(SUM(stock_quantity), 0) AS v FROM mart.fact_stock_daily
+                    WHERE date_key = (SELECT MAX(date_key) FROM mart.fact_stock_daily)) AS m;
+
+        -- Stock: products in stock without a purchase price are missing in the stock value
+        INSERT INTO #results
+        SELECT 'stock_without_cost', 'mart.fact_stock_daily.unit_cost', 'warning',
+               CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END, COUNT(*), 0, 'products or variants in stock without purchase price (enter it in WooCommerce)'
+        FROM mart.fact_stock_daily
+        WHERE date_key = (SELECT MAX(date_key) FROM mart.fact_stock_daily)
+          AND stock_quantity > 0 AND unit_cost IS NULL;
+
         -- Payment fee: paid orders without a stored fee (BR-CST-13)
         INSERT INTO #results
         SELECT 'missing_payment_fee', 'mart.fact_orders.payment_fee', 'warning',

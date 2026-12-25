@@ -30,7 +30,7 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | O6 | **Delivery rate, delivery time** – ✅ left out 2026-12-17 (D114) | Delivered orders, time to delivery | DHL invoices have no delivery data; tracking numbers are not stored (BR-PRV-01) | a) drop; b) DHL tracking API (needs tracking numbers → privacy decision) |
 | O7 | **Returns** – ✅ decided 2026-12-17: return = refund (BR-ORD-09) | Returned orders / units | WooCommerce has no return records; return labels are only a cost (BR-CST-12) | a) return = refund (with O2); b) manual returns log; c) drop |
 | O8 | **Qualified visit** – ✅ dropped 2026-12-17 (D115): engagement rate covers it | Qualified sessions / sessions | Not defined | Define (e.g. engaged session with a product page, or ≥ 2 pages) |
-| O9 | **Platform** – ✅ frontend = Streamlit (D108, confirmed 2026-12-17) | PostgreSQL, Power BI, Notion, Meta Ads, accounting | Azure SQL, Streamlit planned (D108), docs in the repo, Google Ads only | Proposal wording or architecture to be aligned |
+| O9 | **Platform** – ✅ dashboards and agents = Streamlit (D137, 2026-12-25) | PostgreSQL, Power BI, Notion, Meta Ads, accounting | Azure SQL, Streamlit (D137), docs in the repo, Google Ads only | Proposal wording or architecture to be aligned |
 | O10 | **Revenue base** – ✅ decided 2026-12-17 (BR-ORD-02, D117) | Revenue less refunds; cancelled orders excluded | Revenue = `completed` only (BR-ORD-02); refunds not extracted (BR-ORD-05) | Which statuses carry revenue now that refunds are deducted separately (D113)? Proposal: `completed`, `processing`, `on-hold`, `refunded` (not `cancelled`), refunds deducted on their date. Changes BR-ORD-02 and BR-ORD-05 |
 
 ---
@@ -77,7 +77,7 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K26 | Engaged sessions, engagement rate | Engaged / sessions | `fact_web_daily` | P2 | ✅ |
 | K27 | Qualified visit rate | Qualified sessions / sessions | – | – | ⏸ dropped (D115): engagement rate K26 covers it |
 | K28 | Traffic by channel | – | `fact_web_daily` × `dim_channel` | P1 | ✅ |
-| K29 | Top landing pages (sessions, engagement) | – | `fact_landing_page_daily` (D132) | P2 | ✅ table live (measure in Power BI open) |
+| K29 | Top landing pages (sessions, engagement) | – | `fact_landing_page_daily` (D132) | P2 | ✅ table live (not shown in the app yet) |
 | K30 | Device and country analysis | – | GA4 `audience` | P2 | 🔶 staging |
 | K31 | Weekly user activity cohort | Activity of users by first-visit week | GA4 cohort report | P3 | ❌ daily totals cannot rebuild user cohorts; needs a GA4 cohort extract |
 
@@ -124,6 +124,9 @@ GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-2
 | K58 | Order status development | – | `fact_orders.status` over time | P1 | ✅ |
 | K59 | Operating costs | Software, packaging, equipment, other | `SUM(net_cost)`, `fact_operating_costs` per month (D131) | P2 | ✅ table live (measure in Power BI open) |
 | K60 | Operating profit | Gross margin − shipping paid by the shop − ad cost − payment fees − operating costs | K07 − `shop_paid_shipping_net` − `ad_cost` − `payment_fee` − K59, per month | P2 | 🔶 all inputs live, measure open |
+| K61 | Stock value | Money tied up in stock, at cost | `SUM(stock_quantity × unit_cost)` of one day, `fact_stock_daily` (D141) | P2 | ✅ |
+| K62 | Months of stock | How long the stock lasts | K61 ÷ net COGS per month of the last 90 days | P2 | ✅ |
+| K63 | Slow stock | Stock value of products without a sale in 90 days | K61 of these products, new deliveries left out | P2 | ✅ |
 
 ---
 

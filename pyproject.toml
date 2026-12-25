@@ -10,5 +10,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-# Local modules of the Function App (imported as top-level packages there)
-known-first-party = ["data_factory", "extract"]
+# Local modules of the Function App and the Streamlit app (imported as top-level packages there)
+known-first-party = ["agent", "data", "data_factory", "extract", "metrics", "ui", "views"]

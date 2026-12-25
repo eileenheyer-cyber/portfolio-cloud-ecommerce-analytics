@@ -4,7 +4,7 @@
 
 Automatisierte Batch-Datenplattform auf Microsoft Azure für einen realen Online-Shop für Wohn- und Lifestyleprodukte
 ([luandla.de](https://luandla.de/)). Bestellungen, Website-Traffic und Google-Suchdaten werden jede Nacht per API
-abgerufen, als Rohdateien im Data Lake abgelegt, in Azure SQL bereinigt und zu einem Sternschema für Power BI
+abgerufen, als Rohdateien im Data Lake abgelegt, in Azure SQL bereinigt und zu einem Sternschema für eine Streamlit-App mit Dashboards
 aufbereitet.
 
 Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
@@ -19,7 +19,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
 | **Datenqualität** | 61 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
 | **Zugangsdaten** | keine Passwörter oder Schlüssel im Code – Managed Identity und Key Vault |
-| **Stand** | Raw, Staging und Mart umgesetzt; Power BI geplant ([Roadmap](#roadmap)) |
+| **Stand** | Raw, Staging und Mart umgesetzt; Streamlit-Dashboards laufen lokal, KI-Agenten in Arbeit ([Roadmap](#roadmap)) |
 
 ## Fachliche Fragen
 
@@ -53,7 +53,7 @@ flowchart LR
         AI[Application Insights]
     end
 
-    PBI[Power BI<br/>geplant]
+    APP[Streamlit-App<br/>Dashboards, Agenten]
 
     WC --> FN
     GA --> FN
@@ -67,7 +67,7 @@ flowchart LR
     STG -- usp_load_mart --> MART
     RAW -. geprüft .-> DQ
     MART -. geprüft .-> DQ
-    MART --> PBI
+    MART --> APP
     FN -. Logs .-> AI
 ```
 
@@ -83,7 +83,8 @@ flowchart LR
 | Deployment Function App | 🔧 manuell (`func azure functionapp publish`) |
 | Deployment Data Factory | 🔧 manuell (Save im Portal → Git, dann Publish) |
 | Infrastruktur | 🟡 teilweise Terraform (Key Vault, Rollen); übrige Ressourcen im Portal angelegt |
-| Power BI, CI/CD | ⏳ geplant |
+| Dashboards (Streamlit) | 🟡 laufen lokal, Hosting in Azure geplant |
+| CI/CD | ⏳ geplant |
 
 Das ursprüngliche Konzept aus Phase 1: [docs/architecture.png](docs/architecture.png)
 ([Quelle](docs/architecture_concept.html)).
@@ -157,14 +158,15 @@ Sternschema in Azure SQL, Stufe 1 (Verkäufe, Kanäle, Web-Traffic, Werbekosten)
 | `fact_funnel_daily` | ein Tag pro Kanal und Funnel-Schritt (Sitzungen aus GA4, Bestellungen aus WooCommerce) | Tag + Kanal + Schritt |
 | `fact_operating_costs` | ein Kostenbeleg pro Monat (Software, Verpackung, Ausstattung, Sonstiges) | Beleg + Monat |
 | `fact_email_campaigns` | ein Newsletter mit E-Mail-Funnel (versendet, geöffnet, geklickt aus MailPoet; Besuche aus GA4; Bestellungen aus WooCommerce) | Kampagnen-Slug |
+| `fact_stock_daily` | ein Produkt oder eine Variante im Shop an einem Tag (Bestand, Einkaufspreis, Verkaufspreis); behält seine Historie | Tag + Produkt + Variante |
 
 Bestellungen und Besuche teilen sich `dim_date` und `dim_channel`: Beide werden erst pro Tag und Kanal summiert und
 dann verglichen. Ein direkter Join würde jede Bestellung pro Besuchszeile wiederholen und den Umsatz vervielfachen.
 
 **Semantische Schicht:** Alle Geschäftsregeln – was als Verkauf zählt, wie der Umsatz berechnet wird, wer ein Kunde
 ist, welche Hauptkategorie ein Produkt bekommt – werden einmal in der Ladeprozedur angewendet und mit Regel-IDs
-(`BR-…`) im Datenwörterbuch dokumentiert. Power BI und ein späterer KI-Agent nutzen dieselben Definitionen. Ein
-semantisches Modell in Power BI (Measures) ist geplant.
+(`BR-…`) im Datenwörterbuch dokumentiert. Die Dashboards und die KI-Agenten bauen darauf auf;
+Quoten und weitere KPIs stehen an einer Stelle in `app/metrics.py`.
 
 Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data dictionary (English)](docs/data_dictionary.md)
 
@@ -191,7 +193,7 @@ Die wichtigsten; alle Entscheidungen mit Status: [docs/decisions.md](docs/decisi
 | **Rohdaten zuerst als Datei** im Data Lake | jeder Tag ist erhalten und erneut ladbar | zusätzlicher Schritt gegenüber direktem Laden in SQL | – |
 | **JSON** statt Parquet | so, wie die APIs liefern; im Portal lesbar; kleine Dateien | größer und langsamer zu lesen als Parquet | Dateien groß werden |
 | **Data Factory** für das Laden in SQL | Monitoring, Wiederholungen und Verbindungen ohne eigenen Code | zwei Orchestrierungsorte (Function und Data Factory) | die Pipelines komplexer werden oder Kosten steigen |
-| **Staging als Views, Mart als Tabellen** | Bereinigung ohne Speicher; Power BI liest fertige Tabellen | Views werden bei jedem Lesen neu berechnet | Staging-Abfragen langsam werden |
+| **Staging als Views, Mart als Tabellen** | Bereinigung ohne Speicher; die App liest fertige Tabellen | Views werden bei jedem Lesen neu berechnet | Staging-Abfragen langsam werden |
 | **Stored Procedure** statt dbt | keine weitere Software; eine Prozedur, eine Transaktion | Tests und Abhängigkeiten selbst gebaut (`dq`) statt eingebaut wie bei dbt | mehr Modelle und Tests dazukommen |
 | **Prüfungen als Schranke vor dem Mart** | fehlerhafte Rohdaten überschreiben nie einen korrekten Mart | bei einem Fehlalarm bleibt der Mart einen Tag alt | Grenzwerte zu oft falsch anschlagen |
 | **Azure SQL serverless** | pausiert bei Nichtnutzung und kostet dann nur Speicher | erster Zugriff dauert länger (Retries nötig) | regelmäßig tagsüber Abfragen laufen |
@@ -216,7 +218,7 @@ Die wichtigsten; alle Entscheidungen mit Status: [docs/decisions.md](docs/decisi
 | Wie viele Zeilen wurden geladen? | Function-Log (Anzahl pro Quelle), Data Factory (Zeilen pro Kopierschritt), `dq.row_count_history` |
 | Sind die Daten vollständig und stimmig? | `dq.check_results` – Ergebnis jeder Prüfung mit Data-Factory-Lauf-ID |
 | Wie lade ich einen Tag erneut? | [daily_run_guide.md](docs/daily_run_guide.md) – manueller Start mit `load_date` |
-| Wie kommen Rechnungen (DHL, Betriebskosten) in den Mart? | [invoice_costs_guide.md](docs/invoice_costs_guide.md) – vom PDF bis Power BI |
+| Wie kommen Rechnungen (DHL, Betriebskosten) in den Mart? | [invoice_costs_guide.md](docs/invoice_costs_guide.md) – vom PDF bis in den Mart |
 | Wer merkt einen Fehlschlag? | E-Mail-Alarm (Azure Monitor, stündlich), sobald ein Lauf von `pl_daily_load` fehlschlägt – auch durch eine Prüfung mit `error` |
 
 ## Bekannte Grenzen
@@ -238,9 +240,9 @@ Bewusst offen gelegt – sie sind Teil der [Roadmap](#roadmap):
 ## Technologien
 
 **Umgesetzt:** Python · Azure Functions (Flex Consumption) · Azure Data Lake Storage Gen2 · Azure Data Factory ·
-Azure SQL Database (serverless) · Azure Key Vault · Application Insights · Terraform
+Azure SQL Database (serverless) · Azure Key Vault · Application Insights · Terraform · Streamlit
 
-**Geplant:** Power BI · GitHub Actions
+**Geplant:** Claude API · Docker, Azure Container Apps · GitHub Actions
 
 ## Struktur
 
@@ -267,8 +269,11 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ E-Mail-Alarm bei fehlgeschlagener Pipeline, per Terraform (2026-12-08)
 - ✅ Web-Traffic und Werbekosten im Mart: Conversion-Rate und ROAS (2026-12-08)
 - ✅ Mart Stufe 2 (Kosten): Einkaufspreise aus WooCommerce, DHL-Versandkosten aus den Monatsrechnungen (2026-12-11)
-- ⏳ Retourentabelle aus den WooCommerce-Erstattungen
-- ⏳ Power BI-Bericht mit semantischem Modell
+- ✅ Retouren aus den WooCommerce-Erstattungen (2026-12-17)
+- ✅ Search-Console-Summen, Betriebskosten und Landingpages im Mart (2026-12-19)
+- ✅ Kauf-Funnel und E-Mail-Funnel im Mart (2026-12-25)
+- ✅ Vier Dashboards in Streamlit, Design vorher in Power BI getestet ([App](app/README.md), 2026-12-25)
+- ⏳ KI-Agenten in derselben App: Analytics-Agent gebaut, Claude API noch nicht verbunden ([Plan](docs/agent_platform_plan.md))
 
 **Danach – Zuverlässigkeit und Betrieb**
 

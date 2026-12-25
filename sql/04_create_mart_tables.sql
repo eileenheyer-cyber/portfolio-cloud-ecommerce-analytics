@@ -10,6 +10,8 @@
 --
 -- The mart holds no data of its own: this script drops and recreates
 -- all tables, so a column change only needs a rerun of 04, then 05.
+-- Only exception: mart.fact_stock_daily keeps its history and is never
+-- dropped here (D141).
 -- ============================================================
 
 
@@ -269,6 +271,7 @@ BEGIN
         order_date_key INT NOT NULL,
         customer_key INT NOT NULL,
         product_key BIGINT NOT NULL,       -- -1 = deleted product (BR-PRD-04)
+        variation_key BIGINT NOT NULL DEFAULT 0,   -- sold variant (e.g. sock size), 0 = no variant (D142)
         channel_key INT NOT NULL,          -- channel of the order (BR-MKT-07)
         campaign_key BIGINT NOT NULL,      -- campaign of the order, -1 = no campaign (BR-MKT-04)
 
@@ -320,6 +323,7 @@ BEGIN
         customer_key INT NOT NULL,
         channel_key INT NOT NULL,          -- channel of the order
         product_key BIGINT NOT NULL,       -- -1 = deleted product or no product (shipping, other)
+        variation_key BIGINT NOT NULL DEFAULT 0,   -- refunded variant, 0 = no variant (D142)
 
         -- Status
         refund_type NVARCHAR(20) NULL,     -- full or partial
@@ -624,6 +628,39 @@ BEGIN
         net_revenue DECIMAL(10,2) NOT NULL,    -- EUR, net revenue of the sales, before sales returns
 
         loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+
+    );
+
+END;
+
+
+-- ============================================================
+-- MART.FACT_STOCK_DAILY
+-- One row represents one product or variant in the shop on one day:
+-- stock, cost and price of that day (D141, D142).
+-- Variants that share one stock number are one row (variation_key 0).
+-- Raw only holds the latest product file, so this table collects
+-- the history: usp_load_mart replaces the current day only.
+-- Lost days can be reloaded from the lake: scripts/stock_history.py
+-- ============================================================
+
+IF OBJECT_ID('mart.fact_stock_daily', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE mart.fact_stock_daily (
+
+        date_key INT NOT NULL,                 -- refers to dim_date
+        product_key BIGINT NOT NULL,           -- refers to dim_product
+        variation_key BIGINT NOT NULL DEFAULT 0,   -- WooCommerce variation ID, 0 = no variant
+        variant NVARCHAR(100) NULL,            -- e.g. 36-40, Schwarz; NULL = no variant
+
+        stock_quantity INT NULL,               -- units in stock; NULL = stock not managed in WooCommerce
+        unit_cost DECIMAL(12,4) NULL,          -- EUR net; NULL = not filled in
+        price DECIMAL(10,2) NULL,              -- EUR incl. VAT, price of the day (sale price if on sale)
+
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_fact_stock_daily PRIMARY KEY (date_key, product_key, variation_key)
 
     );
 

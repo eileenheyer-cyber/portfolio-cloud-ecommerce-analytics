@@ -87,6 +87,7 @@ SELECT
 
     -- Inventory information
     stock_quantity,
+    CAST(loaded_at AS DATE) AS stock_date,       -- day of this stock level (one file per night)
 
     -- Product dates
     date_created,
@@ -102,7 +103,7 @@ GO
 -- ============================================================
 -- STAGING.WOOCOMMERCE_VARIATIONS
 -- One row represents one variation of a variable product
--- (the mart uses it only to find the purchase price of an order line)
+-- (the mart uses it for the purchase price of an order line and the stock per variant)
 -- ============================================================
 
 CREATE OR ALTER VIEW staging.woocommerce_variations AS
@@ -128,11 +129,32 @@ SELECT
     -- Purchase price, net (text → number; 0 = not filled in → NULL)
     NULLIF(CAST(NULLIF(cost_of_goods_sold, '') AS DECIMAL(12,4)), 0) AS cost_net,
 
+    -- Inventory information (NULL = managed on the product or not at all)
+    stock_quantity,
+
     -- Variation dates
     date_created,
     date_modified
 
 FROM raw.woocommerce_variations;
+GO
+
+
+-- ============================================================
+-- STAGING.TEST_ORDERS
+-- Test orders of the shop owner (D138): left out of orders,
+-- order lines and refunds, so no mart table counts them.
+-- Raw keeps them. Add a new test order here.
+-- ============================================================
+
+CREATE OR ALTER VIEW staging.test_orders AS
+SELECT order_id
+FROM (VALUES
+    (CAST(994963 AS BIGINT)),
+    (994964),
+    (994966),
+    (994995)
+) AS t (order_id);
 GO
 
 
@@ -178,7 +200,8 @@ SELECT
     NULLIF(TRIM(billing_city), '')           AS billing_city,
     NULLIF(TRIM(billing_country), '')        AS billing_country
 
-FROM raw.woocommerce_orders;
+FROM raw.woocommerce_orders
+WHERE order_id NOT IN (SELECT order_id FROM staging.test_orders);
 GO
 
 
@@ -220,7 +243,8 @@ SELECT
     -- Purchase price stored by WooCommerce at order time (NULL on older orders; 0 → NULL)
     NULLIF(CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
-FROM raw.woocommerce_order_items;
+FROM raw.woocommerce_order_items
+WHERE order_id NOT IN (SELECT order_id FROM staging.test_orders);
 GO
 
 
@@ -313,7 +337,8 @@ SELECT
     -- Purchase cost taken back by WooCommerce (negative in raw → positive; 0 → NULL)
     NULLIF(-CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
-FROM raw.woocommerce_refunds;
+FROM raw.woocommerce_refunds
+WHERE order_id NOT IN (SELECT order_id FROM staging.test_orders);
 GO
 
 
@@ -349,7 +374,11 @@ SELECT
     -- Purchase cost taken back by WooCommerce (only on newer refunds; 0 → NULL)
     NULLIF(-CAST(NULLIF(cogs_value, '') AS DECIMAL(12,4)), 0) AS cogs_value
 
-FROM raw.woocommerce_refund_items;
+FROM raw.woocommerce_refund_items
+WHERE refund_id NOT IN (
+    SELECT refund_id FROM raw.woocommerce_refunds
+    WHERE order_id IN (SELECT order_id FROM staging.test_orders)
+);
 GO
 
 

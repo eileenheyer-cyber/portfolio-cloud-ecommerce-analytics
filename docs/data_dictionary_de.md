@@ -248,6 +248,7 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = Produkt wurde gelöscht, die Position zählt trotzdem zum Umsatz | 987666 | BR-PRD-04 |
+| variation_key | BIGINT | Variante (z. B. Größe); 0 = keine Variante | 993964 | D142 |
 | channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`), gleicher Wert wie in `fact_orders` | 3 | BR-MKT-07 |
 | campaign_key | BIGINT | Google-Ads-Kampagne der Bestellung (Verweis auf `dim_campaign`), gleicher Wert wie in `fact_orders`; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
 | is_sale | BIT | wie in `fact_orders` | 1 | BR-ORD-02 |
@@ -304,6 +305,7 @@ Alle Beträge sind netto (ohne MwSt.).
 | customer_key | INT | Kunde der Bestellung (Verweis auf `dim_customer`) | 26 | BR-CUS-01 |
 | channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`) | 1 | BR-MKT-07 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = gelöschtes Produkt, Versand oder Sonstiges | 987683 | BR-PRD-04 |
+| variation_key | BIGINT | Variante (z. B. Größe); 0 = keine Variante | 993964 | D142 |
 | refund_type | NVARCHAR(20) | `full` oder `partial` (wie in WooCommerce gespeichert) | full | – |
 | is_revenue_deduction | BIT | 1 = die Bestellung hat Umsatz (`is_sale`), die Erstattung wird abgezogen; 0 = z. B. stornierte Bestellung, nichts abzuziehen | 1 | BR-ORD-05 |
 | is_return | BIT | 1 = die Bestellung wurde versendet (`completed` oder `refunded`), die Erstattung ist eine Retoure | 1 | BR-ORD-09 |
@@ -522,6 +524,29 @@ Bestellungen zählen alle, mit oder ohne Zustimmung (wie in `fact_funnel_daily`)
 
 ---
 
+## mart.fact_stock_daily
+
+Eine Zeile = ein Produkt oder eine Variante im Shop an einem Tag (D141, D142). **Die einzige Mart-Tabelle, die ihre Historie behält:**
+Der nächtliche Lauf ersetzt nur den aktuellen Tag. Beginnt am 2026-12-02; 2026-12-03 und 2026-12-04 fehlen (keine
+Produktdatei). Varianten (Sockengröße, Topffarbe) sind ab 2026-12-25 erfasst; Varianten mit gemeinsamem Bestand sind eine Zeile
+(`variation_key` 0).
+Verlorene Tage lassen sich mit `scripts/stock_history.py` aus dem Data Lake nachladen.
+
+| Spalte | Typ | Beschreibung | Beispiel | Regel |
+|---|---|---|---|---|
+| date_key | INT | Tag der Produktdatei (verweist auf `dim_date`) | 20261225 | D141 |
+| product_key | BIGINT | Produkt (verweist auf `dim_product`) | 987682 | – |
+| variation_key | BIGINT | WooCommerce-ID der Variante; 0 = keine Variante | 993964 | D142 |
+| variant | NVARCHAR(100) | Name der Variante; leer = keine Variante | 36-40 | D142 |
+| stock_quantity | INT | Bestand in Stück; leer = Bestand in WooCommerce nicht verwaltet | 2 | – |
+| unit_cost | DECIMAL(12,4) | Einkaufspreis pro Stück an diesem Tag, netto; leer = nicht eingetragen | 20.0000 | BR-CST-01 |
+| price | DECIMAL(10,2) | Verkaufspreis des Tages inkl. MwSt. (Angebotspreis, falls reduziert) | 39.00 | – |
+| loaded_at | DATETIME2 | Ladezeitpunkt der Zeile (UTC) | | – |
+
+**Mit Vorsicht lesen:** Mehr Stück als am Vortag = Lieferung, Retoure oder manuelle Korrektur; die Tabelle kann das nicht unterscheiden.
+
+---
+
 ## Beziehungen (für Power BI)
 
 | Von (viele) | Nach (eins) |
@@ -553,6 +578,8 @@ Bestellungen zählen alle, mit oder ohne Zustimmung (wie in `fact_funnel_daily`)
 | fact_operating_costs.month_key | dim_date.date_key |
 | fact_operating_costs.cost_category_key | dim_cost_category.cost_category_key |
 | fact_email_campaigns.send_date_key | dim_date.date_key |
+| fact_stock_daily.date_key | dim_date.date_key |
+| fact_stock_daily.product_key | dim_product.product_key |
 
 ---
 
@@ -565,7 +592,7 @@ Skript: `sql/06_create_quality_checks.sql`.
 
 ### dq.check_results
 
-Eine Zeile = eine Prüfung in einem Lauf (94 pro Nacht: 57 raw, 37 mart).
+Eine Zeile = eine Prüfung in einem Lauf (57 raw und 42 mart pro Nacht).
 
 | Spalte | Typ | Beschreibung | Beispiel |
 |---|---|---|---|
@@ -627,6 +654,8 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | vat_free_order | mart | Bestellungen ohne MwSt., die die Korrekturregel nicht erfasst (neues Land oder echte Steuerbefreiung?) | warning | 0 |
 | orphan_keys | mart | Jede Faktenzeile hat ihren Partner (Produkt, Kunde, Kanal, Kampagne, Tag, Bestellung; Erstattungen: Produkt) – der Mart hat keine Fremdschlüssel | error | 0 |
 | missing_cost | mart | Verkaufte Positionen (bestehender Produkte) ohne Einkaufspreis – in WooCommerce nachtragen | warning | 0 |
+| stock_units | mart | Bestand in Stück am letzten Tag: Staging = Mart | error | 0 Abweichung |
+| stock_without_cost | mart | Produkte mit Bestand, aber ohne Einkaufspreis (fehlen im Lagerwert) – in WooCommerce nachtragen | warning | 0 |
 | missing_payment_fee | mart | Bezahlte Bestellungen (abgeschlossen oder erstattet) ohne Zahlungsgebühr – beim Anbieter nachsehen | warning | 0 |
 | parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: mehr bis zur letzten abgerechneten Einlieferung versendete Bestellungen als Pakete (Bestellung fehlt auf der Rechnung?); ein nur teilweise abgerechneter Monat gibt keinen Fehlalarm; ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |

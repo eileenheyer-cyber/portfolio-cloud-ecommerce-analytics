@@ -324,7 +324,7 @@ BEGIN
     TRUNCATE TABLE mart.fact_order_items;
 
     INSERT INTO mart.fact_order_items
-        (item_id, order_id, order_date_key, customer_key, product_key, channel_key, campaign_key,
+        (item_id, order_id, order_date_key, customer_key, product_key, variation_key, channel_key, campaign_key,
          is_sale, is_shipped, quantity, discount_net, net_revenue, tax, is_vat_corrected, cogs_net, gross_margin)
     SELECT
         i.item_id,
@@ -332,6 +332,7 @@ BEGIN
         o.order_date_key,
         o.customer_key,
         COALESCE(i.product_id, -1),
+        COALESCE(i.variation_id, 0),
         o.channel_key,
         COALESCE(dc.campaign_key, -1),                          -- campaign not in the ad data → -1, as in fact_orders
         o.is_sale,
@@ -462,7 +463,7 @@ BEGIN
 
     INSERT INTO mart.fact_refunds
         (refund_id, line_type, refund_item_id, order_id, item_id, refund_date_key, order_date_key,
-         customer_key, channel_key, product_key, refund_type, is_revenue_deduction,
+         customer_key, channel_key, product_key, variation_key, refund_type, is_revenue_deduction,
          is_return, is_payment_refunded, quantity, net_refund, tax, cogs_net)
 
     -- Product lines
@@ -470,6 +471,7 @@ BEGIN
         r.refund_id, N'product', ri.refund_item_id, r.order_id, ri.order_item_id,
         r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key,
         COALESCE(ri.product_id, -1),
+        COALESCE(ri.variation_id, 0),
         r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         COALESCE(ri.quantity, 0),
         n.net,
@@ -488,7 +490,7 @@ BEGIN
     -- Refunded shipping
     SELECT
         r.refund_id, N'shipping', 0, r.order_id, NULL,
-        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
+        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1, 0,
         r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         0,
         n.net,
@@ -503,7 +505,7 @@ BEGIN
     -- Amount on no line or shipping
     SELECT
         r.refund_id, N'other', 0, r.order_id, NULL,
-        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1,
+        r.refund_date_key, r.order_date_key, r.customer_key, r.channel_key, -1, 0,
         r.refund_type, r.is_sale, r.is_shipped, r.refunded_payment,
         0,
         n.net,
@@ -800,6 +802,55 @@ BEGIN
         ON o.campaign = n.campaign;
 
 
+    -- ========================================================
+    -- FACT_STOCK_DAILY (D141): the only table that keeps its
+    -- history. Replaces the day of the latest product file,
+    -- all earlier days stay. Variants have their own rows (D142)
+    -- ========================================================
+
+    DELETE FROM mart.fact_stock_daily
+    WHERE date_key IN (SELECT CAST(CONVERT(CHAR(8), stock_date, 112) AS INT)
+                       FROM staging.woocommerce_products);
+
+    INSERT INTO mart.fact_stock_daily
+        (date_key, product_key, variation_key, variant, stock_quantity, unit_cost, price)
+
+    -- Simple products
+    SELECT
+        CAST(CONVERT(CHAR(8), p.stock_date, 112) AS INT),
+        p.product_id, 0, NULL, p.stock_quantity, p.cost_net, p.price
+    FROM staging.woocommerce_products AS p
+    WHERE p.type = 'simple'
+      AND p.status = 'publish'
+
+    UNION ALL
+
+    -- Products whose variants share one stock number; the cost is kept on the variants
+    SELECT
+        CAST(CONVERT(CHAR(8), p.stock_date, 112) AS INT),
+        p.product_id, 0, NULL, p.stock_quantity, v.cost_net, p.price
+    FROM staging.woocommerce_products AS p
+    OUTER APPLY (SELECT AVG(sv.cost_net) AS cost_net
+                 FROM staging.woocommerce_variations AS sv
+                 WHERE sv.product_id = p.product_id AND sv.status = 'publish') AS v
+    WHERE p.type = 'variable'
+      AND p.status = 'publish'
+      AND p.stock_quantity IS NOT NULL
+
+    UNION ALL
+
+    -- Variants with their own stock
+    SELECT
+        CAST(CONVERT(CHAR(8), p.stock_date, 112) AS INT),
+        p.product_id, sv.variation_id, sv.attribute_option, sv.stock_quantity, sv.cost_net, sv.price
+    FROM staging.woocommerce_variations AS sv
+    JOIN staging.woocommerce_products AS p
+        ON p.product_id = sv.product_id
+    WHERE sv.status = 'publish'
+      AND p.status = 'publish'
+      AND sv.stock_quantity IS NOT NULL;
+
+
     COMMIT TRANSACTION;
 
 END;
@@ -830,7 +881,8 @@ UNION ALL SELECT 'fact_funnel_daily', COUNT(*) FROM mart.fact_funnel_daily
 UNION ALL SELECT 'fact_shipping_monthly', COUNT(*) FROM mart.fact_shipping_monthly
 UNION ALL SELECT 'dim_cost_category', COUNT(*) FROM mart.dim_cost_category
 UNION ALL SELECT 'fact_operating_costs', COUNT(*) FROM mart.fact_operating_costs
-UNION ALL SELECT 'fact_email_campaigns', COUNT(*) FROM mart.fact_email_campaigns;
+UNION ALL SELECT 'fact_email_campaigns', COUNT(*) FROM mart.fact_email_campaigns
+UNION ALL SELECT 'fact_stock_daily', COUNT(*) FROM mart.fact_stock_daily;
 
 -- Check: net revenue of sales, refunds deducted (BR-ORD-02, BR-ORD-05)
 SELECT COUNT(*) AS sales, SUM(net_revenue) AS net_revenue,
