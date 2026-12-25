@@ -164,7 +164,7 @@ The script lists every excluded invoice with its reason on each run. Delete the 
 
 ## German names in this guide
 
-The bookkeeping folder `luandla` stays in German, because the tax advisor works with it. Code, tables and docs are in
+The bookkeeping folder `luandla` stays in German, because the documents and tax forms are in German. Code, tables and docs are in
 English; labels in Power BI are in German, like the shop.
 
 | Name | English |

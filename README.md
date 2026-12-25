@@ -272,7 +272,8 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ Retouren aus den WooCommerce-Erstattungen (2026-12-17)
 - ✅ Search-Console-Summen, Betriebskosten und Landingpages im Mart (2026-12-19)
 - ✅ Kauf-Funnel und E-Mail-Funnel im Mart (2026-12-25)
-- ✅ Vier Dashboards in Streamlit, Design vorher in Power BI getestet ([App](app/README.md), 2026-12-25)
+- ✅ Täglicher Bestand pro Produkt und Variante im Mart (2026-12-25)
+- ✅ Fünf Dashboards in Streamlit, Design vorher in Power BI getestet ([App](app/README.md), 2026-12-25)
 - ⏳ KI-Agenten in derselben App: Analytics-Agent gebaut, Claude API noch nicht verbunden ([Plan](docs/agent_platform_plan.md))
 
 **Danach – Zuverlässigkeit und Betrieb**
