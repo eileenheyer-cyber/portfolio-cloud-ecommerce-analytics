@@ -1,6 +1,8 @@
 """LUANDLA agents and dashboard. Start: cd app && .venv/bin/streamlit run streamlit_app.py"""
 
+import json
 import logging
+from pathlib import Path
 
 import mssql_python
 import streamlit as st
@@ -25,6 +27,14 @@ for key in ("year", "quarter", "month", "channel", "category", "dashboard", "mod
     if key in st.session_state:
         st.session_state[key] = st.session_state[key]
 
+# Pages that exist only on this computer; the list is not in the repository
+PRIVATE = Path(__file__).parents[1] / "private" / "pages.json"
+private_pages = [
+    st.Page(p["path"], title=p["title"], icon=p["icon"])
+    for p in (json.loads(PRIVATE.read_text(encoding="utf-8")) if PRIVATE.exists() else [])
+    if Path(p["path"]).exists()
+]
+
 page = st.navigation(
     {
         "": [st.Page("views/home.py", title="Home", icon=":material/home:")],
@@ -44,6 +54,7 @@ page = st.navigation(
         "Notes": [
             st.Page("views/business_log.py", title="Business log", icon=":material/edit_note:")
         ],
+        **({"Private": private_pages} if private_pages else {}),
     }
 )
 

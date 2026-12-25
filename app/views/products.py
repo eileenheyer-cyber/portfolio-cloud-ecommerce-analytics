@@ -135,18 +135,9 @@ def render(shop):
                 "Wohnen & Deko": "#9FD5BC",
             }
             x = [MONTHS[d.month - 1] for d in months]
-            fig = ui.figure(255, barmode="relative", showlegend=True)
-            for cat in sorted(grid.index):
-                fig.add_bar(
-                    x=x,
-                    y=grid.loc[cat],
-                    name=cat,
-                    marker={
-                        "color": colors.get(cat, ui.SLATE),
-                        "line": {"color": ui.CARD, "width": 2},
-                    },
-                    hovertemplate=f"%{{x}}: %{{y:,.2f}} € {cat}<extra></extra>",
-                )
+            fig = ui.figure(255, showlegend=True)
+            parts = [(c, grid.loc[c], colors.get(c, ui.SLATE)) for c in sorted(grid.index)]
+            ui.stacked(fig, x, parts, lambda v: eur(v, 2))
             total, tops = grid.sum(), grid.clip(lower=0).sum()
             fig.add_scatter(
                 x=x,
