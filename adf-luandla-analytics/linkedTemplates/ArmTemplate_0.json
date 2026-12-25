@@ -446,11 +446,137 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/pl_copy_email_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Loads the MailPoet newsletter totals from the Data Lake (raw/email/email_campaigns.csv) into raw.email_campaigns. Full refresh: deletes all rows, then copies the CSV written by the Function App (extract/mailpoet.py). One row per newsletter, totals only (D134).",
+				"activities": [
+					{
+						"name": "copy_email_campaigns_csv_to_sql",
+						"description": "CSV from the lake → raw.email_campaigns (full refresh via pre-copy DELETE)",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:30:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 60,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.email_campaigns",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "campaign"
+										},
+										"sink": {
+											"name": "campaign"
+										}
+									},
+									{
+										"source": {
+											"name": "send_date"
+										},
+										"sink": {
+											"name": "send_date"
+										}
+									},
+									{
+										"source": {
+											"name": "sent"
+										},
+										"sink": {
+											"name": "sent"
+										}
+									},
+									{
+										"source": {
+											"name": "tracked"
+										},
+										"sink": {
+											"name": "tracked"
+										}
+									},
+									{
+										"source": {
+											"name": "opened"
+										},
+										"sink": {
+											"name": "opened"
+										}
+									},
+									{
+										"source": {
+											"name": "clicked"
+										},
+										"sink": {
+											"name": "clicked"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_csv_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "email",
+									"file_name": "email_campaigns.csv"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "email_campaigns"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_csv_lake')]",
+				"[concat(variables('factoryId'), '/datasets/ds_sql_table')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/pl_copy_ga4_to_raw')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Copies the six GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
+				"description": "Copies the seven GA4 reports from the Data Lake (raw/ga4) into the raw tables in Azure SQL.\n",
 				"activities": [
 					{
 						"name": "copy_daily_traffic_json_to_sql",
@@ -831,6 +957,71 @@
 								"parameters": {
 									"schema_name": "raw",
 									"table_name": "ga4_google_ads_daily"
+								}
+							}
+						]
+					},
+					{
+						"name": "copy_funnel_sessions_json_to_sql",
+						"description": "Loads the GA4 funnel sessions report from the JSON file (raw/ga4/funnel_sessions) into raw.ga4_funnel_sessions\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "copy_google_ads_daily_json_to_sql",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "DELETE FROM raw.ga4_funnel_sessions",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_json_lake",
+								"type": "DatasetReference",
+								"parameters": {
+									"folder_path": "ga4/funnel_sessions",
+									"file_name": {
+										"value": "@concat('funnel_sessions_', pipeline().parameters.load_date, '.json')\n",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_sql_table",
+								"type": "DatasetReference",
+								"parameters": {
+									"schema_name": "raw",
+									"table_name": "ga4_funnel_sessions"
 								}
 							}
 						]
@@ -2717,12 +2908,37 @@
 						}
 					},
 					{
+						"name": "run_email",
+						"description": "Loads the MailPoet newsletter totals (CSV written by the Function App, extract/mailpoet.py) from the lake into the raw table. Runs only if the costs succeeded.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "run_costs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "pl_copy_email_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
 						"name": "check_raw",
 						"description": "Data quality checks on raw and staging (empty tables, freshness, row count drop, duplicates). Fails on an error-level check, so the mart is not reloaded and keeps the previous state. Results in dq.check_results.",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "run_costs",
+								"activity": "run_email",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -2843,6 +3059,7 @@
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_gsc_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_dhl_to_raw')]",
 				"[concat(variables('factoryId'), '/pipelines/pl_copy_costs_to_raw')]",
+				"[concat(variables('factoryId'), '/pipelines/pl_copy_email_to_raw')]",
 				"[concat(variables('factoryId'), '/linkedServices/ls_azure_sql')]"
 			]
 		}
