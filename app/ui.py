@@ -295,6 +295,7 @@ def table(
 def figure(height: int, **layout) -> go.Figure:
     fig = go.Figure()
     fig.update_layout(
+        barcornerradius=7,
         height=height,
         margin={"l": 0, "r": 0, "t": 24, "b": 0},
         paper_bgcolor=CLEAR,
@@ -344,22 +345,38 @@ def bars(box, labels, values, fmt, key: str, height: int):
     show(box, fig, key)
 
 
+def stacked(fig: go.Figure, x: list, parts: list[tuple], hover):
+    """Stacked columns in which every block has round corners. `parts`: (name, values, colour), bottom first."""
+    # Plotly only rounds the end of a stack, so each block gets its own start and nothing is stacked
+    up, down = [0.0] * len(x), [0.0] * len(x)
+    for name, values, color in parts:
+        values = [float(v) for v in values]
+        base = [u if v >= 0 else d for v, u, d in zip(values, up, down, strict=True)]
+        fig.add_bar(
+            x=x,
+            y=values,
+            base=base,
+            name=name,
+            marker={"color": color, "line": {"color": CARD, "width": 2}},
+            hovertext=[f"{label}: {hover(v)} {name}" for label, v in zip(x, values, strict=True)],
+            hoverinfo="text",
+        )
+        up = [u + max(v, 0) for u, v in zip(up, values, strict=True)]
+        down = [d + min(v, 0) for d, v in zip(down, values, strict=True)]
+    # Hiding a part would leave a hole
+    fig.update_layout(barmode="overlay", legend={"itemclick": False, "itemdoubleclick": False})
+
+
 def customers_chart(box, df: pd.DataFrame, key: str, height: int):
     x = [month_label(m).replace(" ", "<br>") for m in df["month"]]
-    fig = figure(height, barmode="stack", showlegend=True, bargap=0.62)
-    for name, color in [
+    fig = figure(height, showlegend=True)
+    colors = [
         ("Inactive", GREY),
         ("Other active", PALE),
         ("Returning", GOLD),
         ("New", GREEN),
-    ]:
-        fig.add_bar(
-            x=x,
-            y=df[name],
-            name=name,
-            marker={"color": color, "line": {"color": CARD, "width": 2}},
-            hovertemplate=f"%{{x}}: %{{y}} {name.lower()}<extra></extra>",
-        )
+    ]
+    stacked(fig, x, [(name, df[name], color) for name, color in colors], num)
     fig.add_scatter(
         x=x,
         y=df["Total"],
