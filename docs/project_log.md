@@ -26,6 +26,16 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ]
 -->
 
+## 2026-12-26 – Night run checked, private agent pages
+
+**Done**
+- **First night run with the stock tables checked:** 102 checks, no errors, 4 known warnings; stock of 2026-12-26 saved with 19 variants;
+  net sales and refunds unchanged
+- The app can show a private page in place of a public one with the same title; `Shop.prices` also holds products without a managed stock
+
+**Decisions**
+- D143: new agents are developed in a private repository – see decisions.md
+
 ## 2026-12-25 – Streamlit app: four dashboards and the Analytics agent (not connected to Claude yet)
 
 **Done**

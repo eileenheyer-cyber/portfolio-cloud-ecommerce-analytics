@@ -218,6 +218,7 @@ Full wording in the business rules (`BR-…`, private repository).
 | D138 | 2026-12-25 | **Test orders of the shop owner are left out in staging** (view `staging.test_orders`: 994963, 994964, 994966, 994995) | One list for orders, lines and refunds, so all mart tables, checks and the app agree; raw stays complete. They raised order count, return rate and repeat purchase rate. | active (deployed 2026-12-25) |
 | D139 | 2026-12-25 | **Payment fees count only for orders with revenue** (`is_sale`, refunded orders included) | Fees stored on failed, pending and cancelled orders were never charged. The Power BI report counted them (about 9 EUR too much in 2026). | active |
 | D140 | 2026-12-25 | **Look of the app: light "fresh" design with white rounded cards on light green grey; the Overview opens with large net sales and the sales curve** (`app/ui.py`) | A first light version looked too plain, a dark one too heavy. Now only the main figure (mint) and a loss (orange) have a tinted card. Colour rules stay: green = focus, grey green = context, orange = warning only. | active |
+| D143 | 2026-12-26 | **New agents are developed in a private repository**; the public app loads them through `private/pages.json` | The agents contain business rules of the shop. The public repository shows the pipeline, the data model and the dashboards. | active |
 
 ---
 

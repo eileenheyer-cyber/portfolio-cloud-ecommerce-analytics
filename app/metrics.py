@@ -127,11 +127,13 @@ class Shop:
         self.funnel = mart["fact_funnel_daily"].merge(channels, on="channel_key", how="left")
         self.emails = mart["fact_email_campaigns"]
         stock = mart["fact_stock_daily"].merge(products, on="product_key", how="left")
-        stock = stock[stock["stock_quantity"].notna()].sort_values("date")
+        stock = stock.sort_values("date")
         # One item = one product, or one variant (e.g. a sock size) with its own stock (D142)
         stock["item"] = stock["product_key"].astype(str) + "-" + stock["variation_key"].astype(str)
         named = stock["variant"].notna()
         stock.loc[named, "product_name"] += " (" + stock.loc[named, "variant"].astype(str) + ")"
+        self.prices = stock  # also products without a stock quantity
+        stock = stock[stock["stock_quantity"].notna()].copy()
         self.variants_since = stock.loc[stock["variation_key"] > 0, "date"].min()  # NaT = none yet
         # Days before the cost was entered in WooCommerce get the first known cost
         stock["unit_cost"] = stock.groupby("item")["unit_cost"].bfill()
