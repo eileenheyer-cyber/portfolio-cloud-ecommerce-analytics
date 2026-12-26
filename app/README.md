@@ -44,8 +44,8 @@ Tests: `.venv/bin/pip install pytest`, then `.venv/bin/python -m pytest tests`
 
 ## Private pages
 
-The agents are developed in a private repository (D143). `private/pages.json` lists pages outside this repository (path, title, icon);
-a page with the title of a public one takes its place. Without the file the app shows only the public pages.
+The agents are developed in a private repository (D143). `private/pages.json` lists pages outside this repository (path, title, icon,
+optional section); a page with the title of a public one takes its place. Without the file the app shows only the public pages.
 
 ## Good to know
 
