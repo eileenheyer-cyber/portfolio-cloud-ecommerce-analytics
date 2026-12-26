@@ -1,5 +1,6 @@
 """Every page must open for every kind of selection, also without any data."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ SELECTIONS = [
 @pytest.fixture
 def app(mart, monkeypatch):
     monkeypatch.setattr(data, "load_mart", lambda: mart)
+    monkeypatch.setenv("PRIVATE_PAGES", "/does/not/exist")  # only the public pages
     return AppTest.from_file(APP, default_timeout=30)
 
 
@@ -50,6 +52,19 @@ def test_other_pages_open(app, page):
     app.run()
     app.switch_page(f"views/{page}.py").run()
     assert not app.exception
+
+
+def test_private_page_takes_the_place_of_a_public_one(app, monkeypatch, tmp_path):
+    pages = []
+    for title, name in (("Price agent", "one.py"), ("Something else", "two.py")):
+        (tmp_path / name).write_text("import streamlit as st\nst.html('own page')")
+        pages.append({"path": str(tmp_path / name), "title": title, "icon": ":material/sell:"})
+    (tmp_path / "pages.json").write_text(json.dumps(pages))
+    monkeypatch.setenv("PRIVATE_PAGES", str(tmp_path / "pages.json"))
+    app.run()
+    app.switch_page("views/home.py").run()
+    assert not app.exception
+    assert html(app).count("badge on") == 2
 
 
 def test_purchasing_without_stock_data(app, mart):
@@ -108,3 +123,14 @@ def test_missing_sign_in_shows_the_setup(app, monkeypatch):
     app.button(key="suggest_Why is the margin so low?").click().run()
     assert not app.exception
     assert any("not connected yet" in m.value for m in app.markdown)
+
+
+def test_private_page_in_the_agents_section(app, monkeypatch, tmp_path):
+    (tmp_path / "own.py").write_text("import streamlit as st\nst.html('own page')")
+    entry = {"path": str(tmp_path / "own.py"), "title": "Own", "icon": ":material/sell:"}
+    (tmp_path / "pages.json").write_text(json.dumps([{**entry, "section": "Agents"}]))
+    monkeypatch.setenv("PRIVATE_PAGES", str(tmp_path / "pages.json"))
+    app.run()
+    app.switch_page(str(tmp_path / "own.py")).run()
+    assert not app.exception
+    assert "own page" in html(app)

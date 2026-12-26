@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from pathlib import Path
 
 import mssql_python
@@ -27,36 +28,39 @@ for key in ("year", "quarter", "month", "channel", "category", "dashboard", "mod
     if key in st.session_state:
         st.session_state[key] = st.session_state[key]
 
-# Pages that exist only on this computer; the list is not in the repository
-PRIVATE = Path(__file__).parents[1] / "private" / "pages.json"
-private_pages = [
-    st.Page(p["path"], title=p["title"], icon=p["icon"])
-    for p in (json.loads(PRIVATE.read_text(encoding="utf-8")) if PRIVATE.exists() else [])
-    if Path(p["path"]).exists()
-]
+# Pages that exist only on this computer; the list is not in the repository. A private page with the title of
+# a public one takes its place, all others go to their "section" or to "Private"
+PRIVATE = Path(os.getenv("PRIVATE_PAGES", Path(__file__).parents[1] / "private" / "pages.json"))
+entries = json.loads(PRIVATE.read_text(encoding="utf-8")) if PRIVATE.exists() else []
+entries = {p["title"]: p for p in entries if Path(p["path"]).exists()}
+private_pages = {
+    title: st.Page(p["path"], title=title, icon=p["icon"]) for title, p in entries.items()
+}
 
-page = st.navigation(
-    {
-        "": [st.Page("views/home.py", title="Home", icon=":material/home:")],
-        "Agents": [
-            st.Page(
-                "views/analytics.py",
-                title="Analytics agent",
-                icon=":material/monitoring:",
-                default=True,
-            ),
-            st.Page("views/price.py", title="Price agent", icon=":material/sell:"),
-            st.Page(
-                "views/marketing_agent.py", title="Marketing agent", icon=":material/campaign:"
-            ),
-            st.Page("views/trend.py", title="Trend agent", icon=":material/trending_up:"),
-        ],
-        "Notes": [
-            st.Page("views/business_log.py", title="Business log", icon=":material/edit_note:")
-        ],
-        **({"Private": private_pages} if private_pages else {}),
-    }
-)
+sections = {
+    "": [st.Page("views/home.py", title="Home", icon=":material/home:")],
+    "Agents": [
+        st.Page(
+            "views/analytics.py",
+            title="Analytics agent",
+            icon=":material/monitoring:",
+            default=True,
+        ),
+        st.Page("views/price.py", title="Price agent", icon=":material/sell:"),
+        st.Page("views/marketing_agent.py", title="Marketing agent", icon=":material/campaign:"),
+        st.Page("views/trend.py", title="Trend agent", icon=":material/trending_up:"),
+    ],
+    "Notes": [st.Page("views/business_log.py", title="Business log", icon=":material/edit_note:")],
+}
+public_titles = {p.title for pages in sections.values() for p in pages}
+sections = {
+    name: [private_pages.get(p.title, p) for p in pages] for name, pages in sections.items()
+}
+for title, p in private_pages.items():
+    if title not in public_titles:
+        sections.setdefault(entries[title].get("section", "Private"), []).append(p)
+st.session_state["replaced"] = {t: p for t, p in private_pages.items() if t in public_titles}
+page = st.navigation(sections)
 
 try:
     st.session_state["shop"] = Shop(load_mart())

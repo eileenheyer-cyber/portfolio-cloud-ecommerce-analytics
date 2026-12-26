@@ -1,0 +1,31 @@
+# Runs on every pull request and on main. Made-up data only: no database, no shop, no keys
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+      - name: Install
+        run: pip install -r app/requirements.txt pytest==9.2.0 ruff==0.17.8
+      - name: Code check
+        run: ruff check . && ruff format --check app
+      - name: Python files can be read
+        run: python -m compileall -q function_app scripts
+      - name: App tests
+        working-directory: app
+        run: python -m pytest tests

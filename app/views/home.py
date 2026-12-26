@@ -55,6 +55,9 @@ agents = [
     ("Trend agent", "Spots rising topics and seasons.", "views/trend.py", False),
 ]
 for column, (title, job, path, live) in zip(st.columns(4), agents, strict=True):
+    # A private page in place of the public one (streamlit_app.py)
+    replaced = st.session_state["replaced"].get(title)
+    live = live or replaced is not None
     badge = "<span class='badge on'>ready</span>" if live else "<span class='badge'>planned</span>"
     column.html(f"<div class='agent'><div class='ptitle'>{title}{badge}</div><p>{job}</p></div>")
-    column.page_link(path, label="Open", icon=":material/arrow_forward:")
+    column.page_link(replaced or path, label="Open", icon=":material/arrow_forward:")
