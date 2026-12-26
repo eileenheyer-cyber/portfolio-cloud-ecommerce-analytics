@@ -42,6 +42,8 @@ addresses (the mart has none). Opus 5.6 requires 30 days of data retention at An
 
 Tests: `.venv/bin/pip install pytest`, then `.venv/bin/python -m pytest tests`
 
+GitHub runs the same tests on every pull request and on `main` (`.github/workflows/tests.yml`), with made-up data only.
+
 ## Private pages
 
 The agents are developed in a private repository (D143). `private/pages.json` lists pages outside this repository (path, title, icon,
