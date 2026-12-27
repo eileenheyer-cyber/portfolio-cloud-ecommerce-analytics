@@ -52,7 +52,12 @@ agents = [
         "views/marketing_agent.py",
         False,
     ),
-    ("Trend agent", "Spots rising topics and seasons.", "views/trend.py", False),
+    (
+        "Market search agent",
+        "Searches the market for rising topics and seasons.",
+        "views/market_search.py",
+        False,
+    ),
 ]
 for column, (title, job, path, live) in zip(st.columns(4), agents, strict=True):
     # A private page in place of the public one (streamlit_app.py)

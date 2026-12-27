@@ -45,7 +45,7 @@ flowchart LR
 |---|---|
 | Home | Key figures, all agents; later the newest findings and open suggestions |
 | Analytics agent | Four dashboards (Overview, Products, Marketing, Customers) with a question bar (D136) |
-| Price, Marketing, Trend agent | One page each: figures, suggestions, question bar |
+| Price, Marketing, Market search agent | One page each: figures, suggestions, question bar |
 | Business log | Notes about events, so the agents can explain gaps and peaks |
 
 Every answer shows the numbers it used.
@@ -57,7 +57,7 @@ Every answer shows the numbers it used.
 | **Analytics** | What happened, and why? | complete mart | – |
 | **Price** | Products priced too low, price suggestions | sales, cost, margin; stock, cost and price per day since 2026-12-02 (`fact_stock_daily`) | competitor prices |
 | **Marketing** | Channels, budget, campaigns, newsletter topics | visits, ad cost, orders per channel | Google search terms in the mart (today only in raw and staging); newsletter results |
-| **Trend** | Rising topics and seasons | own Google search terms, sales per month | outside sources (web search, Google Trends) |
+| **Market search** | Rising topics and seasons | own Google search terms, sales per month | outside sources (web search, Google Trends) |
 
 ## 6. Rules for all agents
 
@@ -107,7 +107,7 @@ Each step gives a usable result. The next step starts when the one before is che
 | 4. Analytics agent 🟡 | Built; Claude API, saved insights and read-only database user still open | test questions answered correctly |
 | 5. Price agent | Price suggestions | ✅ price history and stock are in the mart (D141) |
 | 6. Marketing agent | Marketing suggestions | search terms are in the mart |
-| 7. Trend agent | Trend report | outside sources are connected |
+| 7. Market search agent | Market report | outside sources are connected |
 | 8. Hosting | Streamlit app runs in **Azure Container Apps** (Docker image, scales to zero) with a Microsoft login (D126) | only approved users can open it |
 
 Until step 8 the app runs locally on the Mac – the Docker image follows before step 8.

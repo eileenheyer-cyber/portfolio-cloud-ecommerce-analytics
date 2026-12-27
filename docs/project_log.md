@@ -38,6 +38,7 @@ The repository is public: business figures of the shop are left out (removed fro
 - **Load once a week** (D145): `start_weekly_load` in the Function App, 8 tests; checked against the real run list
 - **Stock and prices of the days in between** are added by the weekly load (D146); tested on a temporary copy: two removed days came
   back identical, a second run added nothing. `scripts/stock_history.py` is no longer needed
+- **Trend agent renamed to Market search agent** in the app and the documents; the public page stays a placeholder
 
 **Decisions**
 - D144: the database stays on Azure SQL, no move to PostgreSQL – see decisions.md
