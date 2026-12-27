@@ -8,6 +8,8 @@ and fill in only the sections that apply. Keep it short: what was done, what was
 and why, what went wrong and how it was solved. A new decision also gets a row in
 [decisions.md](decisions.md).
 
+The repository is public: business figures of the shop are left out (removed from older entries on 2026-12-27).
+
 ---
 
 <!--
@@ -44,7 +46,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **Four dashboards** as in the Power BI report: Executive Overview, Products, Marketing & Channels, Customers. All KPI
   formulas in one file (`app/metrics.py`)
 - **Checked against Power BI:** the state of the report screenshots (about 2026-12-18) rebuilt; the main figures of all
-  four pages match (e.g. net sales 1,823.73 EUR, gross margin 18.4 %, contribution margin −70 EUR); only engaged visits
+  four pages match (e.g. net sales, gross margin, contribution margin); only engaged visits
   differ by one
 - **Marketing page adapted:** funnel from `fact_funnel_daily` (visits → cart → checkout → orders), new tables for Google
   Ads and newsletters
@@ -62,7 +64,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 **Decisions**
 - D136: app layout with one page per agent; the Analytics agent opens on the dashboards – see decisions.md
 - D137: Streamlit replaces Power BI, which was only used to test the design
-- D138: test orders are left out in staging; deployed and mart reloaded, 50 → 46 orders, no failed checks
+- D138: test orders are left out in staging; deployed and mart reloaded, exactly these 4 orders gone, no failed checks
 - D139: payment fees only for orders with revenue
 - D140: light "fresh" look for all pages (a dark version was tried first), new Overview layout, Marketing sorted by question (visits, funnel, sources, what paid off); the "What to do next" boxes are gone
 - D141: `fact_stock_daily` is the only mart table that keeps its history
@@ -70,7 +72,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - Claude is connected only when design and everything else are finished; the model is chosen then
 
 **Problems & solutions**
-- Payment fees 88 vs 97 EUR → Power BI adds the fees of all orders, also failed, pending and cancelled ones. They
+- Payment fees lower than in Power BI → Power BI adds the fees of all orders, also failed, pending and cancelled ones. They
   were never charged, so the app leaves them out (D139)
 - Plotly only rounds the end of a stacked column → each block gets its own start value and is drawn separately. Clicking the
   legend no longer hides a part, because it would leave a gap
@@ -118,14 +120,14 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - D135: newsletters without a slug stay in raw only – no visits or orders can be matched to them
 
 **Problems & solutions**
-- GA4 shows more `begin_checkout` than `add_to_cart` events (65 vs 46) → count sessions with the event: 400 → 26 → 24
+- GA4 shows more `begin_checkout` than `add_to_cart` events → count sessions with the event, not events
 - sqlfluff skipped every file over 20 KB (02, 03, 05, 06) without an error → `large_file_skip_byte_limit = 0`
 - First run of `extract.mailpoet` by hand failed: text typed into `mailpoet.py` by mistake (IndentationError), and
   `python-dotenv` was missing in `function_app/.venv` → line restored, package installed locally
 
 **Open / next steps**
 - [x] Endpoint live in WPCode (995112), with `tracked`: blocked without the API key, all totals match the MailPoet page
-- [ ] Find out why MailPoet sent 21 of 22 emails without tracking on 2026-12-17
+- [ ] Find out why MailPoet sent almost all emails without tracking on 2026-12-17
 - [x] Deploy (2026-12-25): 02 → `extract.mailpoet` → publish Data Factory → deploy Function App → full run → 03–06 →
   second full run
 - [ ] Name the payment method behind `unmapped_payment_method`; look up the three missing payment fees
@@ -149,7 +151,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   since 2026-12-19: sessions and sales match, 94 checks, only the known warning.
 
 **Problems & solutions**
-- `gsc_search_performance` holds only 38 % of the real web clicks, because Google hides rare queries → site totals
+- `gsc_search_performance` holds only a part of the real web clicks, because Google hides rare queries → site totals
   extracted separately.
 
 **Open / next steps**
@@ -182,11 +184,11 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Done**
 - **First night run with refunds**: function wrote `refunds_2026-12-18.json`, `pl_daily_load` green (9.6 min),
-  3 refunds / 4 lines in raw and `mart.fact_refunds`, refund checks ok. December shipping: 8 parcels, 46.96 EUR net.
+  same refunds in raw and `mart.fact_refunds`, refund checks ok. December shipping matches the DHL invoice.
 - **`parcels_vs_orders` changed** (BR-CST-11): counts only orders shipped up to the last invoiced drop-off date
   (date completed; refunded orders: order date). `06` deployed, test run: 81 checks, 2 known warnings.
 - **Payment code `stripe_klarna` → Klarna** (BR-ORD-08): warning `unmapped_payment_method` cleared. The other warning
-  `missing_payment_fee` (2 old orders) is accepted as known.
+  `missing_payment_fee` (old orders) is accepted as known.
 - **`dim_campaign`: run time from the data** (D123): `first_active_date`, `last_active_date`, `active_days`,
   `inactive_days`, `campaign_status`. PMax Weihnachten: 24.11.–15.12., 21 active days, 1 inactive (website down on
   07.12), ended. Reasons for gaps stay out of the model (separate business log later).
@@ -197,8 +199,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   `sql/mart_overview.sql`: first 5 rows of every mart table.
 
 **Problems & solutions**
-- New warning `parcels_vs_orders` (8 parcels, 10 shipped December orders) → the invoice of 10.12 covers drop-offs
-  01.–09.12 only; 3 orders shipped after that (994808, 994881, 994924). Up to 09.12: 7 orders, 8 parcels → ok.
+- New warning `parcels_vs_orders` (fewer parcels than shipped December orders) → the invoice of 10.12 covers drop-offs
+  01.–09.12 only; some orders were shipped after that. Up to 09.12 parcels and orders match → ok.
 - `MAX(run_id)` picked an old run → `run_id` is a GUID; filter check results by `checked_at`.
 
 **Decisions**
@@ -220,7 +222,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **KPI list** [kpi_list.md](kpi_list.md) from the two BI proposals: 58 KPIs in 6 domains, executive scorecard,
   GA4 plan, model changes. Decisions D110–D117 (valid orders, GA4 scope, refunds, revenue base).
 - **Refunds extract** `function_app/extract/refunds.py`: global `/refunds` endpoint, `_fields` without reason text and
-  refunding user (data minimization); 3 refunds, 4 refunded lines; amounts reconcile. Wired into `function_app.py`
+  refunding user (data minimization); amounts reconcile. Wired into `function_app.py`
   after the orders; **Function App deployed** (Core Tools 4.17.0 installed with Homebrew).
 - **Raw:** `raw.woocommerce_refunds` and `raw.woocommerce_refund_items`; two copy steps in
   `pl_copy_woocommerce_to_raw` (full refresh, `line_items` collection reference). Debug run green, branch merged into
@@ -230,8 +232,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **Mart:** `mart.fact_refunds`, one row per refund part (`product`, `shipping`, `other`); `fact_orders` gets
   `is_valid_order` and `is_shipped`, `fact_order_items` `is_shipped`; `is_sale` = completed, processing, on-hold,
   refunded. Shipping summary counts completed + refunded orders. 4 new mart checks (27 mart checks), all ok.
-- **Result** (net of VAT): gross sales 2,159.53 EUR (39 orders), sales returns 168.07 EUR. Gross margin after returns
-  10.2026 61.31, 11.2026 −4.46, 12.2026 77.04 EUR.
+- **Result:** gross sales, sales returns and gross margin after returns per month, all net of VAT.
 - Docs: data dictionary (EN/DE), decisions D118–D122 and R12, business rules BR-ORD-02/05/09, BR-MKT-08, BR-CST-08,
   new BR-CST-16, Function App guide (deploy without `local.settings.json`).
 
@@ -254,9 +255,9 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Open / next steps**
 - [x] Check tonight's run: refunds file written by the function, refund tables loaded, checks ok; December shipping
-  = 8 parcels (done 2026-12-18)
+  complete (done 2026-12-18)
 - [ ] Frontend measures: net sales, sales returns, net COGS, gross margin (accounting view by refund date)
-- [ ] November gross margin is nearly zero (cost of sales 342.60 vs. sales 342.89) – check the product costs
+- [ ] Check the product costs behind the November gross margin
 - [x] Warning `unmapped_payment_method` = 2 since 2026-12-16 – find the two payment codes
 
 ## 2026-12-17 – New Mac set up for Azure; December DHL invoice uploaded; full refresh kept
@@ -270,9 +271,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   subscription ID, `DHL_INVOICE_DIR`) and the Google key as `~/.config/luandla/google-key.json` (outside the repo,
   readable only by me). `scripts/.venv` rebuilt with Python 3.13.
 - **DHL invoices in year/quarter subfolders:** `dhl_invoices.py` reads subfolders (`glob` → `rglob`);
-  `DHL_INVOICE_DIR` = `06_DHL_Shipping`. Test with `--no-upload`: the 26 invoices already in `raw.dhl_parcels`
-  identical line by line; new: invoice of 2026-12-10 (8 parcels, 46.96 EUR net). Uploaded → 27 invoices, 49 rows,
-  327.92 EUR net + 62.30 EUR VAT.
+  `DHL_INVOICE_DIR` = `06_DHL_Shipping`. Test with `--no-upload`: the invoices already in `raw.dhl_parcels`
+  identical line by line; new: invoice of 2026-12-10. Uploaded, net and VAT totals match the invoices.
 - Docs: [daily_run_guide.md](daily_run_guide.md) Part 6 (subfolders, all years read every time).
 
 **Decisions**
@@ -280,10 +280,10 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   CSV and overwrites it in the lake, `pl_copy_dhl_to_raw` runs `DELETE FROM raw.dhl_parcels` before the insert,
   `mart.usp_load_mart` truncates `fact_shipping_monthly`. Together with the script skipping an invoice number it has
   already seen, an invoice cannot be loaded twice. Incremental would remove three of these four safeguards and need
-  new ones (primary key or `MERGE` on the invoice number), for 49 rows and a 6-minute night run. Revisit only for
+  new ones (primary key or `MERGE` on the invoice number), for a very small table and a 6-minute night run. Revisit only for
   large tables (e.g. orders, GA4).
-- **No data quality check for one parcel billed on two invoice numbers** (corrected invoice) – not seen in 27
-  invoices, about 6 EUR per parcel, and every invoice is filed by hand. A corrected invoice replaces the original
+- **No data quality check for one parcel billed on two invoice numbers** (corrected invoice) – not seen so far,
+  small amounts, and every invoice is filed by hand. A corrected invoice replaces the original
   PDF instead of being saved next to it. Add a "more parcels than orders" warning only if volume grows a lot.
 - **Keys come from Key Vault on a new machine** – one source for Azure and local runs; no copies of `.env` between
   machines.
@@ -296,7 +296,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   lose all others) → `rglob`.
 
 **Open / next steps**
-- [x] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` = 8 parcels, 46.96 EUR net (done 2026-12-18)
+- [x] Check tonight's run: `mart.fact_shipping_monthly` for `20261201` matches the invoice (done 2026-12-18)
 - [x] Commit `dhl_invoices.py` (`rglob`) and the doc changes
 - [ ] If needed: Terraform and Azurite on the new Mac (Core Tools installed, see the entry above)
 
@@ -304,8 +304,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Done**
 - **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 6 min, all 7 steps green; first scheduled `run_dhl`
-  loaded 41 rows; 65 checks (42 raw, 23 mart), no errors, 1 warning (`missing_payment_fee` = 2).
-- **Purchase prices complete:** `missing_cost` is ok; only the 3 lines of deleted products have no cost (BR-PRD-04).
+  loaded all rows; 65 checks (42 raw, 23 mart), no errors, 1 warning (`missing_payment_fee` = 2).
+- **Purchase prices complete:** `missing_cost` is ok; only the lines of deleted products have no cost (BR-PRD-04).
 - **Staging:** UTM values trimmed, non-breaking spaces included (one newsletter name ended with one).
 - **Mart review finished:**
   - `fact_order_items`: `variation_id`, `item_name`, `unit_price_net`, `revenue_before_discount` dropped → 14 columns.
@@ -315,7 +315,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
     `shop_paid_shipping_net` (DHL cost − customer part, so now positive).
 - **Raw checks** (empty table, freshness, row count drop) now cover `raw.dhl_parcels` and
   `raw.woocommerce_variations` → 71 checks (48 raw, 23 mart).
-- All changes run in Azure; totals compared before/after: 42 orders, 40 sales, 2,244.56 EUR net, unchanged.
+- All changes run in Azure; totals compared before/after: orders, sales and net revenue unchanged.
 - Docs: both data dictionaries; business rules BR-CST-08 and BR-PRD-04 (private repo).
 
 **Decisions**
@@ -324,10 +324,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   difference of two totals in Power BI would count those rows wrongly.
 - **`total_users` not in the mart** – cannot be added up across days (a user on two days counts twice).
 - **Shipping is a service, not a source of profit** (BR-CST-08) – orders above a limit ship free, so the table shows
-  who paid the DHL cost instead of a "result". 12.2025–11.2026: 280.96 EUR DHL cost = 91.80 EUR customers +
-  189.16 EUR shop.
-- **Purchase prices are always net; negative margins on old orders are correct** – caused by mistakes in
-  earlier selling prices.
+  who paid the DHL cost instead of a "result": DHL cost = customers' part + shop's part.
+- **Purchase prices are always net.**
 
 **Problems & solutions**
 - `TRIM` alone did not change the newsletter name: the last character was a non-breaking space (code 160) →
@@ -349,22 +347,21 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Done**
 - **Night run** (03:01 UTC): `pl_daily_load` succeeded in about 5¾ min (WooCommerce, GA4, GSC copies all green);
-  63 checks (42 raw, 21 mart), no errors, 2 warnings: `missing_payment_fee` = 2 (Mollie order, Klarna order) and
-  `missing_cost` = 29 sold lines without purchase price; `unknown_member` counts the 3 deleted-product lines.
-- **DHL return label invoice** (1823334601, 7.51 EUR net) checked: already in the data.
+  63 checks (42 raw, 21 mart), no errors, 2 warnings: `missing_payment_fee` (Mollie, Klarna) and
+  `missing_cost` (sold lines without purchase price); `unknown_member` counts the deleted-product lines.
+- **DHL return label invoice** checked: already in the data.
 - **DHL one row per parcel:** `scripts/dhl_invoices.py` now writes `raw/dhl/dhl_parcels.csv` (invoice number, drop-off
   date, product, is_parcel, net, VAT); surcharges are added to their parcel, quantity 2 → 2 rows, flat fee and late
-  charges are own rows (`is_parcel` = 0). 41 rows: 28 parcels, 12 flat fees, 1 late charge; 280.96 EUR net +
-  53.38 EUR VAT, same as the 108 invoice lines. Old `dhl_invoice_lines.csv` deleted (lake and Mac).
+  charges are own rows (`is_parcel` = 0). Net and VAT totals are the same
+  as in the invoice lines. Old `dhl_invoice_lines.csv` deleted (lake and Mac).
 - **Raw:** `raw.dhl_parcels` (no primary key, full refresh). **Data Factory:** `ds_csv_lake` (generic CSV dataset),
-  `pl_copy_dhl_to_raw` (DELETE, then copy), step `run_dhl` in `pl_daily_load` after GSC; debug run green (41 rows),
+  `pl_copy_dhl_to_raw` (DELETE, then copy), step `run_dhl` in `pl_daily_load` after GSC; debug run green,
   published.
 - **Staging:** `staging.dhl_parcels` (1:1, only `TRIM` – the parser already cleans the PDF text).
 - **Mart:** `mart.fact_shipping_monthly`, one row per month: DHL parcels, cost and VAT by drop-off month, sales and
   shipping paid by customers by order month, shipping result; 14 months. New check `parcels_vs_orders` → 64 checks
   (42 raw, 22 mart), all ok.
-- **First result:** 12.2025–11.2026 customers paid 91.80 EUR shipping, DHL cost 280.96 EUR → −189.16 EUR; every
-  invoiced month is negative, the flat fee (7.95 EUR/month) is about a third of the DHL cost.
+- **First result:** shows per month how much of the DHL cost the customers and the shop paid, incl. the monthly flat fee.
 - Docs: both data dictionaries; business rules BR-CST-05/08/10/11 (private repo).
 - **Mart review, one table at a time** (afternoon):
   - `dim_channel`: meaning and examples of every GA4 channel and how orders get their channel, in both data
@@ -380,15 +377,15 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
     (newsletter name, Email channel only).
   - Data dictionaries: raw layer source overview (15 raw tables), naming rule and language rule for labels.
   - `docs/daily_run_guide.md` updated (DHL step, checks, e-mail alert, monthly DHL routine).
-  - All changes run in Azure; every review step compared before/after: same rows and values, 40 sales,
-    2,244.56 EUR net; 65 checks: 63 ok + the 2 known warnings.
+  - All changes run in Azure; every review step compared before/after: same rows and values;
+    65 checks: 63 ok + the 2 known warnings.
 
 **Decisions**
 - **One row per parcel instead of one row per invoice line** (BR-CST-05) – one invoice line per row made no sense
   for the analysis; prices on the invoice are per parcel, so splitting quantity 2 is exact, not an estimate.
 - **Only 6 columns** – ICR number, unit price, VAT code and rate, gross amount and invoice date dropped (derivable
   or not needed); ICR is used only inside the parser to find a surcharge's parcel.
-- **Late charge = own row** (e.g. *Sperrgut* 21.00 EUR, billed on the next invoice) – adding it to its parcel would
+- **Late charge = own row** (e.g. *Sperrgut*, billed on the next invoice) – adding it to its parcel would
   mix two invoices; the monthly sum is right either way (month = drop-off date, BR-CST-09).
 - **One table for parcels, flat fees and late charges** – one CSV, one copy step; `is_parcel` tells them apart.
 - **Orders by order month, not completed month** (BR-CST-08) – the completion date was set by hand until 2026-12-08
@@ -438,9 +435,9 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   AES-encrypted PDFs): one CSV row per invoice line from the detail lists, flat fee from the summary; no address,
   IBAN, customer number or tracking number. Uploads `raw/dhl/dhl_invoice_lines.csv` with `az` (login, no key).
 - **Checks per invoice:** lines = invoice total (net), parcels = DHL's "Anzahl Sendungen", line VAT = invoice VAT,
-  unknown VAT code → stop. Result: 108 lines, 280.96 EUR net + 53.38 EUR VAT = 334.34 EUR, all 26 invoices pass.
+  unknown VAT code → stop. Result: all invoices pass.
 - **Payment fee per order:** found on the order in WooCommerce (`_paypal_fee`, `_stripe_fee`,
-  `_wcpay_transaction_fee`) for 40 of 42 orders, 98.74 EUR in total (PayPal about 2.30 EUR per order, 3.6 %).
+  `_wcpay_transaction_fee`) for almost all orders.
   Extract keeps the three keys (as text), `staging.woocommerce_order_meta.payment_fee`, `fact_orders.payment_fee`,
   new check `missing_payment_fee` → 63 checks (42 raw, 21 mart). Function App and SQL 03–06 deployed.
 - Docs: both data dictionaries; business rules BR-CST-05/07/08/09/10/11/12/13/14/15, BR-PRV-02 (private repo).
@@ -457,7 +454,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   (BR-PRV-01); one command per month. From 2027 DHL sends e-invoices (XRechnung/ZUGFeRD) → structured data instead
   of PDF text.
 - **VAT is stored with 4 decimals, rounded to cents only in sums** (BR-CST-15) – DHL rounds once per invoice; rounding
-  each line gave 0.18 EUR too much VAT. Net stays the main figure, VAT and gross next to it.
+  each line gave a few cents too much VAT. Net stays the main figure, VAT and gross next to it.
 - **Payment fee = fee stored on the order, no VAT, kept on refunds, no estimate** (BR-CST-13).
 - **No purchase VAT in the pipeline** (BR-CST-14 dropped) – the purchase list on the Mac is for accounting only; the
   analysis uses net purchase costs.
@@ -486,11 +483,11 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 
 **Done**
 - **Night run** (03:00 UTC): `pl_daily_load` all 6 steps succeeded in about 6¾ min; 61 checks (42 raw, 19 mart), no
-  errors, 1 warning (3 lines of deleted products); 1 new order (40 → 41).
-- **Deleted products:** the 3 lines on `product_key` -1 are X'mas products deleted after the season (WooCommerce sends
-  `product_id` 0, 62.86 EUR net). `unknown_member` now only counts them, no warning (BR-PRD-04).
+  errors, 1 warning (lines of deleted products); one new order.
+- **Deleted products:** the lines on `product_key` -1 are X'mas products deleted after the season (WooCommerce sends
+  `product_id` 0). `unknown_member` now only counts them, no warning (BR-PRD-04).
 - **Purchase prices found:** WooCommerce core field "Cost of goods (€)" (API `cost_of_goods_sold`) – 25 of 56 simple
-  products and all 26 variations (11 variable products) have a value; order-line `cogs_value` is empty on all 71 lines.
+  products and all 26 variations (11 variable products) have a value; order-line `cogs_value` is empty on all lines.
 - **Extract:** `products.py` reads the cost, new `variations.py` (variations of all variable products), costs sent as
   text; Function App deployed.
 - **Raw:** `raw.woocommerce_variations`, `cost_of_goods_sold` (products), `cogs_value` (order lines);
@@ -499,8 +496,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   (attribute names in one spelling), `cogs_value` on order lines.
 - **Mart:** `fact_order_items.cogs_net` (variation cost, otherwise product cost, × quantity) and `gross_margin`;
   new check `missing_cost` → 62 checks (42 raw, 20 mart).
-- **First margin:** 29 sold lines with a cost – 1,018.64 EUR net revenue, 854.14 EUR cost, 164.50 EUR margin;
-  36 sold lines (1,098.35 EUR) still without a cost.
+- **First margin** for the sold lines with a cost; the others still need one.
 - Docs: both data dictionaries; business rules BR-PRD-04, BR-CST-01/02/03/04/06 (private repo).
 
 **Decisions**
@@ -510,8 +506,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **No estimated costs** (BR-CST-02/06) – no 50 % fallback, no `is_cost_estimated`, no cost in `dim_product`; a line
   without a cost has no margin. All costs are entered in WooCommerce before the data reaches Power BI.
 - **Past orders use today's cost** (BR-CST-03) – there is no price history; `cogs_value` wins once new orders carry it.
-- **Negative and low margins are allowed** – Räucherkegel and Keramik-Löffel are clearance items, the Skulpturkerzen
-  are on a 50 % sale; no "cost higher than price" check.
+- **Negative and low margins are allowed** (e.g. clearance items); no "cost higher than price" check.
 
 **Problems & solutions**
 - ADF mapping typed in the UI was stored as a column name (`$['$[\'cost_of_goods_sold\']…']`) → mapping rows and the
@@ -540,27 +535,25 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 ## 2026-12-08 – Checks live in pl_daily_load; e-mail alert; mart stage 1b and 1c (conversion rate, ROAS)
 
 **Done**
-- **Night run** (03:00 UTC, old pipeline): function 44 s (10 files, 40 orders – one new), `pl_daily_load` 7 min 57 s,
-  all succeeded; raw counts match the extract log (40 orders, 70 lines, 232 meta entries, 23,078 GSC rows).
+- **Night run** (03:00 UTC, old pipeline): function 44 s (10 files), `pl_daily_load` 7 min 57 s,
+  all succeeded; raw counts match the extract log (orders, lines, meta entries, GSC rows).
 - **`pl_daily_load` published** with 6 steps: `run_woocommerce → run_ga4 → run_gsc → check_raw → load_mart →
   check_mart`. Test run (Trigger now, `load_date` 2026-12-08): all 6 steps succeeded in about 7 minutes.
-- **Check results of the test run:** 52 results (42 raw, 10 mart) – 51 ok, 1 warning (3 lines with deleted products).
-  Reconciliation: 40 orders, 2,848.80 EUR paid and 2,323.93 EUR net revenue in both staging and mart. The mart is now
-  loaded by the pipeline (40 orders, 31 sales).
+- **Check results of the test run:** 52 results (42 raw, 10 mart) – 51 ok, 1 warning (lines with deleted products).
+  Reconciliation: orders, amount paid and net revenue are the same in staging and mart. The mart is now
+  loaded by the pipeline.
 - **Docs:** README (German + English) – data quality section, mart and checks automated, limitations updated; both
   data dictionaries describe the `dq` schema and all checks.
-- First order analysis: 31 sales, 1,809.65 EUR net; room scents 38 % of revenue; 61 % single-item orders; 2 of 29
-  buying customers ordered again.
+- First order analysis: revenue by category, items per order, repeat customers.
 - **E-mail alert** (Terraform): action group `ag-luandla-alerts` + metric alert `alert-adf-pipeline-failed`
   (`PipelineFailedRuns` > 0, checked hourly); e-mail address in the gitignored `terraform.tfvars`.
 - **Mart stage 1b:** `dim_channel` with GA4 channel names; customer key 1, 2, 3 … plus `customer_number` K00001;
-  `completed_date_key`, `customer_order_number`, order attribution columns; VAT correction for 4 orders booked
-  without VAT (DE + AT, 19 %) → 1,768.10 EUR net from 31 sales.
+  `completed_date_key`, `customer_order_number`, order attribution columns; VAT correction for orders booked
+  without VAT (DE + AT, 19 %).
 - **Mart stage 1c:** `dim_campaign`, `fact_web_daily` (day × channel, 461 rows), `fact_ad_spend_daily`
   (day × campaign, 13 rows), `fact_orders.campaign_key`. 7 new checks → 61 per night, all ok except the known
-  warning (3 lines with deleted products).
-- **First results:** conversion rate 2.07 % overall (31 sales / 1,498 sessions); ROAS of "PMax Weihnachten DE
-  11/2026" 2.01 (60.54 EUR cost, 121.85 EUR net from 3 orders, all still processing).
+  warning (lines with deleted products).
+- **First results:** conversion rate overall and per channel, ROAS per campaign.
 - **Business rules moved to a private repo** (`luandla-private-docs`, nested in `private/`, ignored by this repo).
 - Docs: both data dictionaries and both READMEs for stage 1b/1c and the e-mail alert; returns table planned.
 
@@ -581,12 +574,12 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   tonight's run is the first real comparison.
 - VAT correction first covered only DE → one order was from Austria; AT added, plus the `vat_free_order` check.
 - Test notification of the action group failed ("not supported on a free subscription") → real alerts still work.
-- Conversion rate of *Unassigned* looks like 29 % → not real: unattributed orders land there, GA4 counts the same
+- Conversion rate of *Unassigned* looks far too high → not real: unattributed orders land there, GA4 counts the same
   sessions as Direct/Organic Search. Documented as a known limitation.
 
 **Open / next steps**
 - [x] E-mail alert when `pl_daily_load` fails
-- [x] 4 orders without VAT → system mistake, corrected in the mart (BR-ORD-07)
+- [x] Orders without VAT → system mistake, corrected in the mart (BR-ORD-07)
 - [x] Conversion rate and ROAS (stage 1c)
 
 **Tasks for 2026-12-09**
@@ -602,7 +595,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [ ] DHL PDF → CSV parser (only parcel lines, no addresses or IBAN), shipping cost per order, margin after shipping
 - [ ] Power BI: semantic model with measures (revenue, conversion rate, ROAS per BR-MKT-08)
 - [ ] Fix the category typo "Tischelampen" in WooCommerce
-- [ ] **Returns table (task D)** – today only `fact_orders.status = 'refunded'` (2 full refunds, ~6 %); partial
+- [ ] **Returns table (task D)** – today only `fact_orders.status = 'refunded'`; partial
   returns, returned products, refund amount/date and return shipping are not visible.
   - Extract: WooCommerce refunds per order (amount, date, reason, refunded items) → raw table → staging view
   - `mart.fact_returns`, one row per returned item: `refund_id`, `order_id`, `refund_date_key`, `customer_key`,
@@ -632,8 +625,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 **Done**
 - **Mart stage 1 (sales):** `sql/04_create_mart_tables.sql` (6 tables) and `sql/05_create_mart_procedures.sql`
   (`mart.usp_load_mart`, full refresh in one transaction). Run in Azure: `dim_date` 1095, `dim_category` 31,
-  `dim_product` 68, `dim_customer` 38, `fact_orders` 39, `fact_order_items` 69 rows; 30 sales, 1,782.76 EUR net
-  revenue.
+  `dim_product` 68, customers, orders and order items filled.
 - **Data dictionary** for the mart in German (`docs/data_dictionary_de.md`) and English (`docs/data_dictionary.md`).
 - **Data quality checks:** `sql/06_create_quality_checks.sql` – schema `dq`, `dq.check_results`,
   `dq.row_count_history`, `dq.usp_run_checks @stage = 'raw' / 'mart'` (empty tables, table and source freshness,
@@ -644,11 +636,11 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - **README** rebuilt (German + English `README_en.md`): architecture diagram, automated vs. manual, load strategy per
   source, failure behavior, design decisions with trade-offs, known limitations.
 - Business rules catalog started (kept locally, not in the repo).
-- WooCommerce checks: refunds – 2 full refunds, no partial refunds on completed orders; COGS – WooCommerce 11.3.1 has
+- WooCommerce checks: refunds – only full refunds, no partial refunds on completed orders; COGS – WooCommerce 11.3.1 has
   purchase prices built in, 5 of 67 products filled.
 - **First timer run** (03:00 UTC): function 39 s (`load_date` 2026-12-07, 10 files), `pl_daily_load` 6 min 17 s, all
   succeeded. Rows copied per activity in Data Factory match the extract log for all 13 raw tables (e.g. 67 products,
-  175 product categories, 69 order items, 23,038 GSC rows).
+  175 product categories).
 - **Storage keys off on `stluandlafunc`** (`--allow-shared-key-access false`). Before: storage metrics showed 0 key
   requests since 2026-12-06 21:20, only OAuth. After: restart, `Host lock lease acquired`, no warnings.
 - `daily_run_guide.md`: log query with `--offset 24h`.
@@ -678,7 +670,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - No SQL client on the Mac → Microsoft `sqlcmd` (go-sqlcmd) as a temporary download, login with `az login`
   (`--authentication-method ActiveDirectoryAzCli`); first attempt after a pause fails with error 40613 → retry.
 - Data Factory had no `EXECUTE` permission → `GRANT EXECUTE ON SCHEMA::dq / mart` in `06`.
-- First check run: order 993860 off by 2 cents → WooCommerce rounds tax per line; 5 cents tolerance per order.
+- First check run: one order off by 2 cents → WooCommerce rounds tax per line; 5 cents tolerance per order.
   GA4 always 2 days behind (yesterday is incomplete at 04:00) → warning only from 3 days.
 - `→` shown as `?` in check details → non-Unicode text; replaced with `->`.
 - Log query for the 03:00 run returned 0 rows → `az monitor app-insights query` only searches the last hour by
@@ -713,7 +705,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   called after the last module; `azure-mgmt-datafactory==10.0.0`; app setting `AZURE_SUBSCRIPTION_ID`. Local test:
   function 64 s, `pl_daily_load` 5 min, all succeeded.
 - **Deployed** to `fn-luandla-analytics` (21 KB, remote build). **First run in Azure**, started by hand: function 29 s
-  (10 files, 39 orders, 220 meta entries), `pl_daily_load` 4 min 43 s, all succeeded.
+  (10 files), `pl_daily_load` 4 min 43 s, all succeeded.
 - **Function App storage without keys:** `AzureWebJobsStorage__accountName = stluandlafunc` and deployment storage
   with `SystemAssignedIdentity`; both connection strings removed. Redeploy and second run fine (`Host lock lease
   acquired`, no warnings).
@@ -756,7 +748,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - [x] Check the first timer run on 2026-12-07 (03:00 UTC): timer fired 03:00:00, function 39 s, `pl_daily_load`
       6 min 17 s, all succeeded
 - [x] Count rows in the raw tables: all 13 match the extract log (rows copied per activity in Data Factory, e.g.
-      67 products, 23,038 GSC rows)
+      67 products)
 - [x] Turn off storage key access on `stluandlafunc` (2026-12-07)
 - [ ] Terraform: remote state; `terraform import` for the existing resources
 - [ ] Data Factory pipeline descriptions still name the old scripts (`extract_gsc.py`, `extract_orders.py`)
@@ -774,8 +766,8 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 - `function_app.py`: timer trigger `daily_extract`, every day at 03:00 UTC, one `load_date` for all files; stops on
   the first error. Plus `requirements.txt` (versions pinned to the tested ones), `host.json` (30-minute timeout),
   `local.settings.json` (not in Git), `.funcignore`, `function_app/README.md`.
-- Each script tested on its own: 30 categories, 67 products, 37 orders (210 meta entries), GA4 482 / 1,717 / 1,017 /
-  6,559 / 579 / 11 rows, Search Console 22,990 rows.
+- Each script tested on its own: categories, products, orders, GA4 and Search
+  Console files written.
 - Installed Azure Functions Core Tools 4.17.0, Azurite 3.38.0 and `azure-functions`; created `function_app/.venv`.
   **First run in the local Azure Functions runtime: Succeeded, 9 files, about 60 seconds.**
 - Logging: `print` → `logging.info` in all scripts; the `azure` loggers set to `WARNING`.
@@ -829,12 +821,12 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
 ## 2026-12-03 – Google Ads cost in the pipeline; staging layer complete
 
 **Done**
-- GA4 ads test passed: Google Ads cost, clicks and impressions arrive through the GA4 Data API (1 Dec: €4.65, 14
-  clicks; 2 Dec: €5.17, 4 clicks; campaign 24548357986 "PMax Weihnachten DE 11/2026").
+- GA4 ads test passed: Google Ads cost, clicks and impressions arrive through the GA4 Data API (checked
+  for two days of one campaign).
 - New GA4 report `google_ads_daily` in `extract_ga4.py` (date × campaign → cost, clicks, impressions), table
   `raw.ga4_google_ads_daily`, Copy activity `copy_google_ads_daily_json_to_sql` in `pl_copy_ga4_to_raw`, view
-  `staging.ga4_google_ads_daily` (date as DATE, campaign ID as BIGINT, cost with all six decimals). First load: 9 rows
-  (24 Nov – 2 Dec), €42.64, 90 clicks, 3,603 impressions.
+  `staging.ga4_google_ads_daily` (date as DATE, campaign ID as BIGINT, cost with all six decimals). First load:
+  24 Nov – 2 Dec.
 - `staging.ga4_page_events`: removed the trailing `/` from `page_path` (5,239 of 6,474 rows), so paths match
   `staging.gsc_search_performance`; rows are summed per day, path and event. Checked `ga4_landing_pages`: GA4 already
   delivers it without the slash. Staging is complete: 13 raw tables, 13 views.
@@ -883,8 +875,7 @@ and why, what went wrong and how it was solved. A new decision also gets a row i
   24 database objects in old and new database, old lake fully backed up, no triggers in the old Data Factory.
   Removed the old factory file `adf/factory/adf-ecommerce-analytics-26.json`.
 - First full load into the new setup (load date 2026-12-02): 30 categories, 67 products, 175 product-category links,
-  36 orders, 66 order items, 210 order meta rows, 22,857 Search Console rows, 476 / 1,695 / 996 / 6,426 / 570 rows in
-  the 5 GA4 tables.
+  orders with items and attribution, Search Console and the 5 GA4 tables.
 
 **Decisions**
 - **Own subscription** – the project holds business data and must not depend on a university account that ends with
@@ -948,9 +939,9 @@ warning and old GA4 link.
 - **Order attribution loaded:** `extract_orders.py` also requests `meta_data` and keeps the 11 attribution keys
   (`META_KEYS`); new raw table `raw.woocommerce_order_meta` (`order_id`, `meta_key`, `meta_value`); new Copy activity
   `copy_order_meta_json_to_sql` (collection reference `$['meta_data']`, runs after the order items); new view
-  `staging.woocommerce_order_meta` (pivot to one row per order). Checked: 200 raw rows → 24 orders, all values kept.
+  `staging.woocommerce_order_meta` (pivot to one row per order). Checked: all values kept.
 - Reloaded all WooCommerce tables (first load since October): 30 categories, 67 products, 175 product-category
-  links, 35 orders, 65 order items.
+  links, all orders with their items.
 
 **Decisions**
 - **Google Ads cost from the GA4 Data API** (`advertiserAdCost`, clicks, impressions) – no new credentials, same
@@ -959,8 +950,8 @@ warning and old GA4 link.
   (`_wc_order_attribution_*`) links each order to its source and, from 2026-12-01, to the campaign ID.
 - **Campaign ID as the join key** between orders and ad cost (`{campaignid}` in the URL suffix), not the campaign name.
 - **Cost for 24–30 Nov from the backfill CSV** – GA4 only has cost data from the day of the new link (2026-12-01).
-- **Order 994525 mapped manually** to campaign `24548357986` – its click came before the URL suffix (`utm_campaign`
-  was filled with `google_cpc` by WooCommerce from the `gclid`; `gad_campaignid=24542266481` in the landing URL does
+- **One order mapped manually** to its campaign – its click came before the URL suffix (`utm_campaign`
+  was filled with `google_cpc` by WooCommerce from the `gclid`; `gad_campaignid` in the landing URL does
   not match the Ads campaign ID).
 - Attribution fields `user_agent` and the full `session_entry` URL (with `gclid`) are not loaded – personal tracking
   data that the analysis does not need.
@@ -974,7 +965,7 @@ warning and old GA4 link.
 - **`ads-backfill/` is not committed** (added to `.gitignore`) – source data belongs in the Data Lake, not in Git,
   and the export contains the Google Ads account ID (public repository). The CSV goes to the lake when the ads load
   is built.
-- **No language field** – `itrk_wc_order_locale` is `de` on all 32 orders that have it; `wpml_language` and
+- **No language field** – `itrk_wc_order_locale` is `de` on all orders that have it; `wpml_language` and
   `linguise_language` appear on one order each. A language or A/B test later needs its own stored variant.
 
 **Problems & solutions**
@@ -998,7 +989,7 @@ warning and old GA4 link.
       Copy activity, staging view
 - [ ] Load the backfill CSV (24–30 Nov) as a raw table
 - [x] `extract_orders.py`: add the attribution fields; raw table and staging view
-- [x] Reload WooCommerce data – the shop has 34 orders, raw still has the 17 from October
+- [x] Reload WooCommerce data – raw still has only the orders from October
 - [x] Check the 12 new products (categories, prices) in staging – all have categories and prices; findings
       (variable products, drafts) in `docs/table_design.md`, section 5 (`dim_product`)
 - [ ] Mart: `session_entry` → path (same rule as `gsc_search_performance.page_path`) for joins with GA4/GSC
@@ -1025,7 +1016,7 @@ warning and old GA4 link.
 - Amounts with `CAST`, not `TRY_CAST` – an unexpected format fails loudly instead of silently becoming `NULL`.
   Order item `price` as `DECIMAL(18,8)` (up to 7 decimals delivered), all other amounts `DECIMAL(10,2)`.
 - `billing_email` trimmed and in lower case – the mart's customer key (hash of the e-mail) needs one spelling per
-  address. Customer = normalized e-mail for all orders, not `customer_id` with a fallback (14 of 17 orders are guest
+  address. Customer = normalized e-mail for all orders, not `customer_id` with a fallback (most orders are guest
   orders; a guest who later opens an account would count twice).
 - GA4 `(not set)` kept – GA4's label for "could not be measured", not an empty value.
 - Search Console: duplicates merged with `GROUP BY`; `ctr` recalculated from the sums, `position` weighted by
@@ -1229,7 +1220,7 @@ warning and old GA4 link.
 - **Anonymous access disabled; access only through Microsoft Entra ID (role-based)** – the lake stores order data
   with customer names, e-mail and billing addresses (personal data under GDPR), and no part of the pipeline needs
   public access: scripts, Data Factory and Power BI sign in with an Azure identity.
-- **WooCommerce data is loaded every 2 weeks, not daily** – the shop has few changes (17 orders so far; categories
+- **WooCommerce data is loaded every 2 weeks, not daily** – the shop has few changes (few orders so far; categories
   and products rarely change), so fewer runs are enough and save cost. Only the schedule (trigger) is affected;
   the extract scripts stay the same. The schedule for GA4 and Search Console is decided later
   (Search Console keeps only 16 months of data).
@@ -1282,8 +1273,8 @@ warning and old GA4 link.
 - Created the layered database structure: schemas `raw`, `staging`, `mart`
   (`sql/00_drop_old_tables.sql`, `sql/01_create_schemas.sql`, `sql/02_create_raw_tables.sql`).
 - Created 11 raw tables and rewrote the six load scripts in `data/` for them.
-- Loaded all raw tables: 17 orders, 29 order items, 55 products, 29 categories, 142 product-category links,
-  GA4 reports (344–4,420 rows each), 19,997 Search Console rows.
+- Loaded all raw tables: orders with items, 55 products, 29 categories, 142 product-category links,
+  GA4 reports and Search Console.
 - Installed the Azure CLI; the load scripts now log in with `az login` instead of a browser window.
 - Created `docs/table_design.md`.
 
@@ -1291,7 +1282,7 @@ warning and old GA4 link.
 - **Layers as schemas** (`raw.…`, `staging.…`, `mart.…`) instead of name prefixes – standard in dbt, clearer in the database explorer.
 - **Raw stores data as delivered** – cleaning (HTML entities, `product_id = 0`, customer deduplication,
   admin-page filter, country codes) happens in dbt staging, so raw always shows what the source sent.
-- **Customers are derived from order billing data** – 14 of 17 orders are guest orders without a customer account.
+- **Customers are derived from order billing data** – most orders are guest orders without a customer account.
 - **GA4 via Data API** (aggregated daily reports) instead of the BigQuery export – available now with history since January 2026;
   the BigQuery export would only collect data from the day it is enabled.
 - **`dim_date` and all `dim_`/`fact_` tables belong to the mart** and will be built with dbt.

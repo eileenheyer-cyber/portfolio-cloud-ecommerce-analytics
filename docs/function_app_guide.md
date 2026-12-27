@@ -222,8 +222,7 @@ source .venv/bin/activate
 python -m extract.categories
 ```
 
-Results on 2026-12-05: 30 categories, 67 products, 37 orders (210 meta entries), GA4 482 / 1,717 / 1,017 / 6,559 /
-579 / 11 rows, Search Console 22,990 rows.
+Results on 2026-12-05: all files written: categories, products, orders, GA4 and Search Console.
 
 ### Step 4: the whole function with the local Azure runtime
 

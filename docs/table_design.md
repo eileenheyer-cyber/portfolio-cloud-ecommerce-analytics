@@ -133,7 +133,7 @@ the file can be run again at any time.
 
 Row counts as of 2026-12-01 for WooCommerce (reloaded) and 2026-10-04 for GA4 and Search Console; every view has the
 same number of rows as its raw table, except `gsc_search_performance` (merged duplicates) and
-`woocommerce_order_meta` (pivot: 200 raw rows → 24 orders).
+`woocommerce_order_meta` (pivot: one row per order).
 
 ### Decisions
 
@@ -194,7 +194,7 @@ same number of rows as its raw table, except `gsc_search_performance` (merged du
 
 **`dim_customer`** (from `staging.woocommerce_orders`, checked 2026-10-04):
 
-- 14 of 17 orders are guest orders (`customer_id` is `NULL` in staging), so `customer_id` cannot be the customer key.
+- Most orders are guest orders (`customer_id` is `NULL` in staging), so `customer_id` cannot be the customer key.
 - **One rule for everyone: customer = normalized e-mail** (`billing_email`, lower case and trimmed in staging; never
   empty as of 2026-10-04). Using `customer_id` with an e-mail fallback would count a guest who later opens an account
   as two customers.
@@ -219,7 +219,7 @@ slash except the home page `/`.
   links GA4 to products.
 - **Translated pages** (`/en/…`, `/es/tienda-de-regalos-de-estilo-de-vida/…`) have translated slugs that do not match
   the German `slug`; they need their own mapping or stay unlinked.
-- **`/wp-login.php`** (69 sessions) is admin and bot traffic – filter it out in the mart (dropping rows is a business
+- **`/wp-login.php`** is admin and bot traffic – filter it out in the mart (dropping rows is a business
   rule, not staging).
 - Other page types: home page `/`, `/shop`, brand pages `/brand/<brand>`, blog articles (e.g.
   `/reis-wie-in-japan-…`), legal pages (`/impressum`).
@@ -244,16 +244,14 @@ Checked on 2026-12-01 against the WooCommerce data in staging and live GA4 data 
   The source of a single order comes from WooCommerce order attribution instead (see below).
 - **GA4 purchases have no transaction ID or revenue** (`transactions` and `purchaseRevenue` are 0) – revenue comes
   from WooCommerce.
-- **GA4 counts fewer purchases than WooCommerce** (25 `purchase` events vs. 28 orders, 2026-01-01 to 2026-11-30;
-  10 vs. 17 on 2026-09-25), because visitors who decline cookies or use ad blockers are not tracked. Without a
+- **GA4 counts fewer purchases than WooCommerce** because visitors who decline cookies or use ad blockers are not tracked. Without a
   transaction ID it cannot be checked whether GA4 counts a purchase twice (e.g. a reloaded thank-you page).
 - **No `view_item` events** (and no `view_item_list`) are tracked, so product-level events start with `add_to_cart`.
 
 **Search Console**
 
 - **Search Console hides rare search queries** for privacy – rows grouped by query add up to fewer clicks and
-  impressions than the site totals in Search Console (2025-11-30 to 2026-12-17, web: 516 of 1,342 clicks, 19,279 of
-  40,550 impressions). Totals therefore come from `gsc_daily_totals` (D130).
+  impressions than the site totals in Search Console. Totals therefore come from `gsc_daily_totals` (D130).
 - **Search Console delivers some queries twice in different Unicode forms** (see section 3).
 
 **Across sources**
@@ -264,9 +262,9 @@ Checked on 2026-12-01 against the WooCommerce data in staging and live GA4 data 
 
 **WooCommerce**
 
-- **Customers have no ID of their own** – 31 of 35 orders are guest orders (33 different e-mail addresses);
+- **Customers have no ID of their own** – most orders are guest orders;
   customers are derived from the billing data.
-- **Order attribution is incomplete** – 11 of 35 orders have no `_wc_order_attribution_*` fields, so their source
+- **Order attribution is incomplete** – some orders have no `_wc_order_attribution_*` fields, so their source
   is unknown. The source is recorded by a WooCommerce script in a cookie and saved with the order; it is missing when
   cookies are declined, an ad blocker or strict browser stops the script, an express payment button skips the
   checkout page, or an order is created by hand. The first order (2025-11) already has attribution, so the feature
@@ -286,4 +284,4 @@ Checked on 2026-12-01 against the WooCommerce data in staging and live GA4 data 
   `ads-backfill/` is only a reference.
 - **Campaign ID on orders only from 2026-12-01** – the Final URL suffix (`utm_campaign={campaignid}`) was set that
   day; earlier ad orders have `utm_campaign = google_cpc` (filled by WooCommerce from the `gclid`) and are mapped by
-  hand (order 994525 → campaign `24548357986`).
+  hand (one order).

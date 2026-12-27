@@ -12,7 +12,7 @@ Status: **draft for review** (2026-12-17). The open decisions in section 1 come 
 
 **Priority** = the proposal's priority (P1 core, P2 customer and conversion, P3 advanced).
 
-**Facts as of 2026-12-17:** 43 orders since 2025-11-28: 37 `completed`, 2 `cancelled`, 2 `failed`, 2 `refunded`.
+**Facts as of 2026-12-17:** orders since 2025-11-28 with the statuses `completed`, `cancelled`, `failed` and `refunded`.
 GA4 events tracked: `page_view`, `session_start`, `add_to_cart` (since 2026-01-26), `begin_checkout` (since
 2026-01-26), `purchase` (since 2026-02-15), forms, scroll, search. **No `view_item`** (product view).
 
@@ -181,11 +181,11 @@ views are left out for now (D112).
 data is only added when a KPI needs it (D111). GA4 purchases are kept for comparison, but KPIs count orders from
 WooCommerce.
 
-**Tested read-only on 2026-12-17 (last 90 days):** sessions per event work (699 sessions → 54 with `add_to_cart` →
-33 with `begin_checkout`); users per month work. GA4 events carry no product items, and `purchaseRevenue` is 0.
+**Tested read-only on 2026-12-17 (last 90 days):** sessions per event work (all sessions → with `add_to_cart` →
+with `begin_checkout`); users per month work. GA4 events carry no product items, and `purchaseRevenue` is 0.
 
 **Mixed rates (K36, K37):** GA4 sees only visitors who accept cookies, WooCommerce sees every order. A rate with
-WooCommerce orders over GA4 sessions is therefore too high (last 90 days: 16 sessions with a GA4 purchase). Use these
+WooCommerce orders over GA4 sessions is therefore too high. Use these
 rates for trends over time, not as exact values.
 
 **Landing-page conversion (K38) needs no GA4 change:** the landing page of each order is already extracted from

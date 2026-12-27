@@ -137,7 +137,7 @@ files and then starts `pl_daily_load` with the same `load_date`. Triggers, run o
 
 ## Pitfalls
 
-- **Count rows after every load** – that's how the mapping that loaded only 17 of 29 order items was found.
+- **Count rows after every load** – that's how the mapping that loaded only a part of the order items was found.
 - **Read the error message literally** – `search_performance_2026-10-03 .json` showed the trailing space from
   the start. Popups (*Debuggen*, *Schemas importieren*, *Datenvorschau*) remember the last value, and that value
   is not in the pipeline code. Type parameter values by hand instead of pasting them; `categories_2026-12-01..json`

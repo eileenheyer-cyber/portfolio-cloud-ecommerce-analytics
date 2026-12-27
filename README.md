@@ -16,7 +16,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | **Betrieb** | Läuft seit 2026-12-06 täglich automatisch in Azure |
 | **Umfang pro Lauf** | 4 Quellen → 14 JSON-Dateien + 3 CSV (DHL, Betriebskosten, Newsletter) → 21 Raw-Tabellen → 19 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
-| **Datenvolumen** | klein: 39 Bestellungen, 67 Produkte, Webdaten seit 2025-11 |
+| **Datenvolumen** | klein: ein kleiner Online-Shop mit 67 Produkten, Webdaten seit 2025-11 |
 | **Datenqualität** | 61 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
 | **Zugangsdaten** | keine Passwörter oder Schlüssel im Code – Managed Identity und Key Vault |
 | **Stand** | Raw, Staging und Mart umgesetzt; Streamlit-Dashboards laufen lokal, KI-Agenten in Arbeit ([Roadmap](#roadmap)) |
@@ -226,7 +226,7 @@ Die wichtigsten; alle Entscheidungen mit Status: [docs/decisions.md](docs/decisi
 Bewusst offen gelegt – sie sind Teil der [Roadmap](#roadmap):
 
 - **Keine automatisierten Tests für den Python-Code** – die Daten selbst werden bei jedem Lauf geprüft.
-- **Conversion-Rate pro Kanal nur ungefähr:** Bestellungen ohne Herkunft (ca. 30 %) landen auf *Unassigned*, GA4
+- **Conversion-Rate pro Kanal nur ungefähr:** Bestellungen ohne Herkunft landen auf *Unassigned*, GA4
   zählt dieselben Besuche als Direct oder Organic Search. Die Rate gesamt ist verlässlich.
 - **ROAS ist ein Mindestwert:** Bestellungen über *Cross-network* (Performance Max außerhalb der Suche) tragen keine
   Kampagnen-ID.
