@@ -48,7 +48,7 @@ sections = {
         ),
         st.Page("views/price.py", title="Price agent", icon=":material/sell:"),
         st.Page("views/marketing_agent.py", title="Marketing agent", icon=":material/campaign:"),
-        st.Page("views/trend.py", title="Trend agent", icon=":material/trending_up:"),
+        st.Page("views/market_search.py", title="Market search agent", icon=":material/search:"),
     ],
     "Notes": [st.Page("views/business_log.py", title="Business log", icon=":material/edit_note:")],
 }

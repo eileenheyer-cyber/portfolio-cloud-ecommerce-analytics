@@ -47,7 +47,9 @@ def test_dashboard_opens(app, dashboard, selection):
     )
 
 
-@pytest.mark.parametrize("page", ["home", "price", "marketing_agent", "trend", "business_log"])
+@pytest.mark.parametrize(
+    "page", ["home", "price", "marketing_agent", "market_search", "business_log"]
+)
 def test_other_pages_open(app, page):
     app.run()
     app.switch_page(f"views/{page}.py").run()

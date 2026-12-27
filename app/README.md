@@ -2,7 +2,7 @@
 
 - **Analytics agent:** five dashboards: Overview, Products, Marketing, Customers (they replace the Power BI report, which was the design test, D137) and Purchasing and a question bar. Claude
   answers with the same KPI functions the dashboards use.
-- **Price, Marketing and Trend agent, Business log:** planned, each page shows what is still missing.
+- **Price, Marketing and Market search agent, Business log:** planned, each page shows what is still missing.
 
 The app only reads.
 
