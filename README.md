@@ -4,7 +4,7 @@
 
 Automatisierte Batch-Datenplattform auf Microsoft Azure für einen realen Online-Shop für Wohn- und Lifestyleprodukte
 ([luandla.de](https://luandla.de/)). Bestellungen, Website-Traffic und Google-Suchdaten werden jede Nacht per API
-abgerufen, als Rohdateien im Data Lake abgelegt, in Azure SQL bereinigt und zu einem Sternschema für eine Streamlit-App mit Dashboards
+abgerufen und als Rohdateien im Data Lake abgelegt, einmal pro Woche in Azure SQL bereinigt und zu einem Sternschema für eine Streamlit-App mit Dashboards
 aufbereitet.
 
 Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
@@ -13,7 +13,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 
 | | |
 |---|---|
-| **Betrieb** | Läuft seit 2026-12-06 täglich automatisch in Azure |
+| **Betrieb** | Läuft seit 2026-12-06 automatisch in Azure: Extraktion jede Nacht, Laden sonntags (bis 2026-12-27 täglich) |
 | **Umfang pro Lauf** | 4 Quellen → 14 JSON-Dateien + 3 CSV (DHL, Betriebskosten, Newsletter) → 21 Raw-Tabellen → 19 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: ein kleiner Online-Shop mit 67 Produkten, Webdaten seit 2025-11 |
@@ -89,18 +89,18 @@ flowchart LR
 Das ursprüngliche Konzept aus Phase 1: [docs/architecture.png](docs/architecture.png)
 ([Quelle](docs/architecture_concept.html)).
 
-## Täglicher Ablauf
+## Ablauf
 
 1. **03:00 UTC** – Timer startet die Function `daily_extract`.
 2. **Extraktion** – Die Function liest die drei APIs nacheinander und speichert jede Antwort als
    `raw/<quelle>/<name>_<datum>.json` im Data Lake. Scheitert eine Quelle, stoppt der Lauf, und Data Factory wird
    nicht gestartet.
-3. **Laden** – Die Function startet `pl_daily_load`. Diese führt die Pipelines für WooCommerce, GA4 und Search
+3. **Laden** – Sonntags startet die Function `pl_daily_load` (scheitert der Lauf, versucht sie es an den nächsten Tagen erneut). Diese führt die Pipelines für WooCommerce, GA4 und Search
    Console nacheinander aus (jeweils nur nach Erfolg der vorherigen). Jeder Kopierschritt leert seine Raw-Tabelle und
    lädt die Datei des Tages.
 4. **Staging** – Views für Typen, leere Werte und Namen; nichts muss geladen werden.
 5. **Raw prüfen** (`check_raw`) – leere, veraltete oder stark geschrumpfte Tabellen stoppen den Lauf; der Mart behält
-   dann den Stand vom Vortag.
+   dann den Stand des letzten Laufs.
 6. **Mart** (`load_mart`) – `mart.usp_load_mart` lädt alle Mart-Tabellen in einer Transaktion neu.
 7. **Mart prüfen** (`check_mart`) – Abgleich mit Staging (Bestellungen, Beträge, Besuche, Werbekosten) und fehlende Verknüpfungen.
 
@@ -127,11 +127,11 @@ liefert. Sie nutzt dasselbe Google-Dienstkonto wie GA4 – ohne zusätzlichen Di
 
 | Situation | Verhalten heute |
 |---|---|
-| eine API antwortet mit einem Fehler | Function bricht ab, Data Factory startet nicht; die Tabellen behalten den Stand vom Vortag. Nächster Versuch: nächster Timer oder manueller Start |
+| eine API antwortet mit einem Fehler | Function bricht ab, Data Factory startet nicht; die Tabellen behalten den Stand des letzten Laufs. Nächster Versuch: nächster Timer oder manueller Start |
 | die Datenbank pausiert (serverless) | erster Kopierschritt jeder Pipeline wiederholt bis zu 2-mal nach 60 s, bis sie aufgewacht ist |
 | ein Lauf am selben Tag wiederholt wird | Tagesdatei wird überschrieben, Raw-Tabellen werden geleert und neu geladen → **keine Duplikate** |
-| ein Kopierschritt mittendrin scheitert | ⚠️ die betroffene Raw-Tabelle kann bis zum nächsten erfolgreichen Lauf leer oder unvollständig sein; der Mart wird nicht neu geladen und behält den Stand vom Vortag |
-| Rohdaten unvollständig sind (leer, veraltet, > 10 % weniger Zeilen) | `check_raw` bricht ab, der Mart behält den Stand vom Vortag |
+| ein Kopierschritt mittendrin scheitert | ⚠️ die betroffene Raw-Tabelle kann bis zum nächsten erfolgreichen Lauf leer oder unvollständig sein; der Mart wird nicht neu geladen und behält den Stand des letzten Laufs |
+| Rohdaten unvollständig sind (leer, veraltet, > 10 % weniger Zeilen) | `check_raw` bricht ab, der Mart behält den Stand des letzten Laufs |
 | der Mart nicht zu Staging passt | `check_mart` bricht ab; Ergebnis in `dq.check_results` |
 | die Mart-Ladeprozedur scheitert | Transaktion wird zurückgerollt; der Mart behält den vorherigen Stand |
 | alte Daten neu geladen werden sollen | jede Tagesdatei bleibt im Data Lake; jeder Tag lässt sich mit seinem `load_date` erneut laden |
@@ -273,6 +273,7 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - ✅ Search-Console-Summen, Betriebskosten und Landingpages im Mart (2026-12-19)
 - ✅ Kauf-Funnel und E-Mail-Funnel im Mart (2026-12-25)
 - ✅ Täglicher Bestand pro Produkt und Variante im Mart (2026-12-25)
+- ✅ Laden einmal pro Woche statt täglich, etwa 85 % weniger Kosten (2026-12-27)
 - ✅ Fünf Dashboards in Streamlit, Design vorher in Power BI getestet ([App](app/README.md), 2026-12-25)
 - ⏳ KI-Agenten in derselben App: Analytics-Agent gebaut, Claude API noch nicht verbunden ([Plan](docs/agent_platform_plan.md))
 
@@ -283,4 +284,3 @@ Zugangsdaten stehen lokal in `.env` (nicht im Repository); `.env.example` ist di
 - Terraform für alle Ressourcen, State in Azure
 - CI/CD mit GitHub Actions
 - Gemessene Monatskosten pro Dienst
-- Wöchentlicher statt täglicher Lauf nach der Testphase

@@ -4,7 +4,7 @@
 
 Automated batch data platform on Microsoft Azure for a real online shop for home and lifestyle products
 ([luandla.de](https://luandla.de/)). Orders, website traffic and Google search data are pulled through APIs every
-night, stored as raw files in a data lake, cleaned in Azure SQL and shaped into a star schema for a Streamlit app with dashboards.
+night and stored as raw files in a data lake, then once a week cleaned in Azure SQL and shaped into a star schema for a Streamlit app with dashboards.
 
 Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 
@@ -12,7 +12,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 
 | | |
 |---|---|
-| **Operation** | Running automatically in Azure every day since 2026-12-06 |
+| **Operation** | Running automatically in Azure since 2026-12-06: extraction every night, loading on Sundays (daily until 2026-12-27) |
 | **Per run** | 4 sources → 14 JSON files + 3 CSV (DHL, operating costs, newsletters) → 21 raw tables → 19 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: a small online shop with 67 products, web data since 2025-11 |
@@ -88,18 +88,18 @@ flowchart LR
 The original concept from phase 1: [docs/architecture.png](docs/architecture.png)
 ([source](docs/architecture_concept.html)).
 
-## Daily run
+## How a run works
 
 1. **03:00 UTC** – the timer starts the function `daily_extract`.
 2. **Extract** – the function reads the three APIs one after another and saves each response as
    `raw/<source>/<name>_<date>.json` in the data lake. If a source fails, the run stops and Data Factory is not
    started.
-3. **Load** – the function starts `pl_daily_load`. It runs the pipelines for WooCommerce, GA4 and Search Console one
+3. **Load** – on Sundays the function starts `pl_daily_load` (if the run fails, it tries again on the next days). It runs the pipelines for WooCommerce, GA4 and Search Console one
    after another (each only after the previous one succeeded). Every copy step empties its raw table and loads the
    day's file.
 4. **Staging** – views for types, empty values and names; nothing has to be loaded.
-5. **Check raw** (`check_raw`) – empty, stale or sharply shrunk tables stop the run; the mart then keeps the previous
-   day's state.
+5. **Check raw** (`check_raw`) – empty, stale or sharply shrunk tables stop the run; the mart then keeps the state of
+   the last run.
 6. **Mart** (`load_mart`) – `mart.usp_load_mart` reloads all mart tables in one transaction.
 7. **Check mart** (`check_mart`) – reconciliation with staging (orders, amounts, sessions, ad cost) and missing links.
 
@@ -126,11 +126,11 @@ Google service account as GA4 – no extra service or cost.
 
 | Situation | Current behavior |
 |---|---|
-| an API returns an error | the function stops, Data Factory does not start; the tables keep the previous day's state. Next attempt: next timer run or a manual start |
+| an API returns an error | the function stops, Data Factory does not start; the tables keep the state of the last run. Next attempt: next timer run or a manual start |
 | the database is paused (serverless) | the first copy step of each pipeline retries up to 2 times after 60 s until it has woken up |
 | a run is repeated on the same day | the day's file is overwritten, raw tables are emptied and reloaded → **no duplicates** |
-| a copy step fails halfway | ⚠️ the affected raw table can be empty or incomplete until the next successful run; the mart is not reloaded and keeps the previous day's state |
-| raw data is incomplete (empty, stale, > 10 % fewer rows) | `check_raw` stops the run, the mart keeps the previous day's state |
+| a copy step fails halfway | ⚠️ the affected raw table can be empty or incomplete until the next successful run; the mart is not reloaded and keeps the state of the last run |
+| raw data is incomplete (empty, stale, > 10 % fewer rows) | `check_raw` stops the run, the mart keeps the state of the last run |
 | the mart does not match staging | `check_mart` stops the run; result in `dq.check_results` |
 | the mart load procedure fails | the transaction is rolled back; the mart keeps its previous state |
 | old data needs to be reloaded | every daily file stays in the data lake; any day can be reloaded with its `load_date` |
@@ -269,6 +269,7 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - ✅ Search Console totals, operating costs and landing pages in the mart (2026-12-19)
 - ✅ Purchase funnel and email funnel in the mart (2026-12-25)
 - ✅ Daily stock per product and variant in the mart (2026-12-25)
+- ✅ Loading once a week instead of daily, about 85 % less cost (2026-12-27)
 - ✅ Five dashboards in Streamlit, design tested in Power BI before ([app](app/README.md), 2026-12-25)
 - ⏳ AI agents in the same app: Analytics agent built, Claude API not connected yet ([plan](docs/agent_platform_plan.md))
 
@@ -279,4 +280,3 @@ Credentials are kept locally in `.env` (not in the repository); `.env.example` i
 - Terraform for all resources, state in Azure
 - CI/CD with GitHub Actions
 - Measured monthly cost per service
-- Weekly instead of daily run after the trial phase

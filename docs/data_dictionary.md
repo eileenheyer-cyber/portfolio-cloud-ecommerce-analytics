@@ -6,7 +6,7 @@ Describes every table and column in the `mart` schema (star schema for the Strea
 schema (results of the data quality checks, [below](#schema-dq--data-quality)). First, a short overview of the raw
 tables ([source overview](#raw-layer--source-overview)).
 
-- **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views. Only `fact_stock_daily` keeps its history (D141).
+- **Loading:** every table is fully reloaded once a week (Sunday, D145) by `mart.usp_load_mart` (full refresh) from the staging views. Only `fact_stock_daily` keeps its history (D141).
 - **Key -1:** "unknown" (e.g. a deleted product, an order without an e-mail). This way every fact row finds a partner
   in the dimension.
 - **Amounts:** in EUR. "Net" = without VAT. Amounts and order numbers in the examples are invented.
@@ -24,8 +24,8 @@ tables ([source overview](#raw-layer--source-overview)).
 
 ## Raw layer – source overview
 
-The raw tables hold the data as the sources deliver it (columns commented in `sql/02_create_raw_tables.sql`). Every
-night each table is emptied and reloaded from the latest file (full refresh); the staging views
+The raw tables hold the data as the sources deliver it (columns commented in `sql/02_create_raw_tables.sql`). With every
+load each table is emptied and reloaded from the latest file (full refresh); the staging views
 (`sql/03_create_staging_views.sql`) clean them. This overview says where each table comes from and what to know about
 it – the columns themselves are described for the mart only. Rows: as of 2026-12-11.
 
@@ -516,11 +516,11 @@ consent or not (as in `fact_funnel_daily`).
 
 ## mart.fact_stock_daily
 
-One row = one product or variant in the shop on one day (D141, D142). **The only mart table that keeps its history:** the nightly
+One row = one product or variant in the shop on one day (D141, D142). **The only mart table that keeps its history:** each
 load replaces the current day only. Starts on 2026-12-02; 2026-12-03 and 2026-12-04 are missing (no product file).
 Variants (sock size, pot colour) are recorded since 2026-12-25; variants that share one stock number are one row
 (`variation_key` 0).
-Lost days can be reloaded from the lake with `scripts/stock_history.py`.
+The load runs once a week; the days in between come from the daily files in the lake with `scripts/stock_history.py`.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
@@ -575,7 +575,7 @@ Lost days can be reloaded from the lake with `scripts/stock_history.py`.
 
 ## Schema dq – Data quality
 
-Every night `dq.usp_run_checks` checks the data twice: after the raw tables are loaded (`stage = raw`, before the
+With every load `dq.usp_run_checks` checks the data twice: after the raw tables are loaded (`stage = raw`, before the
 mart load) and after the mart load (`stage = mart`). If an `error`-level check fails, the Data Factory pipeline
 stops; after `check_raw` the mart is then not reloaded and keeps the previous day's state.
 Script: `sql/06_create_quality_checks.sql`.

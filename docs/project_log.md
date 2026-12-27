@@ -28,6 +28,20 @@ The repository is public: business figures of the shop are left out (removed fro
 - [ ]
 -->
 
+## 2026-12-27 – Tests on GitHub, documents without business figures
+
+**Done**
+- **Tests on GitHub** (set up on the evening of 2026-12-26): code check and app tests run on every pull request and on `main`
+  (`.github/workflows/tests.yml`), with made-up data only
+- **Business figures left out** of all documents; amounts and order numbers in the data dictionary are invented
+- **Azure upgraded to pay-as-you-go**; the database keeps the free offer and pauses when the free amount is used up
+- **Load once a week** (D145): `start_weekly_load` in the Function App, 8 tests; checked against the real run list
+- `scripts/stock_history.py` also fills variants; same rows as the database for 25 to 27 December
+
+**Decisions**
+- D144: the database stays on Azure SQL, no move to PostgreSQL – see decisions.md
+- D145: extract every night, load the database on Sundays
+
 ## 2026-12-26 – Night run checked, private agent pages
 
 **Done**

@@ -47,6 +47,7 @@ guides. Business rules (`BR-…`) are in the private repository; this file only 
 | D16 | 2026-09-27 | **Data Lake: ADLS Gen2, Standard, LRS, Hot** | Cheapest settings that support folders and Entra ID access. | active |
 | D17 | 2026-09-27 | **Azure SQL serverless** | Pauses when unused and then costs only storage. Downside: first access after a pause fails (error 40613), so retries are needed. | active |
 | D18 | 2026-12-03 | **Database auto-pause at 60 minutes** | The free offer only allows the default delay; 15 minutes would need billing beyond the free amount. | active |
+| D144 | 2026-12-27 | **The database stays on Azure SQL, no move to PostgreSQL** | It runs on the free offer, pauses by itself and is fast enough for the small amount of data. A move would mean converting about 3,900 lines of T-SQL (tables, views, load procedure, checks), changing the pipelines and logins, and comparing every figure again, with no gain. Look at it again if the free offer ends or no longer covers the use, or if the project leaves Azure. | active |
 | D19 | 2026-12-06 | **Key Vault with RBAC, soft delete 7 days, no purge protection** | Roles instead of access policies; the vault can be deleted for good when the project ends. | active |
 
 ## 3. Security and privacy
@@ -77,7 +78,7 @@ guides. Business rules (`BR-…`) are in the private repository; this file only 
 | D36 | 2026-12-06 | **The function does not wait for the load** | Data Factory reports its own result; the run ID in the function log links both. | active |
 | D37 | 2026-12-05 | **Stop the whole run on the first error** | A failed run is visible; a half load is not. | active |
 | D38 | 2026-12-06 | **Retry only on the first copy activity** | It wakes the paused database; safe because every copy empties its table first. | active |
-| D39 | 2026-12-05 | **Daily during the free trial, weekly afterwards** (Mondays, `0 0 3 * * 1`) | The main cost is Data Factory: roughly €6–7 a month daily, €1–2 weekly. | planned (weekly from about 2027-01-01) |
+| D145 | 2026-12-27 | **Extract every night, load the database once a week (Sunday)**; after a failed load the function tries again every night | Data Factory is almost the whole bill and is charged per run (about €0.36): roughly €1.60 a month instead of €11. Saving the files is free, so no day of stock and prices is lost and any day can be loaded by hand. Downside: the app shows data up to a week old. | active |
 | D40 | 2026-10-01 | **One orders file feeds `orders` and `order_items`** (collection reference `line_items`) | Same API data, no need to store it twice. | active |
 | D41 | 2026-09-27 | **Generic datasets with parameters** (one JSON, one CSV, one SQL dataset); mapping stored in each Copy activity | Instead of two datasets per table. A ForEach loop over a table list is possible later. | active |
 
@@ -242,3 +243,4 @@ Kept so the project log still makes sense.
 | R12 | 2026-12-07 | Full refunds excluded by status; partial refunds added when the first one occurs (D79) | D113, D118 (2026-12-17) | Refunds are extracted and deducted in the refund period as their own records. |
 | R13 | 2026-12-12 | Streamlit as the main frontend, Power BI optional later (D108) | D127 (2026-12-18) | The dashboard should be designed without code; a Windows PC for Power BI Desktop is available. Streamlit stays for the agents. |
 | R14 | 2026-12-18 | Power BI for the dashboard pages, Streamlit for agents, insights and business log (D127) | D137 (2026-12-25) | Power BI was the design test; the finished design now runs in Streamlit next to the agents. |
+| R15 | 2026-12-05 | Daily during the free trial, weekly afterwards with a timer on Mondays (D39) | D145 (2026-12-27) | The timer stays daily, only the load is weekly: the daily files keep the stock and price history, and a failed load is repeated. |
