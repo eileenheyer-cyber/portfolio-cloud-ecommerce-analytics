@@ -286,7 +286,6 @@ Manual runs, monitoring and failure handling: [daily_run_guide.md](daily_run_gui
 - **Code moved to `function_app/`** instead of copies – one place, nothing gets out of sync.
 - **Key Vault instead of plain app settings** – secrets are not stored as plain text in the Function App
   configuration.
-- **Daily during the free trial, weekly afterwards** – the main cost is Data Factory (roughly €6–7 a month daily,
-  €1–2 weekly, estimated from list prices). Weekly = `schedule="0 0 3 * * 1"` (Mondays). The database stays on the
-  free offer either way.
+- **Extract every night, load once a week** (D145, since 2026-12-27) – the cost is Data Factory, billed per run; the function
+  and the database are free. The timer stays daily, `data_factory.start_weekly_load` decides whether to load.
 - **Stop the whole run on the first error** – a failed run is visible; a half load would not be.

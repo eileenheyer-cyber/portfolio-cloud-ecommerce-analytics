@@ -6,7 +6,7 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
 (Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)). Vorab eine kurze Übersicht der Raw-Tabellen
 ([Quellenübersicht](#raw-schicht--quellenübersicht)).
 
-- **Befüllung:** alle Tabellen werden jede Nacht von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
+- **Befüllung:** alle Tabellen werden einmal pro Woche (montags, D145) von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
   Quelle sind die Staging-Views.
 - **Schlüssel -1:** „unbekannt“ (z. B. gelöschtes Produkt, Bestellung ohne E-Mail). So findet jede Faktenzeile
   einen Partner in der Dimension.
@@ -26,7 +26,7 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
 ## Raw-Schicht – Quellenübersicht
 
 Die Raw-Tabellen enthalten die Daten so, wie die Quellen sie liefern (Spalten kommentiert in
-`sql/02_create_raw_tables.sql`). Jede Nacht wird jede Tabelle geleert und aus der neuesten Datei neu geladen (Full
+`sql/02_create_raw_tables.sql`). Bei jedem Lauf wird jede Tabelle geleert und aus der neuesten Datei neu geladen (Full
 Refresh); die Staging-Views (`sql/03_create_staging_views.sql`) bereinigen sie. Diese Übersicht zeigt, woher jede
 Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur für den Mart beschrieben. Zeilen: Stand
 2026-12-11.
@@ -526,10 +526,10 @@ Bestellungen zählen alle, mit oder ohne Zustimmung (wie in `fact_funnel_daily`)
 ## mart.fact_stock_daily
 
 Eine Zeile = ein Produkt oder eine Variante im Shop an einem Tag (D141, D142). **Die einzige Mart-Tabelle, die ihre Historie behält:**
-Der nächtliche Lauf ersetzt nur den aktuellen Tag. Beginnt am 2026-12-02; 2026-12-03 und 2026-12-04 fehlen (keine
+Jeder Lauf ersetzt nur den aktuellen Tag. Beginnt am 2026-12-02; 2026-12-03 und 2026-12-04 fehlen (keine
 Produktdatei). Varianten (Sockengröße, Topffarbe) sind ab 2026-12-25 erfasst; Varianten mit gemeinsamem Bestand sind eine Zeile
 (`variation_key` 0).
-Verlorene Tage lassen sich mit `scripts/stock_history.py` aus dem Data Lake nachladen.
+Geladen wird einmal pro Woche; die Tage dazwischen kommen mit `scripts/stock_history.py` aus den täglichen Dateien im Data Lake.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
@@ -584,7 +584,7 @@ Verlorene Tage lassen sich mit `scripts/stock_history.py` aus dem Data Lake nach
 
 ## Schema dq – Datenqualität
 
-Jede Nacht prüft `dq.usp_run_checks` die Daten zweimal: nach dem Laden der Raw-Tabellen (`stage = raw`, vor dem
+Bei jedem Lauf prüft `dq.usp_run_checks` die Daten zweimal: nach dem Laden der Raw-Tabellen (`stage = raw`, vor dem
 Mart-Laden) und nach dem Mart-Laden (`stage = mart`). Schlägt eine Prüfung der Stufe `error` fehl, bricht die
 Data-Factory-Pipeline ab; nach `check_raw` wird der Mart dann nicht neu geladen und behält den Stand vom Vortag.
 Skript: `sql/06_create_quality_checks.sql`.

@@ -1,9 +1,10 @@
 # Daily Run Guide
 
-How the data load runs every day without anyone starting it: what triggers what, in which order, what happens when
+How the extract runs every night and the load every Monday without anyone starting it: what triggers what, in which order, what happens when
 something fails, and how to start, watch and check a run by hand.
 
-**Status (2026-12-11):** runs in Azure every night since 2026-12-07 (timer at 03:00 UTC). Since 2026-12-08 the
+**Status (2026-12-27):** the files are saved every night (timer at 03:00 UTC), the database is loaded once a week, on Monday
+(D145; daily from 2026-12-07 to 2026-12-27). Since 2026-12-08 the
 pipeline also runs the data quality checks and loads the mart; since 2026-12-11 it loads the DHL costs. Night run of
 2026-12-11: `pl_daily_load` 5 min 41 s, 63 checks, no errors.
 
@@ -22,7 +23,7 @@ How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Fac
                    ├─ ga4                            (GA4 Data API, 6 reports)
                    ├─ gsc                            (Search Console API)
                    │     └─► 11 JSON files in the lake (stluandlalake / raw)
-                   └─ start pl_daily_load(load_date)  (Data Factory API)
+                   └─ Monday: start pl_daily_load(load_date)  (Data Factory API)
             Data Factory adf-luandla-analytics
               └─ pl_daily_load(load_date)                                  ≈ 6 min
                    ├─ pl_copy_woocommerce_to_raw   7 tables
@@ -50,7 +51,7 @@ starts Data Factory. Data Factory has no trigger of its own.
 | What starts | Started by | When | Shown as |
 |---|---|---|---|
 | `daily_extract` (Function App) | Timer trigger `0 0 3 * * *` | Every day 03:00 UTC (04:00 German winter time, 05:00 summer time) | Application Insights: *Executing 'Functions.daily_extract'* |
-| `pl_daily_load` | The function, through the Data Factory API (`pipelines.create_run`) | Right after the last file is saved | Data Factory monitor: *Manueller Trigger* |
+| `pl_daily_load` | The function, through the Data Factory API (`pipelines.create_run`) | Monday, right after the last file is saved; after a failed run also on the next days | Data Factory monitor: *Manueller Trigger* |
 | `pl_copy_woocommerce_to_raw` | `pl_daily_load` (Execute Pipeline activity) | First | Data Factory monitor: the run ID of `pl_daily_load` |
 | `pl_copy_ga4_to_raw` | `pl_daily_load` | After WooCommerce succeeded | Same |
 | `pl_copy_gsc_to_raw` | `pl_daily_load` | After GA4 succeeded | Same |
@@ -66,8 +67,16 @@ the function.
 extract has finished or failed. Started by the function, the load begins exactly when all files exist, and never after
 a failed extract.
 
-**Schedule:** daily during the free trial; afterwards weekly (`0 0 3 * * 1`, Mondays) to keep the Data Factory cost
-low. The schedule is in `function_app/function_app.py` (`@app.timer_trigger`); a change needs a new deployment.
+**Schedule:** the timer runs every night and saves all files. `start_weekly_load` in `function_app/data_factory.py` then asks
+Data Factory whether `pl_daily_load` has already succeeded this week (Monday to Sunday, UTC) and starts it only if not. So the
+load runs on Monday; if it fails, the function tries again every night until it works. Reason: Data Factory is billed per run,
+the function is free. A change of the schedule needs a new deployment.
+
+**Newer data in between:** start `pl_daily_load` by hand with today's date (Part 4); the files are already there. A load by hand
+counts for its week.
+
+**Stock and prices of the days in between:** `app/.venv/bin/python scripts/stock_history.py` adds them from the saved files to
+`mart.fact_stock_daily` (`--dry-run` only shows them).
 
 ### The cron expression
 
@@ -133,10 +142,10 @@ The timer uses six fields (with seconds), in UTC:
 
 | Fails | What happens | Raw tables |
 |---|---|---|
-| An extract script (API down, wrong key) | The function stops with an error; Data Factory is **not** started | Unchanged (yesterday's data) |
+| An extract script (API down, wrong key) | The function stops with an error; Data Factory is **not** started | Unchanged (data of the last run) |
 | Starting Data Factory (role, setting) | The function ends with an error after the files are saved | Unchanged; the files are in the lake and can be loaded by hand (Part 4) |
 | A copy pipeline | `pl_daily_load` stops; the following copy pipelines do not start | Tables of earlier pipelines are new, the rest unchanged |
-| `check_raw` finds an error | `pl_daily_load` stops; the mart is **not** reloaded | Raw tables are new; the mart keeps yesterday's state |
+| `check_raw` finds an error | `pl_daily_load` stops; the mart is **not** reloaded | Raw tables are new; the mart keeps the state of the last run |
 | `check_mart` finds an error | `pl_daily_load` is marked as failed | The mart is already reloaded; check the details in `dq.check_results` |
 | SQL database paused (first connection at night) | The first copy activity of each copy pipeline retries **2×, 60 s apart**; the database wakes up in about a minute | Loaded normally |
 
@@ -156,7 +165,7 @@ The timer uses six fields (with seconds), in UTC:
 
 | Case | How |
 |---|---|
-| Whole run in Azure (extract + load) | `curl` to the function's admin endpoint (below) |
+| Whole run in Azure (extract, and load if this week has none yet) | `curl` to the function's admin endpoint (below) |
 | Only the load, files already in the lake | Data Factory Studio → `pl_daily_load` → *Add trigger* → *Trigger now*, `load_date` = the date of the files |
 | Test changed pipelines before publishing | Data Factory Studio → *Debug* (uses the Git version, not the published one) |
 | Whole run on the laptop | Azurite + `func start` + `curl` to `localhost:7071` ([function_app_guide.md](function_app_guide.md)) |

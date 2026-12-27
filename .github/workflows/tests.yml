@@ -21,11 +21,13 @@ jobs:
           cache: pip
           cache-dependency-path: app/requirements.txt
       - name: Install
-        run: pip install -r app/requirements.txt pytest==9.2.0 ruff==0.17.8
+        run: pip install -r app/requirements.txt azure-mgmt-datafactory==10.0.0 pytest==9.2.0 ruff==0.17.8
       - name: Code check
         run: ruff check . && ruff format --check app
       - name: Python files can be read
         run: python -m compileall -q function_app scripts
+      - name: Function App tests
+        run: python -m pytest function_app/tests
       - name: App tests
         working-directory: app
         run: python -m pytest tests

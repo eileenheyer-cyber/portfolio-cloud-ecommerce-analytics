@@ -2,8 +2,8 @@
 # AZURE FUNCTION APP: DAILY EXTRACTION
 # Runs every day: extracts WooCommerce (incl. refunds), GA4, Search Console
 # and MailPoet data and saves it to the Data Lake (raw container).
-# Afterwards it starts the Data Factory pipeline pl_daily_load,
-# which loads the files into the raw tables.
+# Once a week (Monday) it then starts the Data Factory pipeline
+# pl_daily_load, which loads the files into the raw tables (D145).
 # ============================================================
 
 import logging
@@ -54,5 +54,5 @@ def daily_extract(timer: func.TimerRequest) -> None:
 
     logging.info("Daily extraction finished")
 
-    # All files are in the lake: load them with Data Factory (same load_date)
-    data_factory.start_daily_load(load_date)
+    # All files are in the lake: load them with Data Factory once a week (same load_date)
+    data_factory.start_weekly_load(load_date)

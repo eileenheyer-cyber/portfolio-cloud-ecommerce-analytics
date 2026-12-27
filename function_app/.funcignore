@@ -14,8 +14,9 @@ local.settings.json
 __pycache__/
 *.pyc
 
-# Documentation
+# Documentation and tests
 README.md
+tests/
 
 # macOS and editor files
 .DS_Store
