@@ -9,7 +9,7 @@ tables ([source overview](#raw-layer--source-overview)).
 - **Loading:** every table is fully reloaded each night by `mart.usp_load_mart` (full refresh) from the staging views. Only `fact_stock_daily` keeps its history (D141).
 - **Key -1:** "unknown" (e.g. a deleted product, an order without an e-mail). This way every fact row finds a partner
   in the dimension.
-- **Amounts:** in EUR. "Net" = without VAT.
+- **Amounts:** in EUR. "Net" = without VAT. Amounts and order numbers in the examples are invented.
 - **Rule:** points to the business rule (`BR-…`) the column follows.
 - **Names and values:** column names in lower case English `snake_case` (`net_revenue`). Codes stay as the source
   delivers them (`completed`, `organic`); labels for readers are written normally (PayPal, Organic Search); names from
@@ -51,7 +51,7 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | ga4_funnel_sessions | `ga4/funnel_sessions_<date>.json` | one day per channel and funnel event (`session_start`, `add_to_cart`, `begin_checkout`) | report_date, session_default_channel_group, event_name | – | `sessions` counts each session once per event, however often it fired (D111); event counts kept for comparison |
 | **Search Console** (API, Function App) | | | | | |
 | gsc_search_performance | `gsc/search_performance_<date>.json` | one day per query, page, country, device, search type | none | 23,226 | Some queries come twice in different Unicode forms → no key possible, staging merges them. Full URLs, staging turns them into paths. A few days delay |
-| gsc_daily_totals | `gsc/daily_totals_<date>.json` | one day per search type | report_date, search_type | 1,532 | Site totals with **all** searches. `gsc_search_performance` leaves out rare queries (only 516 of 1,342 web clicks, as of 2026-12-17), so use it for queries and pages, never for totals |
+| gsc_daily_totals | `gsc/daily_totals_<date>.json` | one day per search type | report_date, search_type | 1,532 | Site totals with **all** searches. `gsc_search_performance` leaves out rare queries (more than half of the web clicks), so use it for queries and pages, never for totals |
 | **DHL** (invoice PDFs, by hand) | | | | | |
 | dhl_parcels | PDFs on the Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (always the same file, monthly) | one parcel, monthly flat fee or late charge | none | 41 | Already cleaned by the script; no personal data; `is_parcel` 0 = flat fee or late charge |
 | **Operating costs** (accounting register, by hand) | | | | | |
@@ -115,9 +115,9 @@ or anything else → Unassigned.
 
 **Limits**
 - **Orders reach only 6 of the 10 channels.** An order from Instagram, Google Shopping or an AI chat lands in
-  Unassigned, while GA4 counts the visit correctly. So far that applies to 0 sales.
+  Unassigned, while GA4 counts the visit correctly.
 - **Cross-network orders** carry no campaign ID and land in another channel (see ROAS under `fact_ad_spend_daily`).
-- **Unassigned orders** (13 of 40 sales as of 2026-12-11) have no attribution at all and cannot be fixed afterwards.
+- **Unassigned orders** have no attribution at all and cannot be fixed afterwards.
 
 ---
 
@@ -127,7 +127,7 @@ One row = one Google Ads campaign. Source: `staging.ga4_google_ads_daily`.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
-| campaign_key | BIGINT | Campaign ID from Google Ads; -1 = no campaign | 24548357986 | BR-MKT-04 |
+| campaign_key | BIGINT | Campaign ID from Google Ads; -1 = no campaign | 12345678901 | BR-MKT-04 |
 | campaign_name | NVARCHAR(255) | Campaign name from Google Ads | PMax Weihnachten DE 11/2026 | – |
 | first_active_date | DATE | First day with ad impressions (actual run time, not the planned start); NULL = never delivered | 2026-11-24 | D123 |
 | last_active_date | DATE | Last day with ad impressions so far | 2026-12-15 | D123 |
@@ -202,12 +202,12 @@ deducted separately ([fact_refunds](#martfact_refunds)); a refunded order keeps 
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
-| order_id | BIGINT | WooCommerce order number | 990926 | – |
+| order_id | BIGINT | WooCommerce order number | 100001 | – |
 | order_date_key | INT | Order date = when the order was placed (refers to `dim_date`) | 20251219 | BR-ORD-06 |
 | completed_date_key | INT | Date completed = shipping day since 2026-12-08 (before: set by hand, on average 22 days later); empty = not completed | 20260105 | BR-ORD-02 |
 | customer_key | INT | Customer (refers to `dim_customer`); -1 = unknown | 4 | BR-CUS-01 |
 | channel_key | INT | Channel (refers to `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
-| campaign_key | BIGINT | Google Ads campaign (refers to `dim_campaign`): campaign ID from `utm_campaign` (since 2026-12-01), one earlier order mapped by hand; -1 = no campaign | 24548357986 | BR-MKT-04 |
+| campaign_key | BIGINT | Google Ads campaign (refers to `dim_campaign`): campaign ID from `utm_campaign` (since 2026-12-01), one earlier order mapped by hand; -1 = no campaign | 12345678901 | BR-MKT-04 |
 | status | NVARCHAR(50) | WooCommerce status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = order with revenue: status `completed`, `processing`, `on-hold` or `refunded` | 1 | BR-ORD-02 |
 | is_valid_order | BIT | 1 = counts as an order: `is_sale` or `cancelled` (not `failed`, `pending`) | 1 | BR-ORD-02, D110 |
@@ -219,13 +219,13 @@ deducted separately ([fact_refunds](#martfact_refunds)); a refunded order keeps 
 | payment_method | NVARCHAR(100) | Payment method, readable: PayPal, Karte, Klarna, Apple Pay; a new plugin code stays as it is and the check `unmapped_payment_method` warns | PayPal | BR-ORD-08 |
 | item_count | INT | Number of lines in the order | 2 | – |
 | quantity | INT | Number of items (pieces) | 3 | – |
-| net_revenue | DECIMAL(10,2) | **Net revenue**: without VAT, without shipping, after discount (sum of the lines) | 53.78 | BR-ORD-03 |
-| discount_net | DECIMAL(10,2) | Discount, net (sum of the lines). Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 0.00 | BR-ORD-03 |
-| shipping_charged | DECIMAL(10,2) | Shipping paid by the customer, net – **not** the DHL cost | 4.96 | BR-ORD-03 |
-| tax_total | DECIMAL(10,2) | VAT of the order (goods and shipping) | 11.16 | – |
-| order_total | DECIMAL(10,2) | Amount paid, gross = net_revenue + shipping_charged + tax_total | 69.90 | – |
+| net_revenue | DECIMAL(10,2) | **Net revenue**: without VAT, without shipping, after discount (sum of the lines) | 100.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Discount, net (sum of the lines). Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 10.00 | BR-ORD-03 |
+| shipping_charged | DECIMAL(10,2) | Shipping paid by the customer, net – **not** the DHL cost | 5.00 | BR-ORD-03 |
+| tax_total | DECIMAL(10,2) | VAT of the order (goods and shipping) | 19.95 | – |
+| order_total | DECIMAL(10,2) | Amount paid, gross = net_revenue + shipping_charged + tax_total | 124.95 | – |
 | is_vat_corrected | BIT | 1 = booked without VAT by mistake in WooCommerce; net and VAT amounts recalculated (gross ÷ 1.19) | 0 | BR-ORD-07 |
-| payment_fee | DECIMAL(10,2) | Fee of the payment provider (PayPal, Stripe, WooPayments) as stored on the order, no VAT; kept on refunds; NULL = not stored | 2.29 | BR-CST-13 |
+| payment_fee | DECIMAL(10,2) | Fee of the payment provider (PayPal, Stripe, WooPayments) as stored on the order, no VAT; kept on refunds; NULL = not stored | 4.00 | BR-CST-13 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -238,22 +238,22 @@ Source: `staging.woocommerce_order_items`; purchase price from `staging.woocomme
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
 | item_id | BIGINT | WooCommerce line item ID | 728 | – |
-| order_id | BIGINT | Order (refers to `fact_orders`) | 990917 | – |
+| order_id | BIGINT | Order (refers to `fact_orders`) | 100001 | – |
 | order_date_key | INT | Order date (refers to `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Customer (refers to `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Product (refers to `dim_product`); -1 = product was deleted, the line still counts towards revenue | 987666 | BR-PRD-04 |
 | variation_key | BIGINT | Variant (e.g. size); 0 = no variant | 993964 | D142 |
 | channel_key | INT | Channel of the order (refers to `dim_channel`), same value as in `fact_orders` | 3 | BR-MKT-07 |
-| campaign_key | BIGINT | Google Ads campaign of the order (refers to `dim_campaign`), same value as in `fact_orders`; -1 = no campaign | 24548357986 | BR-MKT-04 |
+| campaign_key | BIGINT | Google Ads campaign of the order (refers to `dim_campaign`), same value as in `fact_orders`; -1 = no campaign | 12345678901 | BR-MKT-04 |
 | is_sale | BIT | as in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | as in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Number of pieces | 1 | – |
-| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount. Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 1.00 | BR-ORD-03 |
-| net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 9.08 | BR-ORD-03 |
-| tax | DECIMAL(10,2) | VAT of the line | 1.72 | – |
+| discount_net | DECIMAL(10,2) | Discount, net; net_revenue + discount_net = revenue before discount. Coupon discounts only, spread over the lines by WooCommerce in proportion to their price; reduced sale prices are not included (the price itself is lower) | 10.00 | BR-ORD-03 |
+| net_revenue | DECIMAL(10,2) | **Net revenue** after discount | 100.00 | BR-ORD-03 |
+| tax | DECIMAL(10,2) | VAT of the line | 19.00 | – |
 | is_vat_corrected | BIT | as in `fact_orders` | 0 | BR-ORD-07 |
-| cogs_net | DECIMAL(10,2) | Purchase cost, net = cost per unit (variation, otherwise product, from WooCommerce) × quantity; empty = no cost entered or product deleted | 12.50 | BR-CST-01, BR-CST-02, BR-CST-03 |
-| gross_margin | DECIMAL(10,2) | Gross margin, net = net_revenue − cogs_net; empty when the cost is missing | 8.51 | BR-CST-06 |
+| cogs_net | DECIMAL(10,2) | Purchase cost, net = cost per unit (variation, otherwise product, from WooCommerce) × quantity; empty = no cost entered or product deleted | 60.00 | BR-CST-01, BR-CST-02, BR-CST-03 |
+| gross_margin | DECIMAL(10,2) | Gross margin, net = net_revenue − cogs_net; empty when the cost is missing | 40.00 | BR-CST-06 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -288,10 +288,10 @@ All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
-| refund_id | BIGINT | WooCommerce refund ID | 994464 | – |
+| refund_id | BIGINT | WooCommerce refund ID | 200001 | – |
 | line_type | NVARCHAR(10) | `product`, `shipping` or `other` (amount on no line, net estimated with the order's net share; check `unallocated_refund`) | product | BR-ORD-05 |
 | refund_item_id | BIGINT | WooCommerce refund line ID; 0 = shipping or other | 917 | – |
-| order_id | BIGINT | Refunded order (refers to `fact_orders`) | 993913 | – |
+| order_id | BIGINT | Refunded order (refers to `fact_orders`) | 100002 | – |
 | item_id | BIGINT | Refunded order line (refers to `fact_order_items`); empty = shipping or other | 898 | – |
 | refund_date_key | INT | Date of the refund = the month it is deducted (refers to `dim_date`) | 20261124 | BR-ORD-05 |
 | order_date_key | INT | Date the order was placed (refers to `dim_date`) | 20261117 | BR-ORD-06 |
@@ -304,9 +304,9 @@ All amounts are net of VAT; "gross sales" means before returns, not incl. VAT.
 | is_return | BIT | 1 = the order was shipped (`completed` or `refunded`), so the refund is a return | 1 | BR-ORD-09 |
 | is_payment_refunded | BIT | 1 = paid back through the payment provider, 0 = refunded by hand | 0 | – |
 | quantity | INT | Returned units; 0 for shipping and other | 3 | BR-ORD-09 |
-| net_refund | DECIMAL(10,2) | Refunded amount, net (positive) | 47.90 | BR-ORD-05 |
-| tax | DECIMAL(10,2) | VAT on the refunded amount; net_refund + tax = amount paid back | 9.10 | – |
-| cogs_net | DECIMAL(10,2) | Cost of returned goods (back to stock), net = refunded units × cost per unit of the order line; empty = shipping, other or no cost known | 45.00 | BR-CST-03 |
+| net_refund | DECIMAL(10,2) | Refunded amount, net (positive) | 100.00 | BR-ORD-05 |
+| tax | DECIMAL(10,2) | VAT on the refunded amount; net_refund + tax = amount paid back | 19.00 | – |
+| cogs_net | DECIMAL(10,2) | Cost of returned goods (back to stock), net = refunded units × cost per unit of the order line; empty = shipping, other or no cost known | 60.00 | BR-CST-03 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---
@@ -339,8 +339,8 @@ One row = one day per Google Ads campaign. Source: `staging.ga4_google_ads_daily
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
 | date_key | INT | Day (refers to `dim_date`) | 20261206 | – |
-| campaign_key | BIGINT | Campaign (refers to `dim_campaign`) | 24548357986 | – |
-| ad_cost | DECIMAL(18,6) | Ad cost in EUR, all decimals as delivered | 5.150000 | BR-MKT-03 |
+| campaign_key | BIGINT | Campaign (refers to `dim_campaign`) | 12345678901 | – |
+| ad_cost | DECIMAL(18,6) | Ad cost in EUR, all decimals as delivered | 5.000000 | BR-MKT-03 |
 | ad_clicks | INT | Clicks on the ad | 23 | – |
 | ad_impressions | INT | How often the ad was shown | 1015 | – |
 | loaded_at | DATETIME2 | Load time (UTC) | | – |
@@ -384,7 +384,7 @@ One row = one day per landing page (first page of a visit): visits from GA4, sal
 | sessions | INT | Visits that started on this page (GA4) | 12 | – |
 | engaged_sessions | INT | Of these, engaged visits (GA4) | 11 | – |
 | sales_orders | INT | Sales whose visit started on this page | 1 | BR-ORD-02 |
-| net_revenue | DECIMAL(10,2) | Net sales of these orders, before sales returns | 40.00 | BR-ORD-02 |
+| net_revenue | DECIMAL(10,2) | Net sales of these orders, before sales returns | 100.00 | BR-ORD-02 |
 | loaded_at | DATETIME2 | Load time (UTC) | | – |
 
 **Conversion per page** = sum of `sales_orders` ÷ sum of `sessions`, from 2026-01-08 (first day with GA4 data). It is only a
@@ -424,7 +424,7 @@ first day `add_to_cart` and `begin_checkout` were tracked (D133).
 **Funnel chart:** `dim_funnel_step[funnel_step]` as the category, sorted by `funnel_step_key`, and the sum of
 `step_count` as the value. Steps 1–3 are sessions, step 4 is orders: GA4 counts only visitors who accepted cookies,
 WooCommerce counts every order, so the last step is too high compared with the others, and on single days or channels
-orders can exceed checkout sessions. Use it for trends over time (D111). Nov 27 – Dec 24, 2026: 400 → 26 → 24 sessions.
+orders can exceed checkout sessions. Use it for trends over time (D111).
 
 ---
 
@@ -438,11 +438,11 @@ per order yet (BR-CST-08).
 |---|---|---|---|---|
 | month_key | INT | First day of the month (refers to `dim_date`) | 20261101 | – |
 | parcels | INT | DHL parcels by drop-off month, return labels included | 9 | BR-CST-09, BR-CST-12 |
-| dhl_cost_net | DECIMAL(10,2) | All DHL costs of the month, net: parcels with surcharges, monthly flat fee, late charges; empty = no invoice yet | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
-| dhl_vat | DECIMAL(10,2) | VAT on the DHL costs, sum rounded to cents | 11.67 | BR-CST-15 |
+| dhl_cost_net | DECIMAL(10,2) | All DHL costs of the month, net: parcels with surcharges, monthly flat fee, late charges; empty = no invoice yet | 50.00 | BR-CST-07, BR-CST-09, BR-CST-10 |
+| dhl_vat | DECIMAL(10,2) | VAT on the DHL costs, sum rounded to cents | 9.50 | BR-CST-15 |
 | shipped_orders | INT | Shipped orders (`is_shipped = 1`: completed or refunded) by order month | 9 | BR-CST-08, BR-ORD-09 |
-| customer_paid_shipping_net | DECIMAL(10,2) | Shipping paid by customers, net (sum of `shipping_charged`) | 34.72 | BR-CST-08 |
-| shop_paid_shipping_net | DECIMAL(10,2) | Part of the DHL cost paid by the shop (free shipping, flat fee, return labels) = dhl_cost_net − customer_paid_shipping_net; empty = no invoice yet | 26.68 | BR-CST-08 |
+| customer_paid_shipping_net | DECIMAL(10,2) | Shipping paid by customers, net (sum of `shipping_charged`) | 20.00 | BR-CST-08 |
+| shop_paid_shipping_net | DECIMAL(10,2) | Part of the DHL cost paid by the shop (free shipping, flat fee, return labels) = dhl_cost_net − customer_paid_shipping_net; empty = no invoice yet | 30.00 | BR-CST-08 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 The sum of `dhl_vat` can differ by one cent from the VAT on the invoices, because every month is rounded on its own.
@@ -492,7 +492,7 @@ but is not in the MailPoet CSV yet still gets a row, with `sent`, `tracked`, `op
 `email_campaign_not_in_csv`).
 
 **Read with care:** only `tracked` recipients can be measured, so open and click rate = `opened` or `clicked` ÷ `tracked`
-(empty if `tracked` is 0), and with few tracked recipients the rates mean nothing: 2026-12-17 had 1 of 22. Newsletters
+(empty if `tracked` is 0), and with few tracked recipients the rates mean nothing. Newsletters
 without a slug (`mailpoet-<id>`) are left out of this table and stay in `raw.email_campaigns` only, because no visits or orders
 can be matched to them (D135). Give every newsletter a `utm_campaign` slug, or it will not appear here. `opened` is too high (Apple Mail opens every mail by itself), so `clicked` is the reliable email
 step. `sessions` counts only visitors who accepted cookies, so it can be lower than `clicked`. Orders count every order,
@@ -509,7 +509,7 @@ consent or not (as in `fact_funnel_daily`).
 | sessions | INT | GA4 sessions in the Email channel with this campaign name | 24 | – |
 | valid_orders | INT | Orders that count (`is_valid_order`) with this `email_campaign` | 3 | D110 |
 | sales_orders | INT | Orders with revenue (`is_sale`) | 3 | BR-ORD-02 |
-| net_revenue | DECIMAL(10,2) | Net revenue of these sales in EUR, before sales returns | 142.86 | BR-ORD-03 |
+| net_revenue | DECIMAL(10,2) | Net revenue of these sales in EUR, before sales returns | 100.00 | BR-ORD-03 |
 | loaded_at | DATETIME2 | When the row was loaded (UTC) | | – |
 
 ---

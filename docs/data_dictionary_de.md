@@ -10,7 +10,7 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
   Quelle sind die Staging-Views.
 - **Schlüssel -1:** „unbekannt“ (z. B. gelöschtes Produkt, Bestellung ohne E-Mail). So findet jede Faktenzeile
   einen Partner in der Dimension.
-- **Beträge:** in EUR. „Netto“ = ohne Mehrwertsteuer.
+- **Beträge:** in EUR. „Netto“ = ohne Mehrwertsteuer. Beträge und Bestellnummern in den Beispielen sind erfunden.
 - **Regel:** verweist auf die Geschäftsregel (`BR-…`), aus der die Spalte folgt.
 - **Namen und Werte:** Spaltennamen klein und mit Unterstrich auf Englisch (`net_revenue`). Kürzel bleiben wie von der
   Quelle geliefert (`completed`, `organic`); Bezeichnungen für Leser werden normal geschrieben (PayPal, Organic Search);
@@ -53,7 +53,7 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | ga4_funnel_sessions | `ga4/funnel_sessions_<Datum>.json` | ein Tag pro Kanal und Funnel-Ereignis (`session_start`, `add_to_cart`, `begin_checkout`) | report_date, session_default_channel_group, event_name | – | `sessions` zählt jede Sitzung einmal pro Ereignis, egal wie oft es ausgelöst wurde (D111); Ereignisanzahl zum Vergleich |
 | **Search Console** (API, Function App) | | | | | |
 | gsc_search_performance | `gsc/search_performance_<Datum>.json` | ein Tag pro Suchanfrage, Seite, Land, Gerät, Suchtyp | keiner | 23.226 | Manche Suchanfragen kommen doppelt in verschiedenen Unicode-Formen → kein Schlüssel möglich, Staging führt sie zusammen. Volle URLs, Staging macht Pfade daraus. Einige Tage Verzögerung |
-| gsc_daily_totals | `gsc/daily_totals_<Datum>.json` | ein Tag pro Suchtyp | report_date, search_type | 1.532 | Summen der ganzen Website mit **allen** Suchen. In `gsc_search_performance` fehlen seltene Suchanfragen (nur 516 von 1.342 Web-Klicks, Stand 2026-12-17), deshalb nur für Suchanfragen und Seiten nutzen, nie für Summen |
+| gsc_daily_totals | `gsc/daily_totals_<Datum>.json` | ein Tag pro Suchtyp | report_date, search_type | 1.532 | Summen der ganzen Website mit **allen** Suchen. In `gsc_search_performance` fehlen seltene Suchanfragen (mehr als die Hälfte der Web-Klicks), deshalb nur für Suchanfragen und Seiten nutzen, nie für Summen |
 | **DHL** (Rechnungs-PDFs, von Hand) | | | | | |
 | dhl_parcels | PDFs auf dem Mac → `scripts/dhl_invoices.py` → `dhl/dhl_parcels.csv` (immer dieselbe Datei, monatlich) | ein Paket, eine Monatspauschale oder eine Nachbelastung | keiner | 41 | Vom Skript schon bereinigt; keine personenbezogenen Daten; `is_parcel` 0 = Pauschale oder Nachbelastung |
 | **Betriebskosten** (Buchhaltungsregister, von Hand) | | | | | |
@@ -117,10 +117,10 @@ andere → Unassigned.
 
 **Grenzen**
 - **Bestellungen erreichen nur 6 der 10 Kanäle.** Eine Bestellung über Instagram, Google Shopping oder einen KI-Chat
-  landet auf Unassigned, während GA4 den Besuch richtig zählt. Bisher betrifft das 0 Verkäufe.
+  landet auf Unassigned, während GA4 den Besuch richtig zählt.
 - **Cross-network-Bestellungen** haben keine Kampagnen-ID und landen auf einem anderen Kanal (siehe ROAS unter
   `fact_ad_spend_daily`).
-- **Unassigned-Bestellungen** (13 von 40 Verkäufen, Stand 2026-12-11) haben gar keine Herkunft und lassen sich
+- **Unassigned-Bestellungen** haben gar keine Herkunft und lassen sich
   nachträglich nicht korrigieren.
 
 ---
@@ -131,7 +131,7 @@ Eine Zeile = eine Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_daily`.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
-| campaign_key | BIGINT | Kampagnen-ID aus Google Ads; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
+| campaign_key | BIGINT | Kampagnen-ID aus Google Ads; -1 = keine Kampagne | 12345678901 | BR-MKT-04 |
 | campaign_name | NVARCHAR(255) | Kampagnenname aus Google Ads | PMax Weihnachten DE 11/2026 | – |
 | first_active_date | DATE | Erster Tag mit Anzeigen-Impressionen (tatsächliche Laufzeit, nicht der geplante Start); NULL = nie ausgeliefert | 2026-11-24 | D123 |
 | last_active_date | DATE | Letzter Tag mit Impressionen bisher | 2026-12-15 | D123 |
@@ -208,12 +208,12 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
-| order_id | BIGINT | WooCommerce-Bestellnummer | 990926 | – |
+| order_id | BIGINT | WooCommerce-Bestellnummer | 100001 | – |
 | order_date_key | INT | Bestelldatum = wann die Bestellung aufgegeben wurde (Verweis auf `dim_date`) | 20251219 | BR-ORD-06 |
 | completed_date_key | INT | Datum „abgeschlossen“ = Versandtag seit 2026-12-08 (vorher von Hand gesetzt, im Schnitt 22 Tage später); leer = nicht abgeschlossen | 20260105 | BR-ORD-02 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`); -1 = unbekannt | 4 | BR-CUS-01 |
 | channel_key | INT | Kanal (Verweis auf `dim_channel`); -1 = Unassigned | 2 | BR-MKT-07 |
-| campaign_key | BIGINT | Google-Ads-Kampagne (Verweis auf `dim_campaign`): Kampagnen-ID aus `utm_campaign` (seit 2026-12-01), eine frühere Bestellung von Hand zugeordnet; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
+| campaign_key | BIGINT | Google-Ads-Kampagne (Verweis auf `dim_campaign`): Kampagnen-ID aus `utm_campaign` (seit 2026-12-01), eine frühere Bestellung von Hand zugeordnet; -1 = keine Kampagne | 12345678901 | BR-MKT-04 |
 | status | NVARCHAR(50) | WooCommerce-Status: `completed`, `processing`, `refunded`, … | completed | – |
 | is_sale | BIT | 1 = Bestellung mit Umsatz: Status `completed`, `processing`, `on-hold` oder `refunded` | 1 | BR-ORD-02 |
 | is_valid_order | BIT | 1 = zählt als Bestellung: `is_sale` oder `cancelled` (nicht `failed`, `pending`) | 1 | BR-ORD-02, D110 |
@@ -225,13 +225,13 @@ die Beträge der Positionen kommen aus `mart.fact_order_items`.
 | payment_method | NVARCHAR(100) | Zahlungsart, lesbar: PayPal, Karte, Klarna, Apple Pay; ein neues Plugin-Kürzel bleibt stehen und die Prüfung `unmapped_payment_method` warnt | PayPal | BR-ORD-08 |
 | item_count | INT | Anzahl Positionen (Zeilen) der Bestellung | 2 | – |
 | quantity | INT | Anzahl Artikel (Stück) | 3 | – |
-| net_revenue | DECIMAL(10,2) | **Umsatz netto**: ohne MwSt., ohne Versand, nach Rabatt (Summe der Positionen) | 53.78 | BR-ORD-03 |
-| discount_net | DECIMAL(10,2) | Rabatt netto (Summe der Positionen). Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 0.00 | BR-ORD-03 |
-| shipping_charged | DECIMAL(10,2) | Versand, den der Kunde bezahlt hat, netto – **nicht** die DHL-Kosten | 4.96 | BR-ORD-03 |
-| tax_total | DECIMAL(10,2) | MwSt. der Bestellung (Waren und Versand) | 11.16 | – |
-| order_total | DECIMAL(10,2) | Gezahlter Betrag, brutto = net_revenue + shipping_charged + tax_total | 69.90 | – |
+| net_revenue | DECIMAL(10,2) | **Umsatz netto**: ohne MwSt., ohne Versand, nach Rabatt (Summe der Positionen) | 100.00 | BR-ORD-03 |
+| discount_net | DECIMAL(10,2) | Rabatt netto (Summe der Positionen). Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 10.00 | BR-ORD-03 |
+| shipping_charged | DECIMAL(10,2) | Versand, den der Kunde bezahlt hat, netto – **nicht** die DHL-Kosten | 5.00 | BR-ORD-03 |
+| tax_total | DECIMAL(10,2) | MwSt. der Bestellung (Waren und Versand) | 19.95 | – |
+| order_total | DECIMAL(10,2) | Gezahlter Betrag, brutto = net_revenue + shipping_charged + tax_total | 124.95 | – |
 | is_vat_corrected | BIT | 1 = in WooCommerce versehentlich ohne MwSt. gebucht; Netto- und MwSt.-Beträge neu berechnet (brutto ÷ 1,19) | 0 | BR-ORD-07 |
-| payment_fee | DECIMAL(10,2) | Gebühr des Zahlungsanbieters (PayPal, Stripe, WooPayments) laut Bestellung, ohne MwSt.; bleibt bei Erstattungen; NULL = nicht gespeichert | 2.29 | BR-CST-13 |
+| payment_fee | DECIMAL(10,2) | Gebühr des Zahlungsanbieters (PayPal, Stripe, WooPayments) laut Bestellung, ohne MwSt.; bleibt bei Erstattungen; NULL = nicht gespeichert | 4.00 | BR-CST-13 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -244,22 +244,22 @@ Quelle: `staging.woocommerce_order_items`; Einkaufspreis aus `staging.woocommerc
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
 | item_id | BIGINT | WooCommerce-Positions-ID | 728 | – |
-| order_id | BIGINT | Bestellung (Verweis auf `fact_orders`) | 990917 | – |
+| order_id | BIGINT | Bestellung (Verweis auf `fact_orders`) | 100001 | – |
 | order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20251218 | BR-ORD-06 |
 | customer_key | INT | Kunde (Verweis auf `dim_customer`) | 3 | BR-CUS-01 |
 | product_key | BIGINT | Produkt (Verweis auf `dim_product`); -1 = Produkt wurde gelöscht, die Position zählt trotzdem zum Umsatz | 987666 | BR-PRD-04 |
 | variation_key | BIGINT | Variante (z. B. Größe); 0 = keine Variante | 993964 | D142 |
 | channel_key | INT | Kanal der Bestellung (Verweis auf `dim_channel`), gleicher Wert wie in `fact_orders` | 3 | BR-MKT-07 |
-| campaign_key | BIGINT | Google-Ads-Kampagne der Bestellung (Verweis auf `dim_campaign`), gleicher Wert wie in `fact_orders`; -1 = keine Kampagne | 24548357986 | BR-MKT-04 |
+| campaign_key | BIGINT | Google-Ads-Kampagne der Bestellung (Verweis auf `dim_campaign`), gleicher Wert wie in `fact_orders`; -1 = keine Kampagne | 12345678901 | BR-MKT-04 |
 | is_sale | BIT | wie in `fact_orders` | 1 | BR-ORD-02 |
 | is_shipped | BIT | wie in `fact_orders` | 1 | BR-ORD-09 |
 | quantity | INT | Anzahl Stück | 1 | – |
-| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt. Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 1.00 | BR-ORD-03 |
-| net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 9.08 | BR-ORD-03 |
-| tax | DECIMAL(10,2) | MwSt. der Position | 1.72 | – |
+| discount_net | DECIMAL(10,2) | Rabatt netto; net_revenue + discount_net = Umsatz vor Rabatt. Nur Gutschein-Rabatte, von WooCommerce anteilig nach Preis auf die Positionen verteilt; reduzierte Sale-Preise sind nicht enthalten (der Preis selbst ist niedriger) | 10.00 | BR-ORD-03 |
+| net_revenue | DECIMAL(10,2) | **Umsatz netto** nach Rabatt | 100.00 | BR-ORD-03 |
+| tax | DECIMAL(10,2) | MwSt. der Position | 19.00 | – |
 | is_vat_corrected | BIT | wie in `fact_orders` | 0 | BR-ORD-07 |
-| cogs_net | DECIMAL(10,2) | Einkaufspreis netto = Einkaufspreis pro Stück (Variante, sonst Produkt, aus WooCommerce) × Menge; leer = kein Einkaufspreis gepflegt oder Produkt gelöscht | 12.50 | BR-CST-01, BR-CST-02, BR-CST-03 |
-| gross_margin | DECIMAL(10,2) | Rohertrag netto = net_revenue − cogs_net; leer, wenn der Einkaufspreis fehlt | 8.51 | BR-CST-06 |
+| cogs_net | DECIMAL(10,2) | Einkaufspreis netto = Einkaufspreis pro Stück (Variante, sonst Produkt, aus WooCommerce) × Menge; leer = kein Einkaufspreis gepflegt oder Produkt gelöscht | 60.00 | BR-CST-01, BR-CST-02, BR-CST-03 |
+| gross_margin | DECIMAL(10,2) | Rohertrag netto = net_revenue − cogs_net; leer, wenn der Einkaufspreis fehlt | 40.00 | BR-CST-06 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -295,10 +295,10 @@ Alle Beträge sind netto (ohne MwSt.).
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
-| refund_id | BIGINT | WooCommerce-Erstattungs-ID | 994464 | – |
+| refund_id | BIGINT | WooCommerce-Erstattungs-ID | 200001 | – |
 | line_type | NVARCHAR(10) | `product`, `shipping` oder `other` (Betrag ohne Position, netto mit dem Nettoanteil der Bestellung geschätzt; Prüfung `unallocated_refund`) | product | BR-ORD-05 |
 | refund_item_id | BIGINT | WooCommerce-ID der Erstattungsposition; 0 = Versand oder Sonstiges | 917 | – |
-| order_id | BIGINT | Erstattete Bestellung (Verweis auf `fact_orders`) | 993913 | – |
+| order_id | BIGINT | Erstattete Bestellung (Verweis auf `fact_orders`) | 100002 | – |
 | item_id | BIGINT | Erstattete Bestellposition (Verweis auf `fact_order_items`); leer = Versand oder Sonstiges | 898 | – |
 | refund_date_key | INT | Datum der Erstattung = Monat, in dem abgezogen wird (Verweis auf `dim_date`) | 20261124 | BR-ORD-05 |
 | order_date_key | INT | Bestelldatum (Verweis auf `dim_date`) | 20261117 | BR-ORD-06 |
@@ -311,9 +311,9 @@ Alle Beträge sind netto (ohne MwSt.).
 | is_return | BIT | 1 = die Bestellung wurde versendet (`completed` oder `refunded`), die Erstattung ist eine Retoure | 1 | BR-ORD-09 |
 | is_payment_refunded | BIT | 1 = über den Zahlungsanbieter zurückgezahlt, 0 = von Hand erstattet | 0 | – |
 | quantity | INT | Zurückgegebene Stück; 0 bei Versand und Sonstigem | 3 | BR-ORD-09 |
-| net_refund | DECIMAL(10,2) | Erstatteter Betrag, netto (positiv) | 47.90 | BR-ORD-05 |
-| tax | DECIMAL(10,2) | MwSt. auf den erstatteten Betrag; net_refund + tax = zurückgezahlter Betrag | 9.10 | – |
-| cogs_net | DECIMAL(10,2) | Wareneinsatz der Retoure (Ware zurück im Lager), netto = erstattete Stück × Einkaufspreis pro Stück der Bestellposition; leer = Versand, Sonstiges oder kein Einkaufspreis bekannt | 45.00 | BR-CST-03 |
+| net_refund | DECIMAL(10,2) | Erstatteter Betrag, netto (positiv) | 100.00 | BR-ORD-05 |
+| tax | DECIMAL(10,2) | MwSt. auf den erstatteten Betrag; net_refund + tax = zurückgezahlter Betrag | 19.00 | – |
+| cogs_net | DECIMAL(10,2) | Wareneinsatz der Retoure (Ware zurück im Lager), netto = erstattete Stück × Einkaufspreis pro Stück der Bestellposition; leer = Versand, Sonstiges oder kein Einkaufspreis bekannt | 60.00 | BR-CST-03 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---
@@ -346,8 +346,8 @@ Eine Zeile = ein Tag pro Google-Ads-Kampagne. Quelle: `staging.ga4_google_ads_da
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
 | date_key | INT | Tag (Verweis auf `dim_date`) | 20261206 | – |
-| campaign_key | BIGINT | Kampagne (Verweis auf `dim_campaign`) | 24548357986 | – |
-| ad_cost | DECIMAL(18,6) | Werbekosten in EUR, alle Nachkommastellen wie geliefert | 5.150000 | BR-MKT-03 |
+| campaign_key | BIGINT | Kampagne (Verweis auf `dim_campaign`) | 12345678901 | – |
+| ad_cost | DECIMAL(18,6) | Werbekosten in EUR, alle Nachkommastellen wie geliefert | 5.000000 | BR-MKT-03 |
 | ad_clicks | INT | Klicks auf die Anzeige | 23 | – |
 | ad_impressions | INT | Wie oft die Anzeige gezeigt wurde | 1015 | – |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
@@ -392,7 +392,7 @@ Eine Zeile = ein Tag pro Einstiegsseite (erste Seite eines Besuchs): Besuche aus
 | sessions | INT | Besuche, die auf dieser Seite begannen (GA4) | 12 | – |
 | engaged_sessions | INT | Davon Besuche mit Interaktion (GA4) | 11 | – |
 | sales_orders | INT | Verkäufe, deren Besuch auf dieser Seite begann | 1 | BR-ORD-02 |
-| net_revenue | DECIMAL(10,2) | Nettoumsatz dieser Bestellungen, vor Erlösschmälerungen durch Retouren | 40.00 | BR-ORD-02 |
+| net_revenue | DECIMAL(10,2) | Nettoumsatz dieser Bestellungen, vor Erlösschmälerungen durch Retouren | 100.00 | BR-ORD-02 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 **Conversion pro Seite** = Summe `sales_orders` ÷ Summe `sessions`, ab 08.01.2026 (erster Tag mit GA4-Daten). Nur ein
@@ -433,7 +433,6 @@ Beginnt am **26.01.2026**, dem ersten Tag mit Messung von `add_to_cart` und `beg
 `step_count` als Wert. Schritte 1–3 sind Sitzungen, Schritt 4 Bestellungen: GA4 zählt nur Besucher mit
 Cookie-Zustimmung, WooCommerce jede Bestellung. Der letzte Schritt ist daher im Vergleich zu hoch, an einzelnen Tagen oder
 in einzelnen Kanälen kann es mehr Bestellungen als Checkout-Sitzungen geben. Für Trends über die Zeit nutzen (D111).
-27.11.–24.12.2026: 400 → 26 → 24 Sitzungen.
 
 ---
 
@@ -447,11 +446,11 @@ Kosten pro Bestellung gibt es noch nicht (BR-CST-08).
 |---|---|---|---|---|
 | month_key | INT | Erster Tag des Monats (Verweis auf `dim_date`) | 20261101 | – |
 | parcels | INT | DHL-Pakete nach Einlieferungsmonat, Retourenlabels eingeschlossen | 9 | BR-CST-09, BR-CST-12 |
-| dhl_cost_net | DECIMAL(10,2) | Alle DHL-Kosten des Monats, netto: Pakete mit Zuschlägen, Monatspauschale, Nachbelastungen; leer = noch keine Rechnung | 61.40 | BR-CST-07, BR-CST-09, BR-CST-10 |
-| dhl_vat | DECIMAL(10,2) | MwSt. auf die DHL-Kosten, Summe auf Cent gerundet | 11.67 | BR-CST-15 |
+| dhl_cost_net | DECIMAL(10,2) | Alle DHL-Kosten des Monats, netto: Pakete mit Zuschlägen, Monatspauschale, Nachbelastungen; leer = noch keine Rechnung | 50.00 | BR-CST-07, BR-CST-09, BR-CST-10 |
+| dhl_vat | DECIMAL(10,2) | MwSt. auf die DHL-Kosten, Summe auf Cent gerundet | 9.50 | BR-CST-15 |
 | shipped_orders | INT | Versendete Bestellungen (`is_shipped = 1`: abgeschlossen oder erstattet) nach Bestellmonat | 9 | BR-CST-08, BR-ORD-09 |
-| customer_paid_shipping_net | DECIMAL(10,2) | Versand, den die Kunden bezahlt haben, netto (Summe `shipping_charged`) | 34.72 | BR-CST-08 |
-| shop_paid_shipping_net | DECIMAL(10,2) | Teil der DHL-Kosten, den der Shop bezahlt (kostenloser Versand, Pauschale, Retourenlabels) = dhl_cost_net − customer_paid_shipping_net; leer = noch keine Rechnung | 26.68 | BR-CST-08 |
+| customer_paid_shipping_net | DECIMAL(10,2) | Versand, den die Kunden bezahlt haben, netto (Summe `shipping_charged`) | 20.00 | BR-CST-08 |
+| shop_paid_shipping_net | DECIMAL(10,2) | Teil der DHL-Kosten, den der Shop bezahlt (kostenloser Versand, Pauschale, Retourenlabels) = dhl_cost_net − customer_paid_shipping_net; leer = noch keine Rechnung | 30.00 | BR-CST-08 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 Die Summe von `dhl_vat` kann um einen Cent von der MwSt. der Rechnungen abweichen, weil jeder Monat für sich gerundet wird.
@@ -501,8 +500,8 @@ Besuchen oder Bestellungen, der noch nicht in der MailPoet-CSV steht, bekommt tr
 `opened`, `clicked` (Warnung `email_campaign_not_in_csv`).
 
 **Vorsichtig lesen:** Messbar sind nur Empfänger in `tracked`, daher Öffnungs- und Klickrate = `opened` bzw. `clicked` ÷
-`tracked` (leer, wenn `tracked` 0 ist). Bei wenigen messbaren Empfängern sagen die Raten nichts aus: am 17.12.2026 waren es
-1 von 22. Newsletter ohne Slug (`mailpoet-<id>`) fehlen in dieser Tabelle und stehen nur in `raw.email_campaigns`, weil ihnen keine
+`tracked` (leer, wenn `tracked` 0 ist). Bei wenigen messbaren Empfängern sagen die Raten nichts aus.
+Newsletter ohne Slug (`mailpoet-<id>`) fehlen in dieser Tabelle und stehen nur in `raw.email_campaigns`, weil ihnen keine
 Besuche oder Bestellungen zugeordnet werden können (D135). Jeder Newsletter braucht einen `utm_campaign`-Slug, sonst erscheint er hier nicht.
 `opened` ist zu hoch (Apple Mail öffnet jede Mail von selbst), deshalb ist `clicked` der
 verlässliche E-Mail-Schritt. `sessions` zählt nur Besucher mit Cookie-Zustimmung und kann daher unter `clicked` liegen.
@@ -519,7 +518,7 @@ Bestellungen zählen alle, mit oder ohne Zustimmung (wie in `fact_funnel_daily`)
 | sessions | INT | GA4-Sitzungen im Kanal Email mit diesem Kampagnennamen | 24 | – |
 | valid_orders | INT | Zählende Bestellungen (`is_valid_order`) mit dieser `email_campaign` | 3 | D110 |
 | sales_orders | INT | Bestellungen mit Umsatz (`is_sale`) | 3 | BR-ORD-02 |
-| net_revenue | DECIMAL(10,2) | Nettoumsatz dieser Verkäufe in EUR, vor Erlösschmälerungen | 142.86 | BR-ORD-03 |
+| net_revenue | DECIMAL(10,2) | Nettoumsatz dieser Verkäufe in EUR, vor Erlösschmälerungen | 100.00 | BR-ORD-03 |
 | loaded_at | DATETIME2 | Zeitpunkt des Ladens (UTC) | | – |
 
 ---

@@ -15,7 +15,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | **Operation** | Running automatically in Azure every day since 2026-12-06 |
 | **Per run** | 4 sources → 14 JSON files + 3 CSV (DHL, operating costs, newsletters) → 21 raw tables → 19 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
-| **Data volume** | small: 39 orders, 67 products, web data since 2025-11 |
+| **Data volume** | small: a small online shop with 67 products, web data since 2025-11 |
 | **Data quality** | 61 automated checks per run; broken raw data never reaches the mart |
 | **Credentials** | no passwords or keys in the code – managed identity and Key Vault |
 | **Status** | raw, staging and mart implemented; Streamlit dashboards run locally, AI agents in progress ([roadmap](#roadmap)) |
@@ -224,7 +224,7 @@ The main ones; all decisions with their status: [docs/decisions.md](docs/decisio
 Stated openly – they are part of the [roadmap](#roadmap):
 
 - **No automated tests for the Python code** – the data itself is checked on every run.
-- **Conversion rate per channel is only approximate:** orders without a source (about 30 %) land on *Unassigned*,
+- **Conversion rate per channel is only approximate:** orders without a source land on *Unassigned*,
   while GA4 counts the same sessions as Direct or Organic Search. The overall rate is reliable.
 - **ROAS is a lower bound:** orders via *Cross-network* (Performance Max outside search) carry no campaign ID.
 - **No retries on API errors** in Python (timeouts only) – a short source outage fails the whole run.
