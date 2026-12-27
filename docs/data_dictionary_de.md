@@ -42,6 +42,7 @@ Tabelle kommt und was man über sie wissen muss – die Spalten selbst sind nur 
 | woocommerce_variations | `woocommerce/variations_<Datum>.json` | eine Variante eines variablen Produkts | variation_id | 26 | Eigener Preis und Einkaufspreis pro Variante |
 | woocommerce_refunds | `woocommerce/refunds/refunds_<Datum>.json` | eine Erstattung (voll oder teilweise) | refund_id | 3 | Betrag positiv, Versand und Einkaufspreis negativ (Staging macht alles positiv); kein Grundtext, kein erstattender Benutzer (Datensparsamkeit) |
 | woocommerce_refund_items | gleiche Datei | eine erstattete Produktposition | refund_item_id | 4 | Mengen und Beträge negativ; `order_item_id` verweist auf die erstattete Bestellposition |
+| woocommerce_stock_history | `woocommerce/stock_history/stock_history.json` | ein Produkt oder eine Variante an einem der letzten 14 Tage | stock_date, product_id, variation_id | 798 | Von `extract/stock_history.py` aus den täglichen Produktdateien gebaut (D146); immer derselbe Dateiname |
 | woocommerce_categories | `woocommerce/categories_<Datum>.json` | eine Kategorie (Haupt- und Unterkategorie) | category_id | 30 | Namen mit HTML-Codes; enthält die Labels Geschenke, Neuheiten, Uncategorized |
 | **GA4** (Data API, Function App) | | | | | |
 | ga4_daily_traffic | `ga4/daily_traffic_<Datum>.json` | ein Tag pro Kanal, Quelle, Medium, Kampagne | report_date + 4 Spalten | 503 | Datum als Text (`20261211`); GA4 ist immer etwa 2 Tage im Rückstand |
@@ -529,7 +530,7 @@ Eine Zeile = ein Produkt oder eine Variante im Shop an einem Tag (D141, D142). *
 Jeder Lauf ersetzt nur den aktuellen Tag. Beginnt am 2026-12-02; 2026-12-03 und 2026-12-04 fehlen (keine
 Produktdatei). Varianten (Sockengröße, Topffarbe) sind ab 2026-12-25 erfasst; Varianten mit gemeinsamem Bestand sind eine Zeile
 (`variation_key` 0).
-Geladen wird einmal pro Woche; die Tage dazwischen kommen mit `scripts/stock_history.py` aus den täglichen Dateien im Data Lake.
+Geladen wird einmal pro Woche; der Lauf ergänzt die Tage dazwischen aus den täglichen Dateien im Data Lake (`raw.woocommerce_stock_history`, D146).
 
 | Spalte | Typ | Beschreibung | Beispiel | Regel |
 |---|---|---|---|---|
@@ -659,5 +660,5 @@ Eine Zeile = Zeilenzahl einer Raw-Tabelle in einem Lauf. Grundlage für den Verg
 | parcels_vs_orders | mart | Letzter Monat mit DHL-Rechnung: mehr bis zur letzten abgerechneten Einlieferung versendete Bestellungen als Pakete (Bestellung fehlt auf der Rechnung?); ein nur teilweise abgerechneter Monat gibt keinen Fehlalarm; ältere Monate werden nicht mehr geprüft | warning | 0 |
 | unknown_member | mart | Faktenzeilen auf Schlüssel -1: Bestellung ohne E-Mail (warnt); Positionen gelöschter Produkte werden nur gezählt (erwartet, BR-PRD-04) | warning | 0 (Kunde); Produkt: nur gezählt |
 
-Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 19 von 21 Raw-Tabellen
+Nicht geprüft, weil Primärschlüssel es bereits verhindern: doppelte oder leere Schlüssel in 20 von 22 Raw-Tabellen
 und in allen Mart-Tabellen.

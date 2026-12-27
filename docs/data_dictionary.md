@@ -40,6 +40,7 @@ it – the columns themselves are described for the mart only. Rows: as of 2026-
 | woocommerce_variations | `woocommerce/variations_<date>.json` | one variation of a variable product | variation_id | 26 | Own price and purchase price per variation |
 | woocommerce_refunds | `woocommerce/refunds/refunds_<date>.json` | one refund (full or partial) | refund_id | 3 | Amount positive, shipping and cost negative (staging makes all positive); no reason text, no refunding user (data minimization) |
 | woocommerce_refund_items | same file | one refunded product line | refund_item_id | 4 | Quantities and amounts negative; `order_item_id` links to the refunded order line |
+| woocommerce_stock_history | `woocommerce/stock_history/stock_history.json` | one product or variant on one of the last 14 days | stock_date, product_id, variation_id | 798 | Built by `extract/stock_history.py` from the daily product files (D146); always the same file name |
 | woocommerce_categories | `woocommerce/categories_<date>.json` | one category (main and sub) | category_id | 30 | Names with HTML codes; includes the labels Geschenke, Neuheiten, Uncategorized |
 | **GA4** (Data API, Function App) | | | | | |
 | ga4_daily_traffic | `ga4/daily_traffic_<date>.json` | one day per channel, source, medium, campaign | report_date + 4 columns | 503 | Date as text (`20261211`); GA4 is always about 2 days behind |
@@ -520,7 +521,7 @@ One row = one product or variant in the shop on one day (D141, D142). **The only
 load replaces the current day only. Starts on 2026-12-02; 2026-12-03 and 2026-12-04 are missing (no product file).
 Variants (sock size, pot colour) are recorded since 2026-12-25; variants that share one stock number are one row
 (`variation_key` 0).
-The load runs once a week; the days in between come from the daily files in the lake with `scripts/stock_history.py`.
+The load runs once a week; it adds the days in between from the daily files in the lake (`raw.woocommerce_stock_history`, D146).
 
 | Column | Type | Description | Example | Rule |
 |---|---|---|---|---|
@@ -650,5 +651,5 @@ One row = the row count of one raw table in one run. The basis for the compariso
 | parcels_vs_orders | mart | Latest month with a DHL invoice: more orders shipped up to the last invoiced drop-off than parcels (order missing on the invoice?); a month invoiced only in part is no false alarm; older months are no longer checked | warning | 0 |
 | unknown_member | mart | Fact rows on key -1: order without e-mail (warns); lines of deleted products are only counted (expected, BR-PRD-04) | warning | 0 (customer); product: counted only |
 
-Not checked because primary keys already prevent it: duplicate or empty keys in 19 of 21 raw tables and in all mart
+Not checked because primary keys already prevent it: duplicate or empty keys in 20 of 22 raw tables and in all mart
 tables.

@@ -5,9 +5,11 @@
 # Used by all extract scripts.
 # ============================================================
 
+import functools
 import json
 import logging
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.identity import DefaultAzureCredential
 from azure.storage.filedatalake import DataLakeServiceClient
 
@@ -15,19 +17,29 @@ from azure.storage.filedatalake import DataLakeServiceClient
 ACCOUNT_URL = "https://stluandlalake.dfs.core.windows.net"
 
 
-def save_text(text, file_path):
-    # Save a text as raw/<file_path> and return the path.
+@functools.cache
+def get_container():
+    # Client for the raw container, created once per run.
 
     # Log in without a key: locally with az login,
     # in Azure with the managed identity of the Function App
-    credential = DefaultAzureCredential()
+    service_client = DataLakeServiceClient(account_url=ACCOUNT_URL, credential=DefaultAzureCredential())
+    return service_client.get_file_system_client("raw")
 
-    service_client = DataLakeServiceClient(account_url=ACCOUNT_URL, credential=credential)
-    file_system_client = service_client.get_file_system_client("raw")
+
+def read_json(file_path):
+    # Read a JSON file of an earlier run; None if there is no such file.
+    try:
+        return json.loads(get_container().get_file_client(file_path).download_file().readall())
+    except ResourceNotFoundError:
+        return None
+
+
+def save_text(text, file_path):
+    # Save a text as raw/<file_path> and return the path.
 
     # overwrite=True: a second run replaces the existing file
-    file_client = file_system_client.get_file_client(file_path)
-    file_client.upload_data(text.encode("utf-8"), overwrite=True)
+    get_container().get_file_client(file_path).upload_data(text.encode("utf-8"), overwrite=True)
 
     logging.info(f"Saved to Data Lake: raw/{file_path}")
     return file_path

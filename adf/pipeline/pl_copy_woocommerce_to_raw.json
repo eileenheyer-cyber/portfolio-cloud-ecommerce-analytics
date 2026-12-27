@@ -1,7 +1,7 @@
 {
 	"name": "pl_copy_woocommerce_to_raw",
 	"properties": {
-		"description": "Loads all WooCommerce files (categories, products, variations, orders, refunds) from the Data Lake into the raw schema: 9 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
+		"description": "Loads all WooCommerce files (categories, products, variations, orders, refunds, stock history) from the Data Lake into the raw schema: 10 tables, full refresh (each copy deletes all rows first). Started by pl_daily_load.",
 		"activities": [
 			{
 				"name": "copy_categories_json_to_sql",
@@ -1404,6 +1404,137 @@
 						"parameters": {
 							"schema_name": "raw",
 							"table_name": "woocommerce_refund_items"
+						}
+					}
+				]
+			},
+			{
+				"name": "copy_stock_history_json_to_sql",
+				"description": "Loads stock, purchase price and price of the days since the last weekly load from the lake into raw.woocommerce_stock_history (table emptied first). Always the same file name: the function overwrites it every night (D146).",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "copy_refund_items_json_to_sql",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "JsonReadSettings"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DELETE FROM raw.woocommerce_stock_history",
+						"writeBehavior": "insert",
+						"sqlWriterUseTableLock": false,
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"path": "$['stock_date']"
+								},
+								"sink": {
+									"name": "stock_date",
+									"type": "DateTime"
+								}
+							},
+							{
+								"source": {
+									"path": "$['product_id']"
+								},
+								"sink": {
+									"name": "product_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "$['variation_id']"
+								},
+								"sink": {
+									"name": "variation_id",
+									"type": "Int64"
+								}
+							},
+							{
+								"source": {
+									"path": "$['variant']"
+								},
+								"sink": {
+									"name": "variant",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"path": "$['stock_quantity']"
+								},
+								"sink": {
+									"name": "stock_quantity",
+									"type": "Int32"
+								}
+							},
+							{
+								"source": {
+									"path": "$['unit_cost']"
+								},
+								"sink": {
+									"name": "unit_cost",
+									"type": "Decimal"
+								}
+							},
+							{
+								"source": {
+									"path": "$['price']"
+								},
+								"sink": {
+									"name": "price",
+									"type": "Decimal"
+								}
+							}
+						],
+						"collectionReference": ""
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_json_lake",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": "woocommerce/stock_history",
+							"file_name": "stock_history.json"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_sql_table",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": "raw",
+							"table_name": "woocommerce_stock_history"
 						}
 					}
 				]

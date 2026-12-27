@@ -36,11 +36,13 @@ The repository is public: business figures of the shop are left out (removed fro
 - **Business figures left out** of all documents; amounts and order numbers in the data dictionary are invented
 - **Azure upgraded to pay-as-you-go**; the database keeps the free offer and pauses when the free amount is used up
 - **Load once a week** (D145): `start_weekly_load` in the Function App, 8 tests; checked against the real run list
-- `scripts/stock_history.py` also fills variants; same rows as the database for 25 to 27 December
+- **Stock and prices of the days in between** are added by the weekly load (D146); tested on a temporary copy: two removed days came
+  back identical, a second run added nothing. `scripts/stock_history.py` is no longer needed
 
 **Decisions**
 - D144: the database stays on Azure SQL, no move to PostgreSQL – see decisions.md
 - D145: extract every night, load the database on Sundays
+- D146: the weekly load also adds stock and prices of the days in between
 
 ## 2026-12-26 – Night run checked, private agent pages
 

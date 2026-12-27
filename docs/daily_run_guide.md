@@ -26,7 +26,7 @@ How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Fac
                    └─ Sunday: start pl_daily_load(load_date)  (Data Factory API)
             Data Factory adf-luandla-analytics
               └─ pl_daily_load(load_date)                                  ≈ 6 min
-                   ├─ pl_copy_woocommerce_to_raw   7 tables
+                   ├─ pl_copy_woocommerce_to_raw   10 tables
                    ├─ pl_copy_ga4_to_raw           6 tables   (only if WooCommerce succeeded)
                    ├─ pl_copy_gsc_to_raw           2 tables   (only if GA4 succeeded)
                    ├─ pl_copy_dhl_to_raw           1 table    (only if GSC succeeded)
@@ -75,8 +75,9 @@ the function is free. A change of the schedule needs a new deployment.
 **Newer data in between:** start `pl_daily_load` by hand with today's date (Part 4); the files are already there. A load by hand
 counts for its week.
 
-**Stock and prices of the days in between:** `app/.venv/bin/python scripts/stock_history.py` adds them from the saved files to
-`mart.fact_stock_daily` (`--dry-run` only shows them).
+**Stock and prices of the days in between** (D146): every night `extract/stock_history.py` collects them for the last 14 days from
+the saved files into `woocommerce/stock_history/stock_history.json`; the weekly load adds the missing days to
+`mart.fact_stock_daily`. After a longer gap: `python -m extract.stock_history 60` from `function_app/`, then start the load.
 
 ### The cron expression
 

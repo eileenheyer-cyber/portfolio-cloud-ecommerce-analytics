@@ -21,7 +21,7 @@ jobs:
           cache: pip
           cache-dependency-path: app/requirements.txt
       - name: Install
-        run: pip install -r app/requirements.txt azure-mgmt-datafactory==10.0.0 pytest==9.2.0 ruff==0.17.8
+        run: pip install -r app/requirements.txt azure-mgmt-datafactory==10.0.0 azure-storage-file-datalake==12.25.0 pytest==9.2.0 ruff==0.17.8
       - name: Code check
         run: ruff check . && ruff format --check app
       - name: Python files can be read
