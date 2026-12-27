@@ -135,6 +135,7 @@ BEGIN
 
         -- raw.operating_costs is left out on purpose: it holds only checked invoices and may be
         -- empty or shrink; that must not stop the mart (warning no_operating_costs instead)
+        -- raw.woocommerce_stock_history is left out too: a failed step only leaves days empty (D146)
         -- raw.email_campaigns is left out too: its extract may fail without stopping
         -- the run (warning email_campaign_not_in_csv shows missing ones)
 

@@ -850,6 +850,16 @@ BEGIN
       AND p.status = 'publish'
       AND sv.stock_quantity IS NOT NULL;
 
+    -- Days since the last weekly load, from the daily files (D146).
+    -- Only days that are missing completely: known days are never changed
+    INSERT INTO mart.fact_stock_daily
+        (date_key, product_key, variation_key, variant, stock_quantity, unit_cost, price)
+    SELECT
+        d.date_key, h.product_id, h.variation_id, h.variant, h.stock_quantity, h.unit_cost, h.price
+    FROM raw.woocommerce_stock_history AS h
+    CROSS APPLY (SELECT CAST(CONVERT(CHAR(8), h.stock_date, 112) AS INT) AS date_key) AS d
+    WHERE NOT EXISTS (SELECT 1 FROM mart.fact_stock_daily AS f WHERE f.date_key = d.date_key);
+
 
     COMMIT TRANSACTION;
 

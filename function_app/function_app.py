@@ -12,7 +12,17 @@ from datetime import date
 import azure.functions as func
 
 import data_factory
-from extract import categories, ga4, gsc, mailpoet, orders, products, refunds, variations
+from extract import (
+    categories,
+    ga4,
+    gsc,
+    mailpoet,
+    orders,
+    products,
+    refunds,
+    stock_history,
+    variations,
+)
 
 # The Azure libraries log every HTTP request (headers etc.) at INFO level.
 # Show only their warnings and errors, so the run log stays readable
@@ -44,9 +54,15 @@ def daily_extract(timer: func.TimerRequest) -> None:
     ga4.main(load_date)
     gsc.main(load_date)
 
-    # Newsletter totals: the only step that may fail without stopping the run.
-    # It reads MailPoet's internal tables, which an update can change (D134);
-    # the last good file stays in the lake and is loaded again.
+    # Two steps may fail without stopping the run; the last good file is loaded again.
+
+    # Stock and prices of the days since the last weekly load (D146)
+    try:
+        stock_history.main(load_date)
+    except Exception:
+        logging.exception("Stock history failed, the last good file is used")
+
+    # Newsletter totals: this step reads MailPoet's internal tables, which an update can change (D134).
     try:
         mailpoet.main()
     except Exception:

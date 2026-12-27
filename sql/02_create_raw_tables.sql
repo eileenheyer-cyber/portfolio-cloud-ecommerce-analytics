@@ -346,6 +346,45 @@ IF COL_LENGTH('raw.woocommerce_variations', 'stock_quantity') IS NULL
 
 
 -- ============================================================
+-- RAW.WOOCOMMERCE_STOCK_HISTORY
+-- One row represents one product or variant on one of the last
+-- days, collected by stock_history.py from the daily files (D146)
+-- ============================================================
+
+-- Create the table only if it does not already exist
+IF OBJECT_ID('raw.woocommerce_stock_history', 'U') IS NULL
+BEGIN
+
+    CREATE TABLE raw.woocommerce_stock_history (
+
+        -- Day of the product file
+        stock_date DATE NOT NULL,
+
+        -- WooCommerce product ID and variation ID (0 = no variant)
+        product_id BIGINT NOT NULL,
+        variation_id BIGINT NOT NULL,
+
+        -- Name of the variant, e.g. 41-46
+        variant NVARCHAR(100),
+
+        -- Units in stock (NULL = not managed in WooCommerce)
+        stock_quantity INT,
+
+        -- Purchase price, net, and selling price of that day, incl. VAT
+        unit_cost DECIMAL(12,4),
+        price DECIMAL(10,2),
+
+        -- When the row was loaded
+        loaded_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+
+        PRIMARY KEY (stock_date, product_id, variation_id)
+
+    );
+
+END;
+
+
+-- ============================================================
 -- RAW.WOOCOMMERCE_CATEGORIES
 -- One row represents one product category
 -- (main categories and subcategories in one table)

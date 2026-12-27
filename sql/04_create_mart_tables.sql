@@ -641,7 +641,7 @@ END;
 -- Variants that share one stock number are one row (variation_key 0).
 -- Raw only holds the latest product file, so this table collects
 -- the history: usp_load_mart replaces the current day only.
--- Lost days can be reloaded from the lake: scripts/stock_history.py
+-- Lost days can be reloaded from the lake: function_app/extract/stock_history.py
 -- ============================================================
 
 IF OBJECT_ID('mart.fact_stock_daily', 'U') IS NULL
