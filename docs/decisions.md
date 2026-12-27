@@ -47,6 +47,7 @@ guides. Business rules (`BR-…`) are in the private repository; this file only 
 | D16 | 2026-09-27 | **Data Lake: ADLS Gen2, Standard, LRS, Hot** | Cheapest settings that support folders and Entra ID access. | active |
 | D17 | 2026-09-27 | **Azure SQL serverless** | Pauses when unused and then costs only storage. Downside: first access after a pause fails (error 40613), so retries are needed. | active |
 | D18 | 2026-12-03 | **Database auto-pause at 60 minutes** | The free offer only allows the default delay; 15 minutes would need billing beyond the free amount. | active |
+| D144 | 2026-12-27 | **The database stays on Azure SQL, no move to PostgreSQL** | It runs on the free offer, pauses by itself and is fast enough for the small amount of data. A move would mean converting about 3,900 lines of T-SQL (tables, views, load procedure, checks), changing the pipelines and logins, and comparing every figure again, with no gain. Look at it again if the free offer ends or no longer covers the use, or if the project leaves Azure. | active |
 | D19 | 2026-12-06 | **Key Vault with RBAC, soft delete 7 days, no purge protection** | Roles instead of access policies; the vault can be deleted for good when the project ends. | active |
 
 ## 3. Security and privacy

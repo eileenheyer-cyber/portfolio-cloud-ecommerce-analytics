@@ -28,6 +28,16 @@ The repository is public: business figures of the shop are left out (removed fro
 - [ ]
 -->
 
+## 2026-12-27 – Tests on GitHub, documents without business figures
+
+**Done**
+- **Tests on GitHub** (set up on the evening of 2026-12-26): code check and app tests run on every pull request and on `main`
+  (`.github/workflows/tests.yml`), with made-up data only
+- **Business figures left out** of all documents; amounts and order numbers in the data dictionary are invented
+
+**Decisions**
+- D144: the database stays on Azure SQL, no move to PostgreSQL – see decisions.md
+
 ## 2026-12-26 – Night run checked, private agent pages
 
 **Done**
