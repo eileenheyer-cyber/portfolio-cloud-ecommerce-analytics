@@ -1,9 +1,9 @@
 # Daily Run Guide
 
-How the extract runs every night and the load every Monday without anyone starting it: what triggers what, in which order, what happens when
+How the extract runs every night and the load every Sunday without anyone starting it: what triggers what, in which order, what happens when
 something fails, and how to start, watch and check a run by hand.
 
-**Status (2026-12-27):** the files are saved every night (timer at 03:00 UTC), the database is loaded once a week, on Monday
+**Status (2026-12-27):** the files are saved every night (timer at 03:00 UTC), the database is loaded once a week, on Sunday
 (D145; daily from 2026-12-07 to 2026-12-27). Since 2026-12-08 the
 pipeline also runs the data quality checks and loads the mart; since 2026-12-11 it loads the DHL costs. Night run of
 2026-12-11: `pl_daily_load` 5 min 41 s, 63 checks, no errors.
@@ -23,7 +23,7 @@ How the parts were built: [pipeline_guide.md](pipeline_guide.md) (lake, Data Fac
                    ├─ ga4                            (GA4 Data API, 6 reports)
                    ├─ gsc                            (Search Console API)
                    │     └─► 11 JSON files in the lake (stluandlalake / raw)
-                   └─ Monday: start pl_daily_load(load_date)  (Data Factory API)
+                   └─ Sunday: start pl_daily_load(load_date)  (Data Factory API)
             Data Factory adf-luandla-analytics
               └─ pl_daily_load(load_date)                                  ≈ 6 min
                    ├─ pl_copy_woocommerce_to_raw   7 tables
@@ -51,7 +51,7 @@ starts Data Factory. Data Factory has no trigger of its own.
 | What starts | Started by | When | Shown as |
 |---|---|---|---|
 | `daily_extract` (Function App) | Timer trigger `0 0 3 * * *` | Every day 03:00 UTC (04:00 German winter time, 05:00 summer time) | Application Insights: *Executing 'Functions.daily_extract'* |
-| `pl_daily_load` | The function, through the Data Factory API (`pipelines.create_run`) | Monday, right after the last file is saved; after a failed run also on the next days | Data Factory monitor: *Manueller Trigger* |
+| `pl_daily_load` | The function, through the Data Factory API (`pipelines.create_run`) | Sunday, right after the last file is saved; after a failed run also on the next days | Data Factory monitor: *Manueller Trigger* |
 | `pl_copy_woocommerce_to_raw` | `pl_daily_load` (Execute Pipeline activity) | First | Data Factory monitor: the run ID of `pl_daily_load` |
 | `pl_copy_ga4_to_raw` | `pl_daily_load` | After WooCommerce succeeded | Same |
 | `pl_copy_gsc_to_raw` | `pl_daily_load` | After GA4 succeeded | Same |
@@ -68,8 +68,8 @@ extract has finished or failed. Started by the function, the load begins exactly
 a failed extract.
 
 **Schedule:** the timer runs every night and saves all files. `start_weekly_load` in `function_app/data_factory.py` then asks
-Data Factory whether `pl_daily_load` has already succeeded this week (Monday to Sunday, UTC) and starts it only if not. So the
-load runs on Monday; if it fails, the function tries again every night until it works. Reason: Data Factory is billed per run,
+Data Factory whether `pl_daily_load` has already succeeded this week (Sunday to Saturday, UTC) and starts it only if not. So the
+load runs on Sunday; if it fails, the function tries again every night until it works. Reason: Data Factory is billed per run,
 the function is free. A change of the schedule needs a new deployment.
 
 **Newer data in between:** start `pl_daily_load` by hand with today's date (Part 4); the files are already there. A load by hand

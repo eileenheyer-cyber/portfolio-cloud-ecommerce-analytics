@@ -2,7 +2,7 @@
 # AZURE FUNCTION APP: DAILY EXTRACTION
 # Runs every day: extracts WooCommerce (incl. refunds), GA4, Search Console
 # and MailPoet data and saves it to the Data Lake (raw container).
-# Once a week (Monday) it then starts the Data Factory pipeline
+# Once a week (Sunday) it then starts the Data Factory pipeline
 # pl_daily_load, which loads the files into the raw tables (D145).
 # ============================================================
 

@@ -6,7 +6,7 @@ Beschreibt jede Tabelle und Spalte im Schema `mart` (Sternschema für Power BI, 
 (Ergebnisse der Datenqualitätsprüfungen, [unten](#schema-dq--datenqualität)). Vorab eine kurze Übersicht der Raw-Tabellen
 ([Quellenübersicht](#raw-schicht--quellenübersicht)).
 
-- **Befüllung:** alle Tabellen werden einmal pro Woche (montags, D145) von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
+- **Befüllung:** alle Tabellen werden einmal pro Woche (sonntags, D145) von `mart.usp_load_mart` komplett neu geladen (Full Refresh) –
   Quelle sind die Staging-Views.
 - **Schlüssel -1:** „unbekannt“ (z. B. gelöschtes Produkt, Bestellung ohne E-Mail). So findet jede Faktenzeile
   einen Partner in der Dimension.

@@ -40,7 +40,7 @@ The repository is public: business figures of the shop are left out (removed fro
 
 **Decisions**
 - D144: the database stays on Azure SQL, no move to PostgreSQL – see decisions.md
-- D145: extract every night, load the database on Mondays
+- D145: extract every night, load the database on Sundays
 
 ## 2026-12-26 – Night run checked, private agent pages
 

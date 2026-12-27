@@ -13,7 +13,7 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 
 | | |
 |---|---|
-| **Betrieb** | Läuft seit 2026-12-06 automatisch in Azure: Extraktion jede Nacht, Laden montags (bis 2026-12-27 täglich) |
+| **Betrieb** | Läuft seit 2026-12-06 automatisch in Azure: Extraktion jede Nacht, Laden sonntags (bis 2026-12-27 täglich) |
 | **Umfang pro Lauf** | 4 Quellen → 14 JSON-Dateien + 3 CSV (DHL, Betriebskosten, Newsletter) → 21 Raw-Tabellen → 19 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: ein kleiner Online-Shop mit 67 Produkten, Webdaten seit 2025-11 |
@@ -95,7 +95,7 @@ Das ursprüngliche Konzept aus Phase 1: [docs/architecture.png](docs/architectur
 2. **Extraktion** – Die Function liest die drei APIs nacheinander und speichert jede Antwort als
    `raw/<quelle>/<name>_<datum>.json` im Data Lake. Scheitert eine Quelle, stoppt der Lauf, und Data Factory wird
    nicht gestartet.
-3. **Laden** – Montags startet die Function `pl_daily_load` (scheitert der Lauf, versucht sie es an den nächsten Tagen erneut). Diese führt die Pipelines für WooCommerce, GA4 und Search
+3. **Laden** – Sonntags startet die Function `pl_daily_load` (scheitert der Lauf, versucht sie es an den nächsten Tagen erneut). Diese führt die Pipelines für WooCommerce, GA4 und Search
    Console nacheinander aus (jeweils nur nach Erfolg der vorherigen). Jeder Kopierschritt leert seine Raw-Tabelle und
    lädt die Datei des Tages.
 4. **Staging** – Views für Typen, leere Werte und Namen; nichts muss geladen werden.

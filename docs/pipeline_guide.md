@@ -27,7 +27,7 @@ subscription (moved from a university subscription on 2026-12-02).
 | Azure SQL Database (serverless, free offer) | `ecommerce-analytics-db` | Target, with schemas `raw`, `staging`, `mart` |
 | Storage account (ADLS Gen2) | `stluandlalake`, container `raw` | Landing zone for the JSON files |
 | Data Factory | `adf-luandla-analytics` | Loads the files into SQL |
-| Function App (Flex Consumption, Python 3.13) | `fn-luandla-analytics`, storage account `stluandlafunc` | Runs the extract every day at 03:00 UTC and starts the load on Mondays ([function_app_guide.md](function_app_guide.md)) |
+| Function App (Flex Consumption, Python 3.13) | `fn-luandla-analytics`, storage account `stluandlafunc` | Runs the extract every day at 03:00 UTC and starts the load on Sundays ([function_app_guide.md](function_app_guide.md)) |
 | Key Vault | `kv-luandla-analytics` | API keys for the Function App ([terraform_guide.md](terraform_guide.md)) |
 
 **Security:** no passwords, no storage keys.
@@ -127,7 +127,7 @@ publish branch `adf_publish`).
 ## Step 7: Run a load
 
 **Automatically (since 2026-12-06):** the Function App's timer starts `daily_extract` at 03:00 UTC; it writes all
-files and, on Mondays, then starts `pl_daily_load` with the same `load_date` (D145). Triggers, run order, failures and manual runs:
+files and, on Sundays, then starts `pl_daily_load` with the same `load_date` (D145). Triggers, run order, failures and manual runs:
 [daily_run_guide.md](daily_run_guide.md).
 
 **One source by hand** (for example after changing a module):

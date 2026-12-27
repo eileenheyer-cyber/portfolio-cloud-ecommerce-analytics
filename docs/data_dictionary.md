@@ -6,7 +6,7 @@ Describes every table and column in the `mart` schema (star schema for the Strea
 schema (results of the data quality checks, [below](#schema-dq--data-quality)). First, a short overview of the raw
 tables ([source overview](#raw-layer--source-overview)).
 
-- **Loading:** every table is fully reloaded once a week (Monday, D145) by `mart.usp_load_mart` (full refresh) from the staging views. Only `fact_stock_daily` keeps its history (D141).
+- **Loading:** every table is fully reloaded once a week (Sunday, D145) by `mart.usp_load_mart` (full refresh) from the staging views. Only `fact_stock_daily` keeps its history (D141).
 - **Key -1:** "unknown" (e.g. a deleted product, an order without an e-mail). This way every fact row finds a partner
   in the dimension.
 - **Amounts:** in EUR. "Net" = without VAT. Amounts and order numbers in the examples are invented.

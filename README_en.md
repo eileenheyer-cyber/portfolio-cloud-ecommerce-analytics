@@ -12,7 +12,7 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 
 | | |
 |---|---|
-| **Operation** | Running automatically in Azure since 2026-12-06: extraction every night, loading on Mondays (daily until 2026-12-27) |
+| **Operation** | Running automatically in Azure since 2026-12-06: extraction every night, loading on Sundays (daily until 2026-12-27) |
 | **Per run** | 4 sources → 14 JSON files + 3 CSV (DHL, operating costs, newsletters) → 21 raw tables → 19 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: a small online shop with 67 products, web data since 2025-11 |
@@ -94,7 +94,7 @@ The original concept from phase 1: [docs/architecture.png](docs/architecture.png
 2. **Extract** – the function reads the three APIs one after another and saves each response as
    `raw/<source>/<name>_<date>.json` in the data lake. If a source fails, the run stops and Data Factory is not
    started.
-3. **Load** – on Mondays the function starts `pl_daily_load` (if the run fails, it tries again on the next days). It runs the pipelines for WooCommerce, GA4 and Search Console one
+3. **Load** – on Sundays the function starts `pl_daily_load` (if the run fails, it tries again on the next days). It runs the pipelines for WooCommerce, GA4 and Search Console one
    after another (each only after the previous one succeeded). Every copy step empties its raw table and loads the
    day's file.
 4. **Staging** – views for types, empty values and names; nothing has to be loaded.
