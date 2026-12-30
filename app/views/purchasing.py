@@ -120,7 +120,7 @@ def value_panel(shop, today, brand, added):
     # A night without a load keeps the value of the day before
     value = df.groupby("date")["value"].sum()
     value = value.reindex(pd.date_range(value.index[0], today)).ffill()
-    box = st.container(key="panel_hero", height=320, border=False)
+    box = st.container(key="panel_hero", height=ui.HERO, border=False)
     # Variants are recorded later than the products: compare only days with the same scope
     has_variants = (df["variation_key"] > 0).any() and shop.variants_since in value.index[1:]
     new_scope = shop.variants_since if has_variants else None
@@ -139,11 +139,11 @@ def value_panel(shop, today, brand, added):
         x=value.index,
         y=value,
         mode="lines",
-        line={"color": ui.GREEN, "width": 1.6, "shape": "hv"},
+        line={"color": ui.FOCUS, "width": 2.4, "shape": "hv"},
         fill="tozeroy",
         fillgradient={
             "type": "vertical",
-            "colorscale": [[0, "rgba(31,138,98,0)"], [1, "rgba(31,138,98,.28)"]],
+            "colorscale": [[0, "rgba(61,91,224,0)"], [1, "rgba(61,91,224,.24)"]],
         },
         hovertemplate="%{x|%d.%m.%Y}: %{y:,.2f} €<extra></extra>",
     )
@@ -154,7 +154,7 @@ def value_panel(shop, today, brand, added):
         x=steps.index,
         y=value[steps.index],
         mode="markers+text",
-        marker={"size": 5, "color": ui.GREEN},
+        marker={"size": 5, "color": ui.FOCUS},
         text=[f"+{eur(v)}" for v in steps],
         textposition="top left",
         cliponaxis=False,

@@ -95,7 +95,7 @@ def visits_panel(shop, period, channel, web):
     days = visits.groupby("date")["sessions"].sum()
     in_period = shop.web.loc[period(shop.web["date"]), "date"]
 
-    box = st.container(key="panel_hero", height=320, border=False)
+    box = st.container(key="panel_hero", height=ui.HERO, border=False)
     if in_period.empty:
         ui.empty(box)
         return
@@ -132,7 +132,7 @@ def visits_panel(shop, period, channel, web):
         x=x,
         y=value,
         name="Google Ads ran",
-        marker_color=[ui.GREEN if c > 0 else ui.GREY for c in cost],
+        marker_color=[ui.FOCUS if c > 0 else ui.GREY for c in cost],
         text=[num(v) if grain != "Daily" or v == top else "" for v in value],
         textposition="outside",
         textfont={"size": 10},
@@ -155,7 +155,7 @@ def visits_panel(shop, period, channel, web):
     has_earlier = any(v is not None for v in earlier)
     before = "same months a year earlier" if grain == "Monthly" else "period before"
     box.html(
-        f"<div class='key'><i style='background:{ui.GREEN}'></i>with Google Ads"
+        f"<div class='key'><i style='background:{ui.FOCUS}'></i>with Google Ads"
         f"<i style='background:{ui.GREY}'></i>without ads"
         + (f"<i class='dot'></i>{before}" if has_earlier else "")
         + "</div>"
@@ -181,7 +181,7 @@ def funnel_panel(steps):
     names = ["Visits", "Add to cart", "Checkout started", "Orders"]
     for i, (name, count) in enumerate(zip(names, steps, strict=True)):
         share = count / steps[0]
-        color = ui.GREEN if i == 3 else ui.SLATE
+        color = ui.FOCUS if i == 3 else ui.SLATE
         html += (
             f"<div><div class='l'>{name}</div><div class='c'>{num(count)}<span>{pct(share)}</span></div>"
             f"<div class='bar'><i style='width:{max(min(share, 1) * 100, 0.8):.1f}%;background:{color}'></i></div></div>"
@@ -287,7 +287,7 @@ def google_panel(shop, period):
     fig.add_bar(
         x=[f"{MONTHS[p.month - 1]} {p.year % 100}" for p in g.index],
         y=g["clicks"],
-        marker_color=[ui.GREEN if v == top else ui.GREY for v in g["clicks"]],
+        marker_color=[ui.FOCUS if v == top else ui.GREY for v in g["clicks"]],
         text=[num(v) for v in g["clicks"]],
         textposition="outside",
         textfont={"size": 10},

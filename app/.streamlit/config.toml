@@ -1,13 +1,13 @@
 [theme]
 base = "light"
-primaryColor = "#1F8A62"
-backgroundColor = "#F2F6F3"
+primaryColor = "#3D5BE0"
+backgroundColor = "#ECEDF2"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#17251E"
-baseRadius = "7px"
+textColor = "#17181F"
+baseRadius = "12px"
 baseFontSize = 14
 buttonRadius = "full"
-borderColor = "#E2E9E5"
+borderColor = "#DDDFE8"
 font = "'Avenir Next', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif"
 
 [client]
@@ -22,4 +22,4 @@ address = "localhost"
 headless = true
 
 [theme.sidebar]
-backgroundColor = "#F2F6F3"
+backgroundColor = "#ECEDF2"
