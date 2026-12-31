@@ -28,6 +28,45 @@ The repository is public: business figures of the shop are left out (removed fro
 - [ ]
 -->
 
+## 2026-12-31 – Portfolio home page: new top
+
+**Done**
+- **New blue top on the [portfolio home page](https://eileenheyer-cyber.github.io/Yuanyuan_zhang.github.io/)**: new headline and intro text,
+  two product photos that stand for the two main projects; checked at computer and phone size and on the public address
+- Home page, Pennydrop and the Lula case study are online and tested on their public addresses
+
+**Problems & solutions**
+- The pages uploaded on 2026-12-30 came online only after more than two hours → delay at GitHub (jobs waited in the queue), not
+  an error in the pages; waited instead of starting the jobs again
+
+**Open / next steps**
+- [ ] Portfolio: German version of the home page
+- [ ] Pennydrop: Impressum and privacy page, then allow search engines (`noindex` until then)
+- [ ] After 2027-01-01 (new free amount of the database): open the app with live data, check that the second start uses the copy
+- [ ] Check the Sunday load of 2027-01-03; check the database use at the end of January
+- [ ] Then merge `feature/market-search-agent` into `main`
+- [ ] README: the number of quality checks is out of date
+
+## 2026-12-30 – New look of the app, local data copy, portfolio website
+
+**Done**
+- **New look of the app** (D147): soft light grey, white cards, cobalt blue as the main colour, menu at the top
+- **The app starts from a copy of the data on the Mac** (D148) and asks the database again only after the Sunday load or with
+  *Load new data*; tests with made-up data in `app/tests/test_data.py`
+- **Marketing agent** built in the private repository (D143); the public page stays a placeholder
+- **Pennydrop**: showcase website for this project (the app, the data platform behind it, a small demo with made-up figures), published
+  under the portfolio website
+- **Portfolio home page rebuilt** for employers: two main projects (Lula, Pennydrop), then the other projects, skills, articles and
+  contact. The Lula case study is new; the older Lula page forwards to it
+
+**Decisions**
+- D147: soft light look with cobalt blue, replaces D140 – see decisions.md
+- D148: the app starts from a local copy of the data
+
+**Problems & solutions**
+- The app could not load data → the monthly free amount of the database was used up, it is paused until 2027-01-01. The local
+  copy (D148) keeps the app from waking the database at every start
+
 ## 2026-12-27 – Tests on GitHub, documents without business figures
 
 **Done**
