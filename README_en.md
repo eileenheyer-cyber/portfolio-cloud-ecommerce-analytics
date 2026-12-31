@@ -13,10 +13,10 @@ Portfolio project for the course **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Operation** | Running automatically in Azure since 2026-12-06: extraction every night, loading on Sundays (daily until 2026-12-27) |
-| **Per run** | 4 sources → 15 JSON files + 3 CSV (DHL, operating costs, newsletters) → 22 raw tables → 19 mart tables |
+| **Per run** | 4 sources → 15 JSON files + 3 CSV (DHL, operating costs, newsletters) → 22 raw tables → 20 mart tables |
 | **Run time** | about 7 minutes (extraction about 40 s, loading about 6 min; first scheduled run 2026-12-07) |
 | **Data volume** | small: a small online shop with 67 products, web data since 2025-11 |
-| **Data quality** | 61 automated checks per run; broken raw data never reaches the mart |
+| **Data quality** | more than 100 automated checks per full run; broken raw data never reaches the mart |
 | **Credentials** | no passwords or keys in the code – managed identity and Key Vault |
 | **Status** | raw, staging and mart implemented; Streamlit dashboards run locally, AI agents in progress ([roadmap](#roadmap)) |
 
@@ -171,7 +171,7 @@ All columns: [Data dictionary (English)](docs/data_dictionary.md) · [Datenwört
 
 ## Data quality
 
-Every run checks the data twice and writes every result to `dq.check_results` (61 results per night):
+Every run checks the data twice and writes every result to `dq.check_results` (more than 100 results per full run):
 
 | Stage | Checks | On an error |
 |---|---|---|

@@ -14,10 +14,10 @@ Portfolio-Projekt im Kurs **Cloud Programming** (IU, DLBSEPCP01_D).
 | | |
 |---|---|
 | **Betrieb** | Läuft seit 2026-12-06 automatisch in Azure: Extraktion jede Nacht, Laden sonntags (bis 2026-12-27 täglich) |
-| **Umfang pro Lauf** | 4 Quellen → 15 JSON-Dateien + 3 CSV (DHL, Betriebskosten, Newsletter) → 22 Raw-Tabellen → 19 Mart-Tabellen |
+| **Umfang pro Lauf** | 4 Quellen → 15 JSON-Dateien + 3 CSV (DHL, Betriebskosten, Newsletter) → 22 Raw-Tabellen → 20 Mart-Tabellen |
 | **Laufzeit** | ca. 7 Minuten (Extraktion ca. 40 s, Laden ca. 6 min; erster automatischer Lauf 2026-12-07) |
 | **Datenvolumen** | klein: ein kleiner Online-Shop mit 67 Produkten, Webdaten seit 2025-11 |
-| **Datenqualität** | 61 automatische Prüfungen pro Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
+| **Datenqualität** | über 100 automatische Prüfungen pro vollständigem Lauf; fehlerhafte Rohdaten erreichen den Mart nicht |
 | **Zugangsdaten** | keine Passwörter oder Schlüssel im Code – Managed Identity und Key Vault |
 | **Stand** | Raw, Staging und Mart umgesetzt; Streamlit-Dashboards laufen lokal, KI-Agenten in Arbeit ([Roadmap](#roadmap)) |
 
@@ -172,7 +172,7 @@ Alle Spalten: [Datenwörterbuch (Deutsch)](docs/data_dictionary_de.md) · [Data 
 
 ## Datenqualität
 
-Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (61 Ergebnisse pro Nacht):
+Jeder Lauf prüft die Daten zweimal und schreibt jedes Ergebnis nach `dq.check_results` (über 100 Ergebnisse pro vollständigem Lauf):
 
 | Stufe | Prüfungen | Bei einem Fehler |
 |---|---|---|
