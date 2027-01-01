@@ -30,7 +30,7 @@ def render(shop):
     # Next to the answers there is no room for two columns
     left, right = [st.container(), st.container()] if ui.chat_open() else ui.row([2.1, 1])
     with left:
-        box = st.container(key="panel_hero", height=320, border=False)
+        box = st.container(key="panel_hero", height=ui.HERO, border=False)
         diff = change(m["net_sales"], p["net_sales"])
         side = f"<div class='up'><b>{diff}</b><div class='n'>{name} vs {previous}</div></div>"
         box.html(
@@ -113,11 +113,11 @@ def sales_curve(months, sales):
         x=xs,
         y=ys,
         mode="lines",
-        line={"color": ui.GREEN, "width": 1.6},
+        line={"color": ui.FOCUS, "width": 2.4},
         fill="tozeroy",
         fillgradient={
             "type": "vertical",
-            "colorscale": [[0, "rgba(31,138,98,0)"], [1, "rgba(31,138,98,.32)"]],
+            "colorscale": [[0, "rgba(61,91,224,0)"], [1, "rgba(61,91,224,.28)"]],
         },
         hoverinfo="skip",
     )
@@ -127,7 +127,7 @@ def sales_curve(months, sales):
         x=list(range(len(sales))),
         y=sales,
         mode="markers+text",
-        marker={"size": 5, "color": ui.GREEN, "opacity": [1 if v else 0 for v in large]},
+        marker={"size": 5, "color": ui.FOCUS, "opacity": [1 if v else 0 for v in large]},
         text=[eur(v) if keep else "" for v, keep in zip(sales, large, strict=True)],
         # A low point between two higher months gets its number below the curve
         textposition=[
@@ -169,10 +169,10 @@ def margin_line(df):
         y=y,
         mode="lines+markers+text",
         line={"color": ui.SLATE, "width": 1.2},
-        marker={"size": 6, "color": [ui.WARNING if v < 0 else ui.GREEN for v in y]},
+        marker={"size": 6, "color": [ui.WARNING if v < 0 else ui.FOCUS for v in y]},
         text=[eur(v) for v in y],
         textposition=[label_side(list(y), i) for i in range(len(y))],
-        textfont={"size": 10, "color": [ui.WARNING if v < 0 else ui.GREEN for v in y]},
+        textfont={"size": 10, "color": [ui.WARNING if v < 0 else ui.FOCUS for v in y]},
         cliponaxis=False,
         hovertemplate="%{x}: %{y:,.2f} € contribution margin<extra></extra>",
     )
@@ -201,7 +201,7 @@ def cost_steps(c):
     ]:
         start = 0.0 if is_total else level
         level = value if is_total else level + value
-        color = (ui.WARNING if value < 0 else ui.GREEN) if is_total else ui.GREY
+        color = (ui.WARNING if value < 0 else ui.FOCUS) if is_total else ui.GREY
         fig.add_bar(
             y=[label],
             x=[value],

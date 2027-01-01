@@ -8,55 +8,73 @@ import streamlit as st
 
 from metrics import MONTHS, Period
 
-# Fresh look (D140): white cards on light green grey. Green = focus, grey green = context, orange = warning only
-GREEN, DEEP, PALE = "#1F8A62", "#14694A", "#9FD5BC"
-GREY, SLATE = "#C2D0C8", "#7C9187"
-WARNING, GOLD = "#C94A1B", "#E6B84A"
-TEXT, MUTED = "#17251E", "#5D7067"
-PAGE, CARD, RAISED, LINE = "#F2F6F3", "#FFFFFF", "#E3EFE8", "#E2E9E5"
+# Soft look: white cards on cool grey, colours of two candles of the shop. Blue = focus, blue grey = context,
+# orange = second colour, red = losses only
+FOCUS, DEEP, PALE = "#3D5BE0", "#22348F", "#A9B8F5"
+GREY, SLATE = "#CDD0DC", "#7D8194"
+WARNING, ORANGE = "#C2331F", "#EE8A45"
+GOOD, GOOD_BACK, OPEN, OPEN_BACK = "#17694A", "#DFF3E8", "#96480F", "#FDEBDD"
+TEXT, MUTED = "#17181F", "#5C5E69"
+PAGE, CARD, RAISED, LINE = "#ECEDF2", "#FBFBFD", "#E6EAFD", "#E4E5EC"
+BRAND = FOCUS
+LOGO = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width='134' height='30'><text x='0' y='23' "
+    f"font-family='Times,Times New Roman,serif' font-weight='600' font-size='32' fill='{BRAND}'>luandla</text></svg>"
+)
 CLEAR = "rgba(0,0,0,0)"
 SANS = "'Avenir Next', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif"
 
 # Colours and corners of buttons and fields come from .streamlit/config.toml
-SURFACE = f"background: {CARD}; border: 1px solid {LINE}; border-radius: 12px; box-shadow: 0 1px 2px rgba(30,50,40,.04), 0 6px 18px rgba(30,50,40,.05)"
+HERO = 352  # height of the large chart and of the key figures next to it
+SHADOW = "0 1px 2px rgba(30,35,70,.04), 0 10px 30px rgba(30,35,70,.06)"
+SURFACE = f"background: {CARD}; border: 0; border-radius: 22px; box-shadow: {SHADOW}"
+SOFT = "linear-gradient(135deg, #DFE5FE, #F1F0FC 55%, #FCEFE4)"  # the main card of a page
 CSS = f"""<style>
-.stMainBlockContainer {{ padding: 3.6rem 1.8rem 2rem; max-width: 1700px; }}
-.stMainBlockContainer [data-testid="stVerticalBlock"], .stMainBlockContainer [data-testid="stHorizontalBlock"] {{ gap: .7rem; }}
-[data-testid="stHeader"] {{ background: transparent; }}
-/* Tabs: text with a green line under the active one */
-[data-testid="stButtonGroup"] [role="radiogroup"] {{ gap: 1.2rem; }}
-[data-testid="stButtonGroup"] button {{ border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 2px; }}
-[data-testid="stButtonGroup"] button p {{ color: {MUTED}; font-size: .95rem; }}
-[data-testid="stButtonGroup"] button[aria-checked="true"] {{ box-shadow: inset 0 -1px 0 {GREEN}; }}
-[data-testid="stButtonGroup"] button[aria-checked="true"] p {{ color: {TEXT}; font-weight: 500; }}
+.stMainBlockContainer {{ padding: 5.4rem 1.8rem 2rem; max-width: 1600px; }}
+.stMainBlockContainer [data-testid="stVerticalBlock"], .stMainBlockContainer [data-testid="stHorizontalBlock"] {{ gap: 1rem; }}
+/* Menu at the top: pills, the open page is white */
+[data-testid="stHeader"] {{ background: {PAGE}; height: 4.4rem; padding: 0 .9rem; }}
+[data-testid="stTopNav"] {{ gap: 6px; }}
+[data-testid="stTopNavLink"] {{ background: rgba(255,255,255,.55); border-radius: 22px; padding: 8px 16px; }}
+[data-testid="stTopNavLink"]:hover {{ background: {CARD}; }}
+[data-testid="stTopNavLink"][aria-current="page"] {{ background: {CARD}; box-shadow: {SHADOW}; }}
+/* Tabs of a page: pills as well */
+[data-testid="stButtonGroup"] [role="radiogroup"] {{ gap: 6px; flex-wrap: wrap; }}
+[data-testid="stButtonGroup"] button {{ border: 0 !important; border-radius: 20px !important; background: rgba(255,255,255,.55) !important; padding: 5px 15px; }}
+[class*="st-key-panel"] [data-testid="stButtonGroup"] button {{ background: {PAGE} !important; }}
+[data-testid="stButtonGroup"] button p {{ color: {TEXT}; font-size: .93rem; }}
+[data-testid="stButtonGroup"] button[aria-checked="true"] {{ background: {CARD} !important; box-shadow: {SHADOW}; }}
+[class*="st-key-panel"] [data-testid="stButtonGroup"] button[aria-checked="true"] {{ background: {RAISED} !important; box-shadow: none; }}
+[data-testid="stButtonGroup"] button[aria-checked="true"] p {{ font-weight: 600; }}
+[class*="st-key-panel"] [data-testid="stButtonGroup"] button[aria-checked="true"] p {{ color: {DEEP}; }}
 /* Filters in the row of the tabs, summary below */
 .st-key-header [data-testid="stSelectbox"] label p {{ color: {MUTED}; font-size: .75rem; }}
 .sub {{ color: {MUTED}; font-size: .95rem; }}
 /* Key figures */
 .kpibox {{ container-type: inline-size; }}
-.kpis {{ display: grid; grid-template-columns: 1.5fr 1.5fr 1fr 1fr 1fr 1fr; gap: .7rem; }}
-.kpi {{ {SURFACE}; padding: 11px 15px; min-width: 0; }}
+.kpis {{ display: grid; grid-template-columns: 1.5fr 1.5fr 1fr 1fr 1fr 1fr; gap: 1rem; }}
+.kpi {{ {SURFACE}; padding: 14px 20px; min-width: 0; }}
 .kpi .l {{ font-size: .84rem; color: {MUTED}; }}
-.kpi .v {{ font-size: 1.4rem; font-weight: 400; letter-spacing: -.01em; color: {TEXT}; margin: 2px 0 1px; white-space: nowrap; }}
+.kpi .v {{ font-size: 1.5rem; font-weight: 400; letter-spacing: -.02em; color: {TEXT}; margin: 2px 0 1px; white-space: nowrap; }}
 .kpi .n {{ font-size: .78rem; color: {MUTED}; }}
-.kpi.main .v {{ font-size: 1.75rem; line-height: 1.25; }}
+.kpi.main .v {{ font-size: 1.8rem; line-height: 1.25; }}
 .bad {{ color: {WARNING} !important; }}
 @container (max-width: 1050px) {{ .kpis {{ grid-template-columns: 1fr 1fr 1fr; }} .kpi.main .v {{ font-size: 1.4rem; }} }}
 @container (max-width: 520px) {{ .kpis {{ grid-template-columns: 1fr 1fr; }} }}
 /* Overview: large net sales next to the other key figures */
 .hero {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }}
 .hero .l, .hero .n {{ color: {MUTED}; font-size: .84rem; }}
-.hero .v {{ font-size: 2.5rem; font-weight: 400; letter-spacing: -.02em; line-height: 1.2; color: {TEXT}; white-space: nowrap; }}
-.hero .up {{ text-align: right; }} .hero .up b {{ font-size: 1.2rem; font-weight: 500; color: {GREEN}; }}
-.tiles {{ display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: .7rem; height: 320px; }}
+.hero .v {{ font-size: 3.1rem; font-weight: 300; letter-spacing: -.03em; line-height: 1.2; color: {TEXT}; white-space: nowrap; }}
+.hero .up {{ text-align: right; }} .hero .up b {{ font-size: 1.2rem; font-weight: 500; color: {FOCUS}; }}
+.tiles {{ display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 1rem; height: {HERO}px; }}
 .tiles .kpi {{ display: flex; flex-direction: column; justify-content: center; }}
 .tiles .kpi:first-child {{ grid-column: 1 / 3; }}
 /* Panels */
-[class*="st-key-panel"], .agent {{ {SURFACE}; padding: 14px 18px; }}
-.st-key-panel_hero {{ background: linear-gradient(135deg, #D3EFE1, #EAF7F0 45%, {CARD}); border-color: #CFE6DA; }}
-.kpi.warn {{ background: linear-gradient(135deg, #FDEBDD, {CARD} 75%); border-color: #F5DECD; }}
-.ptitle {{ font-size: .95rem; font-weight: 500; color: {TEXT}; line-height: 1.3; }}
-.ptitle.page {{ font-size: 1.4rem; font-weight: 400; }}
+[class*="st-key-panel"], .agent {{ {SURFACE}; padding: 18px 22px; }}
+.st-key-panel_hero {{ background: {SOFT}; }}
+.kpi.warn {{ background: linear-gradient(135deg, #FBE3DF, {CARD} 80%); }}
+.ptitle {{ font-size: 1rem; font-weight: 600; color: {TEXT}; line-height: 1.3; }}
+.ptitle.page {{ font-size: 2.5rem; font-weight: 300; letter-spacing: -.03em; line-height: 1.15; }}
 .psub {{ font-size: .8rem; color: {MUTED}; margin-top: 2px; }}
 .tbl {{ overflow: auto; container-type: inline-size; }}
 .tbl table {{ width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }}
@@ -71,7 +89,7 @@ CSS = f"""<style>
 /* Ranking: name, bar, value, note */
 .rank {{ display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(30px, 1fr) auto 46px; gap: 7px 12px; align-items: center; font-size: .86rem; color: {TEXT}; }}
 .rank span {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.9; }}
-.rank i {{ height: 4px; border-radius: 2px; background: {GREY}; }} .rank i.first {{ background: {GREEN}; }}
+.rank i {{ height: 9px; border-radius: 5px; background: {PALE}; }} .rank i.first {{ background: {FOCUS}; }}
 .rank em {{ font-style: normal; text-align: right; }} .rank .h, .rank em.m {{ color: {MUTED}; }} .rank .h {{ font-size: .75rem; }}
 .empty {{ color: {MUTED}; padding: 24px 0; }}
 /* Marketing: steps from visit to order, legend, list of figures */
@@ -82,22 +100,18 @@ CSS = f"""<style>
 .key {{ font-size: .75rem; color: {MUTED}; }} .key i {{ display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 6px 0 16px; }}
 .key i:first-child {{ margin-left: 0; }} .key i.dot {{ width: 14px; height: 0; border-top: 1px dotted {SLATE}; border-radius: 0; vertical-align: middle; }}
 .facts div {{ display: flex; justify-content: space-between; font-size: .86rem; color: {TEXT}; padding: 5px 0; border-bottom: 1px solid {LINE}; }}
-.facts div span:first-child {{ color: {MUTED}; }} .facts div:last-child {{ border: 0; }} .facts div:last-child span:last-child {{ color: {GREEN}; }}
-[data-testid="stSidebar"] {{ border-right: 1px solid {LINE}; }}
-[data-testid="stSidebarNavLink"][aria-current="page"] {{ background: {RAISED}; box-shadow: inset 2px 0 0 {GREEN}; }}
-[data-testid="stSidebarNav"]::before {{ content: "LUANDLA"; display: block; padding: 0 1.2rem 1rem; font-size: 1.05rem;
-  font-weight: 500; letter-spacing: .2em; color: {DEEP}; }}
+.facts div span:first-child {{ color: {MUTED}; }} .facts div:last-child {{ border: 0; }} .facts div:last-child span:last-child {{ color: {FOCUS}; }}
 /* Question bar */
-[data-testid="stChatInput"] {{ border: 1px solid {DEEP}; border-radius: 22px; }}
+[data-testid="stChatInput"] {{ border: 0; border-radius: 26px; background: #fff; box-shadow: {SHADOW}; }}
 [data-testid="stChatInput"] > div {{ border: 0; border-radius: 22px; }}
 /* The answers stay in view while the dashboard scrolls */
-[data-testid="stColumn"]:has(.st-key-chat) {{ position: sticky; top: 3.6rem; align-self: flex-start; }}
+[data-testid="stColumn"]:has(.st-key-chat) {{ position: sticky; top: 5.4rem; align-self: flex-start; }}
 .st-key-chat {{ max-height: calc(100vh - 250px); overflow-y: auto; flex-wrap: nowrap; {SURFACE}; padding: 16px 18px; }}
 .st-key-chat table {{ font-size: .82rem; }}
-.question {{ background: {RAISED}; color: {TEXT}; border-radius: 8px; padding: 7px 12px; font-size: .9rem; }}
+.question {{ background: {RAISED}; color: {TEXT}; border-radius: 14px; padding: 9px 15px; font-size: .9rem; }}
 .agent {{ min-height: 125px; font-size: .9rem; }}
 .badge {{ font-size: .72rem; font-weight: 600; border-radius: 10px; padding: 2px 9px; background: {LINE}; color: {MUTED}; margin-left: 8px; vertical-align: middle; }}
-.badge.on {{ background: {GREEN}; color: {PAGE}; }}
+.badge.on {{ background: {GOOD_BACK}; color: {GOOD}; }}
 </style>"""
 
 
@@ -253,6 +267,8 @@ def facts(box, items: list[tuple[str, str]], warn: bool):
 
 
 def panel(name: str, title: str, subtitle: str, height: int):
+    if isinstance(height, int):
+        height += 22  # the wide inner margin of the cards
     box = st.container(key=f"panel_{name}", height=height, border=False)
     box.html(f"<div class='ptitle'>{escape(title)}</div><div class='psub'>{escape(subtitle)}</div>")
     return box
@@ -278,7 +294,7 @@ def table(
             text, style = escape(str(fmt(row[col]))), ""
             if col == bar and top > 0:
                 width = max(row[col], 0) / top * 100
-                style = f" style='background:linear-gradient(90deg,rgba(31,138,98,.16) {width:.0f}%,transparent {width:.0f}%)'"
+                style = f" style='background:linear-gradient(90deg,rgba(61,91,224,.14) {width:.0f}%,transparent {width:.0f}%)'"
             if not cells:
                 style = f" style='max-width:{first}px'"
             cells.append(f"<td{style} title='{text}'>{text}</td>")
@@ -304,7 +320,7 @@ def figure(height: int, **layout) -> go.Figure:
         font={"family": SANS, "size": 11, "color": TEXT},
         showlegend=False,
         bargap=0.62,
-        hoverlabel={"bgcolor": DEEP, "bordercolor": GREEN, "font": {"color": "white"}},
+        hoverlabel={"bgcolor": DEEP, "bordercolor": FOCUS, "font": {"color": "white"}},
         legend={"orientation": "h", "y": 1.12, "x": 0, "traceorder": "normal"},
     )
     fig.update_xaxes(
@@ -320,7 +336,7 @@ def show(box, fig: go.Figure, key: str):
 
 
 def bars(box, labels, values, fmt, key: str, height: int):
-    """Horizontal bars, largest on top and in green."""
+    """Horizontal bars, largest on top and in focus."""
     if not len(values):
         return empty(box)
     fig = figure(height, margin={"l": 0, "r": 60, "t": 8, "b": 0})
@@ -328,7 +344,7 @@ def bars(box, labels, values, fmt, key: str, height: int):
         x=list(values),
         y=list(labels),
         orientation="h",
-        marker_color=[GREEN] + [GREY] * (len(values) - 1),
+        marker_color=[FOCUS] + [PALE] * (len(values) - 1),
         text=[fmt(v) for v in values],
         textposition="outside",
         cliponaxis=False,
@@ -373,8 +389,8 @@ def customers_chart(box, df: pd.DataFrame, key: str, height: int):
     colors = [
         ("Inactive", GREY),
         ("Other active", PALE),
-        ("Returning", GOLD),
-        ("New", GREEN),
+        ("Returning", ORANGE),
+        ("New", FOCUS),
     ]
     stacked(fig, x, [(name, df[name], color) for name, color in colors], num)
     fig.add_scatter(

@@ -130,9 +130,9 @@ def render(shop):
             colors = {
                 "Accessoires": ui.GREY,
                 "Küche & Tisch": ui.DEEP,
-                "Raumdüfte": ui.GREEN,
-                "Self Care": ui.GOLD,
-                "Wohnen & Deko": "#9FD5BC",
+                "Raumdüfte": ui.FOCUS,
+                "Self Care": ui.ORANGE,
+                "Wohnen & Deko": ui.PALE,
             }
             x = [MONTHS[d.month - 1] for d in months]
             fig = ui.figure(255, showlegend=True)

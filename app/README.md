@@ -15,9 +15,12 @@ az login                                                                # if not
 .venv/bin/streamlit run streamlit_app.py
 ```
 
-The first start takes up to two minutes if the database is paused. The data is then kept for one hour.
+The first start takes up to two minutes if the database is paused. On a Mac the app then keeps a copy of the tables in
+`~/Library/Application Support/LUANDLA/mart.pkl` and starts from it. It asks the database again only after the Sunday load, or with
+*Load new data* in the sidebar. If the database does not answer (for example because its monthly free amount is used up), the app
+shows the last copy and says so. Another place for the copy: environment variable `MART_COPY`.
 
-**Desktop icon (Mac):** `./make_desktop_app.sh` puts *LUANDLA Dashboard* on the desktop. Double-click starts the
+**Desktop icon (Mac):** `./make_desktop_app.sh` puts *LUANDLA Operations* on the desktop. Double-click starts the
 dashboard and opens the browser; *Quit* in the Dock stops it.
 
 ## Connect the agent
@@ -33,7 +36,7 @@ addresses (the mart has none). Opus 5.6 requires 30 days of data retention at An
 
 | File | Content |
 |---|---|
-| `data.py` | reads the mart tables (fixed `SELECT`s, Entra ID login, no password) |
+| `data.py` | reads the mart tables (fixed `SELECT`s, Entra ID login, no password) and keeps the copy on the Mac |
 | `metrics.py` | all KPI formulas, one place per metric |
 | `agent.py` | the agent: instructions, the functions it may call, the conversation with Claude |
 | `ui.py` | colours, number format, cards, tables, chart defaults |
