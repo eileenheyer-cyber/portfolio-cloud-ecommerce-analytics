@@ -20,7 +20,7 @@ The first start takes up to two minutes if the database is paused. On a Mac the 
 *Load new data* in the sidebar. If the database does not answer (for example because its monthly free amount is used up), the app
 shows the last copy and says so. Another place for the copy: environment variable `MART_COPY`.
 
-**Desktop icon (Mac):** `./make_desktop_app.sh` puts *LUANDLA Dashboard* on the desktop. Double-click starts the
+**Desktop icon (Mac):** `./make_desktop_app.sh` puts *LUANDLA Operations* on the desktop. Double-click starts the
 dashboard and opens the browser; *Quit* in the Dock stops it.
 
 ## Connect the agent
